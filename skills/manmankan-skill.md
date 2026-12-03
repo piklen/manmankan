@@ -13,6 +13,12 @@
 
 ---
 
+## 核对已经形成的价格趋势
+
+先明确窗口和研究的现象。三个相邻窗口的收盘变化可直接用 `kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json` 核对（例中每段 20 日）。核对已有日线用默认查询，要补缺再查时加 `--sync`，MCP 对应 `kan_trend(conditions=[...], sync=true)`。同一请求可核对不同窗口的均线偏离、最大收盘回撤、去掉涨幅最大两日后的复合涨跌。逐段收益与起止日期随结果返回，不需要再导出行情编写脚本。
+
+读取 `coverage.total/evaluated/matched/missing/excluded_st`，保留实际截止日和缺口。只在明确要求时按当前名称排除风险警示股。参数、窗口与复权口径见[趋势研究](../docs/trend-research.md#多个区间的价格走势)。
+
 ## 市场观察
 
 用户明确要求留住观察时，使用`kan observe save request.json`或MCP `kan_observe(action="save")`，固定`query.as_of`，并将已浏览 market/industry 组的`fingerprint`传作`expected_fingerprint`；事实变化时保留用户文字并重新核对，不移除指纹静默重试。保存原完整成员与用户自己的文字。之后`review`冻结原成员与window，按共同完整者比较，不覆盖原记录；不自动替用户写判断或建候选。

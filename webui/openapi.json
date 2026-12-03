@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.1"
+    "version": "0.1.1.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -1082,6 +1082,16 @@
                 }
               ],
               "title": "As Of"
+            }
+          },
+          {
+            "name": "exclude_st",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Exclude St"
             }
           },
           {
@@ -2701,6 +2711,44 @@
         "type": "object",
         "title": "HealthResponse"
       },
+      "IntervalReturn": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "base_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Base Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "base_date",
+          "end_date",
+          "return_pct"
+        ],
+        "title": "IntervalReturn"
+      },
       "JobStatus": {
         "type": "string",
         "enum": [
@@ -3690,6 +3738,10 @@
               "falling_days",
               "volume_ratio",
               "shape_distance",
+              "min_segment_return_pct",
+              "ma_bias_pct",
+              "return_ex_top2_pct",
+              "max_drawdown_pct",
               "bull_count",
               "bear_count",
               "candle_balance",
@@ -4417,9 +4469,22 @@
             "enum": [
               "all",
               "personal",
-              "codes"
+              "codes",
+              "missing_sessions"
             ],
             "title": "Universe"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "codes": {
             "items": {
@@ -4432,7 +4497,7 @@
           "days": {
             "type": "integer",
             "maximum": 1500.0,
-            "minimum": 2.0,
+            "minimum": 1.0,
             "title": "Days",
             "default": 360
           }
@@ -5094,6 +5159,11 @@
             "type": "integer",
             "title": "Self Matches Excluded",
             "default": 0
+          },
+          "excluded_st": {
+            "type": "integer",
+            "title": "Excluded St",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -5278,6 +5348,12 @@
             "type": "array",
             "maxItems": 100,
             "title": "Industries"
+          },
+          "exclude_st": {
+            "type": "boolean",
+            "title": "Exclude St",
+            "description": "\u6309\u5f53\u524d\u4e0a\u5e02\u7b80\u79f0\u6392\u9664 ST\u3001*ST \u4e0e\u9000\u5e02\u6807\u8bb0",
+            "default": false
           },
           "as_of": {
             "anyOf": [
@@ -5517,6 +5593,13 @@
             "type": "object",
             "title": "Returns"
           },
+          "interval_returns": {
+            "items": {
+              "$ref": "#/components/schemas/IntervalReturn"
+            },
+            "type": "array",
+            "title": "Interval Returns"
+          },
           "current_segment": {
             "anyOf": [
               {
@@ -5530,6 +5613,29 @@
           "source": {
             "type": "string",
             "title": "Source"
+          },
+          "price_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Basis"
+          },
+          "price_basis_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Basis Date"
           },
           "gap_dates": {
             "items": {

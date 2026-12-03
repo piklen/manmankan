@@ -1,6 +1,7 @@
 """fetch · 拉取股票历史 K 线数据 (含 --industry / --hot / --theme 批量预拉)。"""
 from __future__ import annotations
 
+from datetime import date
 from time import perf_counter
 from typing import Annotated
 
@@ -14,6 +15,8 @@ from kan.data.hot import HotList
 @app.command()
 def fetch(
     symbols: Annotated[list[str] | None, typer.Argument(help="股票代码（留空则拉取全部自选）")] = None,
+    missing_sessions: Annotated[int | None, typer.Option("--missing-sessions", min=1, max=1500, help="仅补指定交易日数内缺少的全市场日线与复权因子截面")] = None,
+    as_of: Annotated[str | None, typer.Option("--as-of", help="--missing-sessions 的完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     force: Annotated[bool, typer.Option("--force", "-f", help="强制刷新（忽略缓存）")] = False,
     industry: Annotated[
         str | None,
@@ -55,6 +58,25 @@ def fetch(
     ] = False,
 ) -> None:
     """拉取股票历史 K 线数据 (--group 切换分组)"""
+    if as_of is not None and missing_sessions is None:
+        typer.echo("--as-of 需配合 --missing-sessions 使用", err=True)
+        raise typer.Exit(2)
+    if missing_sessions is not None:
+        if any((symbols, force, industry is not None, hot is not None, theme is not None, all_stocks,
+                only_watchlist, group is not None, workers is not None, verbose)):
+            typer.echo("--missing-sessions 只按全市场交易日补缺，仅可搭配 --as-of", err=True)
+            raise typer.Exit(2)
+        from kan.infra.log import redact_text
+        from kan.service.job_service import fetch_missing_sessions
+
+        try:
+            result = fetch_missing_sessions(missing_sessions, date.fromisoformat(as_of) if as_of else None)
+        except (OSError, ValueError, RuntimeError) as exc:
+            typer.echo(f"更新日线截面失败：{redact_text(_safe_error_msg(exc))}", err=True)
+            raise typer.Exit(1) from exc
+        typer.echo(f"截至 {result['as_of']} · {result['sessions']} 个交易日 · 新补 {result['fetched']} · 已有 {result['existing']}")
+        return
+
     from kan.infra.progress import feedback_console, operation_reporter
 
     status_console = feedback_console()

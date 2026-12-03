@@ -998,6 +998,7 @@ export function DiscoveryPage() {
                   industries: industry ? [industry] : submitted.industries,
                   as_of: result.as_of,
                   conditions: [],
+                  exclude_st: false,
                   swing_reversal_pct: 5,
                 },
               }}

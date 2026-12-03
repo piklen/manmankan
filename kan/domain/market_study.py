@@ -12,6 +12,7 @@ StudyField = Literal[
     "up_days", "down_days", "bull_days", "bear_days", "joint_up_days",
     "previous_up_days", "previous_down_days", "rising_days", "falling_days",
     "volume_ratio", "shape_distance",
+    "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
     "bull_count", "bear_count", "candle_balance", "trend_slope", "trend_efficiency",
     "swing_structure", "swing_direction", "swing_count",
 ]
@@ -29,9 +30,16 @@ class StudyCondition(StudyModel):
 
     @model_validator(mode="after")
     def window_matches_field(self) -> StudyCondition:
-        needs_window = self.field in {"return_pct", "position", "low_age", "volume_ratio", "shape_distance", "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance", "trend_slope", "trend_efficiency", "swing_structure", "swing_direction", "swing_count"}
+        needs_window = self.field in {
+            "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
+            "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance",
+            "trend_slope", "trend_efficiency", "swing_structure", "swing_direction", "swing_count",
+            "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
+        }
         if needs_window != (self.window is not None):
             raise ValueError("区间指标与波段因子必须指定窗口；当日指标和连续段不使用窗口")
+        if self.field == "return_ex_top2_pct" and self.window is not None and self.window < 3:
+            raise ValueError("剔除涨幅最大两日后的区间涨跌需要至少 3 个交易日")
         if self.field in {"swing_structure", "swing_direction"} and (self.operator != "eq" or self.value not in {-1, 0, 1}):
             raise ValueError("波段结构与方向使用等于比较：-1、0 或 1")
         return self
@@ -39,6 +47,16 @@ class StudyCondition(StudyModel):
     @property
     def key(self) -> str:
         return f"{self.field}.{self.window}" if self.window else self.field
+
+    @property
+    def history_bars(self) -> int:
+        """窗口计算预留的日线根数；连续段的额外历史由研究服务处理。"""
+        window = self.window or 1
+        if self.field == "min_segment_return_pct":
+            return 3 * window + 1
+        if self.field == "ma_bias_pct":
+            return window
+        return window + 1
 
 
 class StudyReference(StudyModel):
@@ -84,12 +102,15 @@ class StudyQuery(StudyModel):
 
 
 class StudyRefreshRequest(StudyModel):
-    universe: Literal["all", "personal", "codes"]
+    universe: Literal["all", "personal", "codes", "missing_sessions"]
+    as_of: date | None = None
     codes: list[str] = Field(default_factory=list, max_length=10_000)
-    days: int = Field(default=360, ge=2, le=1_500)
+    days: int = Field(default=360, ge=1, le=1_500)
 
     @model_validator(mode="after")
     def validate_scope(self) -> StudyRefreshRequest:
+        if self.universe != "missing_sessions" and (self.as_of is not None or self.days < 2):
+            raise ValueError("股票行情更新至少需要 2 日；只有补缺失截面支持指定截止日")
         from kan.storage.watchlist_models import _normalize_symbol
 
         if self.universe == "codes":

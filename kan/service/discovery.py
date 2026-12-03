@@ -24,8 +24,8 @@ from kan.domain.discovery import (
     DiscoveryTransition,
     TransitionKey,
 )
-from kan.service.market_study import resolve_market_calendar
-from kan.service.trend_search import TrendSearchQuery, _scope, prepare_cached_history
+from kan.service.market_study import cached_history_reader, resolve_market_calendar
+from kan.service.trend_search import TrendSearchQuery, _scope
 
 _TRANSITIONS: tuple[tuple[TransitionKey, str], ...] = (
     ("up_up", "两段均上涨"), ("down_up", "前段下跌 · 本段上涨"),
@@ -194,6 +194,7 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
     selected_indices: list[int] = []
     current_returns: list[float] = []
     industry_indices: dict[str, list[int]] = defaultdict(list)
+    read = cached_history_reader([symbol for symbol, _ in scope], sessions, raw_sessions=sessions[-2 * query.window - 1:])
     for index, (symbol, name) in enumerate(scope):
         in_group = frozen_members is None or symbol in frozen_members
         current = previous = change = None
@@ -201,7 +202,7 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
         source = ""
         reason = None
         try:
-            frame = prepare_cached_history(symbol, sessions)
+            frame = read(symbol)
             close = frame["close"].to_numpy(dtype=float)
             valid = frame["valid"].to_numpy(dtype=bool)
             valid_dates = frame.index[valid]

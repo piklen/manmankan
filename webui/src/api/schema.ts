@@ -908,6 +908,23 @@ export interface components {
              */
             api_version: "v1";
         };
+        /** IntervalReturn */
+        IntervalReturn: {
+            /** Window */
+            window: number;
+            /**
+             * Base Date
+             * Format: date
+             */
+            base_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Return Pct */
+            return_pct: number | null;
+        };
         /**
          * JobStatus
          * @enum {string}
@@ -1203,7 +1220,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
             /**
              * Operator
              * @enum {string}
@@ -1506,7 +1523,9 @@ export interface components {
              * Universe
              * @enum {string}
              */
-            universe: "all" | "personal" | "codes";
+            universe: "all" | "personal" | "codes" | "missing_sessions";
+            /** As Of */
+            as_of?: string | null;
             /** Codes */
             codes?: string[];
             /**
@@ -1777,6 +1796,11 @@ export interface components {
              * @default 0
              */
             self_matches_excluded: number;
+            /**
+             * Excluded St
+             * @default 0
+             */
+            excluded_st: number;
         };
         /** TrendSearchEvidence */
         TrendSearchEvidence: {
@@ -1836,6 +1860,12 @@ export interface components {
             codes?: string[];
             /** Industries */
             industries?: string[];
+            /**
+             * Exclude St
+             * @description 按当前上市简称排除 ST、*ST 与退市标记
+             * @default false
+             */
+            exclude_st: boolean;
             /** As Of */
             as_of?: string | null;
             /** Compare To */
@@ -1908,9 +1938,15 @@ export interface components {
             returns: {
                 [key: string]: number | null;
             };
+            /** Interval Returns */
+            interval_returns?: components["schemas"]["IntervalReturn"][];
             current_segment?: components["schemas"]["TrendSegment"] | null;
             /** Source */
             source: string;
+            /** Price Basis */
+            price_basis?: string | null;
+            /** Price Basis Date */
+            price_basis_date?: string | null;
             /** Gap Dates */
             gap_dates: string[];
             /** Sparkline */
@@ -2726,6 +2762,7 @@ export interface operations {
                 codes?: string[] | null;
                 industries?: string[] | null;
                 as_of?: string | null;
+                exclude_st?: boolean;
                 compare_to?: "previous_session" | string | null;
             };
             header?: never;

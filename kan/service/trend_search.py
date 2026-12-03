@@ -23,10 +23,12 @@ from kan.domain.market_study import (
 )
 from kan.service.market_study import (
     FIELD_CATALOG,
+    cached_history_reader,
+    cached_reference_history,
     calculate_metrics,
     evaluate_condition,
-    prepare_history,
     prepare_reference,
+    reference_sessions,
     resolve_market_calendar,
     resolve_study_members,
     swing_evidence,
@@ -37,6 +39,7 @@ class TrendSearchQuery(StudyModel):
     universe: Literal["all", "personal", "codes"] = "all"
     codes: list[str] = Field(default_factory=list, max_length=10_000)
     industries: list[str] = Field(default_factory=list, max_length=100)
+    exclude_st: bool = Field(default=False, description="按当前上市简称排除 ST、*ST 与退市标记")
     as_of: datetime.date | None = None
     compare_to: Literal["previous_session"] | datetime.date | None = None
     conditions: list[StudyCondition] = Field(default_factory=list, max_length=12)
@@ -73,6 +76,13 @@ class TrendPricePoint(StudyModel):
     close: float | None
 
 
+class IntervalReturn(StudyModel):
+    window: int
+    base_date: datetime.date
+    end_date: datetime.date
+    return_pct: float | None
+
+
 class TrendSearchRow(StudyModel):
     symbol: str
     name: str
@@ -84,8 +94,11 @@ class TrendSearchRow(StudyModel):
     lower_bounds: list[str]
     positions: dict[str, float | None]
     returns: dict[str, float | None]
+    interval_returns: list[IntervalReturn] = Field(default_factory=list)
     current_segment: TrendSegment | None = None
     source: str
+    price_basis: str | None = None
+    price_basis_date: datetime.date | None = None
     gap_dates: list[datetime.date]
     sparkline: list[TrendPricePoint]
 
@@ -102,6 +115,7 @@ class TrendSearchCoverage(StudyModel):
     matched: int
     missing: int
     self_matches_excluded: int = 0
+    excluded_st: int = 0
 
 
 class TrendSearchIndustry(StudyModel):
@@ -214,18 +228,45 @@ def _scope(query: TrendSearchQuery) -> tuple[list[tuple[str, str]], dict[str, st
     return members, industries, choices
 
 
-def prepare_cached_history(symbol: str, sessions: list[datetime.date]) -> pd.DataFrame:
-    from kan.data.fetcher import cache_unavailable_reason, get_cached
+def _trend_sessions(
+    query: TrendSearchQuery, sessions: list[datetime.date], compared_at: datetime.date | None, *,
+    sync: bool = False,
+) -> list[datetime.date]:
+    # 只读展示允许用已有 180 日位置。补数只取显式条件的必要交易日，不为可选展示触网。
+    fields = query.conditions
+    count = max((item.history_bars for item in fields), default=180)
+    streaks = [item for item in fields if item.field.endswith("_days") and item.window is None]
+    if streaks:
+        def threshold(previous: bool) -> int:
+            return max((min(len(sessions), math.ceil(max(0, item.value))) for item in streaks
+                        if item.field.startswith("previous_") == previous), default=0)
+        count = max(count, threshold(True) + threshold(False) + 2)
+    if not sync:
+        count = max(180, count)
+    current = sessions[-count:]
+    if compared_at is None:
+        return current
+    end = sessions.index(compared_at) + 1
+    if sync:
+        # 两个相距很远的截止日，网络只补各自窗口。证据未覆盖的连续段仍按下界显示。
+        return sorted(set(current) | set(sessions[max(0, end - count):end]))
+    return sessions[max(0, end - count):]
 
-    try:
-        raw = get_cached(symbol)
-    except (OSError, ValueError, TypeError) as exc:
-        raise ValueError("本地行情文件无法读取，请重新获取该股票数据") from exc
-    if raw is None:
-        raise ValueError(cache_unavailable_reason(symbol))
-    if raw.empty:
-        raise ValueError("本地日线文件为空，请更新该股票数据")
-    return prepare_history(raw, sessions, through_cutoff=True)
+
+def prepare_cached_history(symbol: str, sessions: list[datetime.date]) -> pd.DataFrame:
+    return cached_history_reader([symbol], sessions, raw_sessions=sessions[-180:])(symbol)
+
+
+def sync_trend_history(query: TrendSearchQuery) -> dict:
+    """显式按同一交易日历补查询与参照所需的原始截面。"""
+    from kan.data.ohlc_history import fetch_missing_facts
+
+    sessions, as_of = resolve_market_calendar(query.as_of)
+    sessions = [day for day in sessions if day <= as_of]
+    required = set(_trend_sessions(query, sessions, _comparison_date(query, sessions, as_of), sync=True))
+    if query.reference:
+        required.update(_reference_sessions(query, sessions))
+    return fetch_missing_facts(sorted(required))
 
 
 def _checks_at(query: TrendSearchQuery, metrics: pd.DataFrame, exact: pd.DataFrame, days: list[datetime.date]) -> dict[datetime.date, list[StudyCheck]]:
@@ -319,7 +360,23 @@ def _segment(frame: pd.DataFrame, metrics: pd.DataFrame, exact: pd.DataFrame) ->
 
 
 def _row(symbol: str, name: str, industry: str | None, frame: pd.DataFrame, metrics: pd.DataFrame, exact: pd.DataFrame) -> TrendSearchRow:
+    from kan.core.returns import rolling_segment_returns
+
     latest = metrics.iloc[-1]
+    intervals: list[IntervalReturn] = []
+    for key in latest.index:
+        if not key.startswith("min_segment_return_pct."):
+            continue
+        window = int(key.split(".")[1])
+        if len(frame) < 3 * window + 1:
+            continue
+        tail = frame.iloc[-(3 * window + 1):]
+        values = rolling_segment_returns(tail.close.to_numpy(), tail.valid.to_numpy(), window)[:, -1]
+        intervals.extend(
+            IntervalReturn(window=window, base_date=tail.index[i * window], end_date=tail.index[(i + 1) * window],
+                           return_pct=_number(value))
+            for i, value in enumerate(values)
+        )
     return TrendSearchRow(
         symbol=symbol, name=name, industry=industry, date=frame.index[-1], close=float(frame.close.iloc[-1]),
         change_pct=_number(latest.change_pct),
@@ -327,19 +384,24 @@ def _row(symbol: str, name: str, industry: str | None, frame: pd.DataFrame, metr
         lower_bounds=[key for key in exact.columns if pd.notna(latest[key]) and not exact[key].iloc[-1]],
         positions={str(window): _number(latest[f"position.{window}"]) for window in (30, 60, 180)},
         returns={str(window): _number(latest[f"return_pct.{window}"]) for window in (5, 20, 60)},
-        current_segment=_segment(frame, metrics, exact),
+        current_segment=_segment(frame, metrics, exact), interval_returns=intervals,
         source=" / ".join(dict.fromkeys(frame.loc[frame.valid, "_source"].astype(str))) or "local_cache",
+        price_basis=frame.attrs.get("price_basis"), price_basis_date=frame.attrs.get("price_basis_date"),
         gap_dates=list(frame.index[~frame.valid]),
         sparkline=[TrendPricePoint(date=day, close=_number(value)) for day, value in frame.close.tail(20).items()],
     )
 
 
+def _reference_sessions(query: TrendSearchQuery, sessions: list[datetime.date]) -> list[datetime.date]:
+    assert query.reference is not None
+    return reference_sessions(query.reference, query.conditions, sessions, sessions[-1])
+
+
 def _reference(query: TrendSearchQuery, sessions: list[datetime.date], as_of: datetime.date) -> tuple[np.ndarray | None, list[StudyBar], str | None]:
     if query.reference is None:
         return None, [], None
-    from kan.data.fetcher import get_cached
-
-    return prepare_reference(query.reference, query.conditions, sessions, as_of, get_cached(query.reference.symbol))
+    raw = cached_reference_history(query.reference, query.conditions, sessions, as_of)
+    return prepare_reference(query.reference, query.conditions, sessions, as_of, raw)
 
 
 def _swing_display_fields(query: TrendSearchQuery) -> list[tuple[StudyField, int | None]]:
@@ -355,6 +417,15 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     compared_at = _comparison_date(query, sessions, as_of)
     comparison = TrendSearchComparison(as_of=compared_at) if compared_at else None
     members, industries, choices = _scope(query)
+    excluded_st = 0
+    if query.exclude_st:
+        if query.universe != "all" and members:
+            # 自选名称可由用户自定义，风险标记仅按当前全市场上市简称核验。
+            listed_names = dict(resolve_study_members("all", []))
+            members = [(code, listed_names.get(code, code)) for code, _ in members]
+        kept = [(code, name) for code, name in members if "ST" not in name.upper() and "退" not in name]
+        excluded_st = len(members) - len(kept)
+        members = kept
     reference_prices, _reference_bars, _reference_source = _reference(query, sessions, as_of)
     cutoffs: Counter[datetime.date] = Counter()
     self_matches = 0
@@ -363,9 +434,13 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     points = [as_of, compared_at] if compared_at else [as_of]
     swing_fields = _swing_display_fields(query)
     fields = [*((item.field, item.window) for item in query.conditions), *swing_fields] if query.conditions else _BASE_FIELDS
+    read = cached_history_reader([symbol for symbol, _ in members], sessions,
+                                 raw_sessions=_trend_sessions(query, sessions, compared_at))
     for symbol, name in members:
         try:
-            frame = prepare_cached_history(symbol, sessions)
+            if query.exclude_st and (not name.strip() or name == symbol):
+                raise ValueError("缺少当前上市简称，无法核对 ST 或退市标记")
+            frame = read(symbol)
             valid_dates = frame.index[frame.valid]
             if len(valid_dates):
                 cutoffs[valid_dates[-1]] += 1
@@ -408,7 +483,7 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
         warnings.append(f"{len(missing)} 只资料或条件证据不足，未将其视为不符合条件；具体原因见无法判断列表。")
     return TrendSearchResult(
         query=query, as_of=as_of,
-        coverage=TrendSearchCoverage(total=len(members), evaluated=len(members) - len(missing), matched=len(rows), missing=len(missing), self_matches_excluded=self_matches),
+        coverage=TrendSearchCoverage(total=len(members), evaluated=len(members) - len(missing), matched=len(rows), missing=len(missing), self_matches_excluded=self_matches, excluded_st=excluded_st),
         common_data_date=max(cutoffs, key=lambda day: (cutoffs[day], day)) if cutoffs else None,
         common_data_count=max(cutoffs.values(), default=0),
         rows=rows, missing_rows=missing, scope_codes=[symbol for symbol, _ in members], industries=choices, warnings=warnings, comparison=comparison,
@@ -428,7 +503,8 @@ def trend_search_evidence(query: TrendSearchQuery, symbol: str, at: datetime.dat
         raise ValueError("图证日期必须是本次截止日或对照日")
     names = dict(resolve_study_members("codes", [symbol]))
     reference_prices, reference_bars, reference_source = _reference(query, sessions, as_of)
-    frame = prepare_cached_history(symbol, sessions).loc[:point]
+    read = cached_history_reader([symbol], sessions, raw_sessions=_trend_sessions(query, sessions, compared_at))
+    frame = read(symbol).loc[:point]
     if frame.empty or frame.index[-1] != point or not frame.valid.iloc[-1]:
         raise ValueError("所选日期缺少有效行情，请先更新数据")
     fields = [*_BASE_FIELDS, *((item.field, item.window) for item in query.conditions), *_swing_display_fields(query)]

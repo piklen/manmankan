@@ -83,10 +83,11 @@ def run_study(payload: StudyQuery) -> StudyResult:
 
 @router.post("/studies/refresh", response_model=WorkspaceJob, status_code=202)
 def refresh_study_data(payload: StudyRefreshRequest) -> WorkspaceJob:
-    scopes = {"all": MarketRefreshScope.ALL, "personal": MarketRefreshScope.FOCUS, "codes": MarketRefreshScope.CODES}
+    scopes = {"all": MarketRefreshScope.ALL, "personal": MarketRefreshScope.FOCUS, "codes": MarketRefreshScope.CODES,
+              "missing_sessions": MarketRefreshScope.MISSING_SESSIONS}
     try:
         return job_service.start_market_refresh_job(MarketRefreshRequest(
-            scope=scopes[payload.universe], codes=payload.codes, days=payload.days,
+            scope=scopes[payload.universe], codes=payload.codes, days=payload.days, as_of=payload.as_of,
         ))
     except ValueError as exc:
         _value_error(exc)

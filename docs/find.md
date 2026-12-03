@@ -1,5 +1,7 @@
 # kan find 数据契约
 
+跨窗口的价格条件查询走 [趋势筛选契约](trend-research.md#多个区间的价格走势)。`kan trend --where` 对应 `StudyCondition`；两类筛选的字段、覆盖和返回结构各自定义。
+
 需要严格同时满足阳线、收盘上涨和区间低点日期时，使用
 [`kan ohlc`](ohlc-screen.md)。该独立入口固定复权分母、显式接收全部阈值，
 JSON 保留完整匹配、覆盖率和逐日原始证据。

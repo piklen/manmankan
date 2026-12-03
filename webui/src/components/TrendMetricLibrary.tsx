@@ -19,6 +19,15 @@ const sections = [
     ],
   },
   {
+    name: "趋势持续性", icon: Activity,
+    metrics: [
+      metric("min_segment_return_pct", "比较三个相邻区间，查看其中涨幅最小的一段"),
+      metric("ma_bias_pct", "收盘价在均线上方或下方多少"),
+      metric("return_ex_top2_pct", "观察涨幅是否集中在少数交易日"),
+      metric("max_drawdown_pct", "从区间内的收盘高点最多回落了多少"),
+    ],
+  },
+  {
     name: "连续走势", icon: Activity,
     metrics: [
       metric("up_days", "收盘高于前收持续了几天", "连续上涨"),

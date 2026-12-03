@@ -194,3 +194,24 @@ def test_sse_accepts_session_query_and_closes_after_terminal(
     assert "event: job" in response.text
     assert '"status":"succeeded"' in response.text
     assert '"result_ref":"run-1"' in response.text
+
+
+def test_missing_session_job_reports_dates_and_rejects_forced_stock_options(isolated_workspace, monkeypatch):
+    cutoff = date(2026, 11, 20)
+    seen = []
+    def fetch(days, as_of, *, on_progress):
+        seen.append((days, as_of))
+        on_progress(1, 1, as_of.isoformat())
+        return {"as_of": as_of.isoformat(), "sessions": 1, "fetched": 1, "existing": 0}
+    monkeypatch.setattr(job_service, "fetch_missing_sessions", fetch)
+    request = MarketRefreshRequest(scope=MarketRefreshScope.MISSING_SESSIONS, as_of=cutoff, days=1)
+    job = workspace_db.create_job("market_refresh:missing_sessions")
+    job_service._execute_market_refresh(job.job_id, request)
+    completed = workspace_db.get_job(job.job_id)
+    assert completed.status == JobStatus.SUCCEEDED and completed.watermark == cutoff.isoformat()
+    assert seen == [(1, cutoff)] and completed.progress == completed.total == 1
+    assert "已补 1" in completed.message
+    with pytest.raises(ValueError, match="强制"):
+        MarketRefreshRequest(scope=MarketRefreshScope.MISSING_SESSIONS, days=1, force=True)
+    with pytest.raises(ValueError, match="2 日"):
+        MarketRefreshRequest(scope=MarketRefreshScope.CODES, codes=["000001"], days=1)

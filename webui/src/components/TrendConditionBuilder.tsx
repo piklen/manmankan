@@ -128,12 +128,12 @@ export function TrendConditionBuilder({
           ) : null}
           {item.field && FIELDS[item.field].window ? (
             <label className="trend-window">
-              观察最近
+              {item.field === "min_segment_return_pct" ? "每段长度" : "观察最近"}
               <span className="input-unit">
                 <input
                   aria-label={`条件 ${index + 1} 观察窗口`}
                   type="number"
-                  min="2"
+                  min={item.field === "return_ex_top2_pct" ? 3 : 2}
                   max="360"
                   value={item.window}
                   placeholder="天数"

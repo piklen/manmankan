@@ -45,6 +45,7 @@ kan web
 
 - 连续段区分收盘高于前收与收盘高于开盘，平盘、十字与缺行情会中断相应序列。
 - 波段按可调的收盘反向幅度确认，区分转折发生日、确认日与当前未完成段。
+- 想核对上涨是否持续，可在「趋势持续性」选取三段区间涨跌幅、均线偏离、剔除两日后的涨跌幅或最大收盘回撤。每项窗口与条件均可独立填写。
 - 两日对照区分新出现、持续、退出与无法确认，不把资料丢失当成退出。
 - 保存筛选只保存名称与条件；明确核对历史时，才计算事件并保存当次价格证据。
 
@@ -58,6 +59,7 @@ kan discover --window 5 --industry 通信          # 明确观察窗口与行业
 kan discover --as-of 2026-09-29 --format json    # 指定历史日，不冒充今日
 kan tui                                       # 键盘观察与研究
 kan trend --universe all --up-days 3             # 明确条件后筛选
+kan trend --universe all --where min_segment_return_pct:20:gt:0  # 查三个相邻20日区间均收涨
 kan study run query.json --format json          # 明确历史研究契约
 kan observe list --format json                 # 已保存的观察
 kan observe review <观察ID> --format json        # 显式复看原成员

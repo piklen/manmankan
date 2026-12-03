@@ -7,6 +7,7 @@ from enum import StrEnum
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 
 from kan.app import app
 from kan.domain.market_study import StudyCondition, StudyField, StudyReference
@@ -38,6 +39,29 @@ class SwingStructure(StrEnum):
     mixed = "mixed"
 
 
+def _where_condition(text: str) -> StudyCondition:
+    parts = [part.strip() for part in text.split(":")]
+    if len(parts) == 4:
+        field, window, operator, value = parts
+        data = {"field": field, "window": window, "operator": operator, "value": value}
+    elif len(parts) == 3:
+        field, operator, value = parts
+        data = {"field": field, "operator": operator, "value": value}
+    else:
+        raise ValueError("--where 格式为 字段:窗口:比较:数值，无窗口字段省略窗口；例如 return_pct:20:gt:0")
+    try:
+        return StudyCondition.model_validate(data)
+    except ValidationError as exc:
+        error = exc.errors(include_url=False)[0]
+        message = {
+            "field": f"未知指标 {field}；可运行 kan study catalog 查看指标目录",
+            "operator": "比较符必须是 gt、gte、lt、lte 或 eq",
+            "window": "窗口必须是 2 到 360 的整数",
+            "value": "阈值必须是有限数值",
+        }.get(str(error["loc"][0]) if error["loc"] else "", str(error["msg"]).removeprefix("Value error, "))
+        raise ValueError(f"--where {text!r} 无效：{message}") from exc
+
+
 @app.command()
 def trend(
     universe: Annotated[TrendUniverse | None, typer.Option("--universe", help="明确范围：all / personal / codes")] = None,
@@ -45,6 +69,9 @@ def trend(
     industry: Annotated[list[str] | None, typer.Option("--industry", help="在所选范围内按行业过滤，可重复")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     compare_to: Annotated[str | None, typer.Option("--compare-to", help="对照 previous_session 或更早交易日 YYYY-MM-DD；不保存运行记录")] = None,
+    where: Annotated[list[str] | None, typer.Option("--where", help="字段:窗口:比较:数值，可重复组合不同窗口。例 return_pct:20:gt:0；无窗口用 up_days:gte:2")] = None,
+    exclude_st: Annotated[bool, typer.Option("--exclude-st", help="按当前上市简称排除 ST、*ST 与退市标记，保留排除数")] = False,
+    sync: Annotated[bool, typer.Option("--sync", help="先按查询所需交易日补齐缺少的全市场日线截面，再筛选")] = False,
     up_days: Annotated[int | None, typer.Option("--up-days", min=1, help="连续收盘上涨天数")] = None,
     down_days: Annotated[int | None, typer.Option("--down-days", min=1, help="连续收盘下跌天数")] = None,
     bull_days: Annotated[int | None, typer.Option("--bull-days", min=1, help="连续阳线天数：收盘高于开盘")] = None,
@@ -109,6 +136,7 @@ def trend(
             conditions.append(StudyCondition(field="swing_structure", operator="eq", value={"up": 1, "down": -1, "mixed": 0}[swing], window=window))
         if window is not None and not any(c.window is not None for c in conditions):
             raise ValueError("--window 需要配合区间计数、涨幅、趋势因子或 --swing")
+        conditions.extend(_where_condition(item) for item in where or [])
         reference = None
         if any(value is not None for value in (like, reference_date, shape_window, shape_distance)):
             if like is None or reference_date is None or shape_window is None or shape_distance is None:
@@ -121,8 +149,12 @@ def trend(
             universe=chosen.value, codes=codes.split(",") if codes else [], industries=industry or [],
             as_of=date.fromisoformat(as_of) if as_of else None, conditions=conditions, reference=reference,
             compare_to="previous_session" if compare_to == "previous_session" else date.fromisoformat(compare_to) if compare_to else None,
-            swing_reversal_pct=reversal_pct,
+            swing_reversal_pct=reversal_pct, exclude_st=exclude_st,
         )
+        if sync:
+            from kan.service.trend_search import sync_trend_history
+
+            sync_trend_history(query)
         result = search_trends(query)
         if save:
             save_trend_search(save, query)
@@ -136,6 +168,8 @@ def trend(
         field_labels = {str(item["field"]): item for item in FIELD_CATALOG}
         coverage = result.coverage
         console.print(f"趋势筛选 · {result.as_of} · 匹配 {coverage.matched}/{coverage.total} · 可判断 {coverage.evaluated} · 资料不足 {coverage.missing}")
+        if query.exclude_st:
+            console.print(f"按当前上市简称排除 {coverage.excluded_st} 只 ST 或退市标记股票，排除前范围 {coverage.total + coverage.excluded_st} 只。")
         if query.conditions:
             console.print(" AND ".join(f"{str(item.window) + '日 ' if item.window else ''}{field_labels[item.field]['label']} {item.operator} {factor_value(item.field, item.value, str(field_labels[item.field]['unit']))}" for item in query.conditions))
         if any(c.field.startswith("swing_") for c in query.conditions):
@@ -169,9 +203,12 @@ def trend(
             console.print(warning)
         if result.common_data_date and result.common_data_date < result.as_of:
             console.print(f"{result.common_data_count} 只可用缓存截至 {result.common_data_date}；可显式 --as-of {result.common_data_date} 或更新数据。")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
+        from kan.infra.log import redact_text
+
+        message = redact_text(str(exc))
         if format is TrendFormat.json:
-            typer.echo(json.dumps({"error": {"message": str(exc)}}, ensure_ascii=False))
+            typer.echo(json.dumps({"error": {"message": message}}, ensure_ascii=False))
         else:
-            typer.echo(str(exc), err=True)
+            typer.echo(message, err=True)
         raise typer.Exit(1) from exc

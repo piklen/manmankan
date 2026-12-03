@@ -19,6 +19,12 @@ kan research 600519 --dimensions income,balancesheet,cashflow --format json
 
 这些命令只取请求的财务材料，不要求先拉 K 线。三表额外返回实际公告日、报表类型及累计/期末口径，跨表比较先核对报告期，不能把累计值当成单季值。CLI、Python 和 MCP 共用 [`research.md`](research.md) 的请求与证据契约。
 
+## 核对已经形成的价格趋势
+
+先明确窗口和研究的现象。三个相邻窗口的收盘变化可直接用 `kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json` 核对（例中每段 20 日）。核对已有日线用默认查询，要补缺再查时加 `--sync`，MCP 对应 `kan_trend(conditions=[...], sync=true)`。同一请求可核对不同窗口的均线偏离、最大收盘回撤、去掉涨幅最大两日后的复合涨跌。逐段收益与起止日期随结果返回，不需要再导出行情编写脚本。
+
+读取 `coverage.total/evaluated/matched/missing/excluded_st`，保留实际截止日和缺口。只在明确要求时按当前名称排除风险警示股。参数、窗口与复权口径见[趋势研究](trend-research.md#多个区间的价格走势)。
+
 ## 先观察市场变化
 
 无需先假定股票条件：`kan discover --window 20 --format json` 返回完整范围的当前分布、行业剖面、相邻等长窗口比较、固定成员轨迹和逐股成员。MCP `kan_discover` 接收同一个 `DiscoveryQuery`，HTTP 为 `POST /api/v1/discovery`。

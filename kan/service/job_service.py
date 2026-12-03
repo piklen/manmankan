@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 from math import ceil
 from typing import Any
@@ -33,7 +33,7 @@ _ACTIVE_REFRESH_REQUEST: MarketRefreshRequest | None = None
 
 
 def plan_discovery_data(query: DiscoveryQuery) -> dict[str, Any]:
-    """把两个观察窗口映射到现有刷新参数，包括历史截止日距今的跨度。"""
+    """完整市场按日期补截面，较小范围只准备原成员的行情。"""
     from kan.domain.market_study import StudyRefreshRequest
     from kan.service.market_study import resolve_market_calendar
     from kan.service.trend_search import TrendSearchQuery, _scope
@@ -48,7 +48,6 @@ def plan_discovery_data(query: DiscoveryQuery) -> dict[str, Any]:
     if first < 0:
         raise ValueError("交易日历不足以覆盖这次观察的两个完整窗口")
     required_start = calendar[first]
-    days = len(calendar) - first
     universe, codes = query.universe, query.codes
     if query.industries:
         members, _industries, _choices = _scope(TrendSearchQuery(
@@ -58,16 +57,24 @@ def plan_discovery_data(query: DiscoveryQuery) -> dict[str, Any]:
         if not codes:
             raise ValueError("该行业与范围没有可更新的成员，请先核对观察范围")
         universe = "codes"
-    if universe != "all":
-        # 单股源以 days×1.8 个自然日回溯，确保开始日确实覆盖观察基日。
-        days = max(days, ceil((date.today() - required_start).days / 1.8))
-    days = max(2, days)
-    if days > 1500:
-        raise ValueError(f"这次历史观察至少需更新 {days} 日，超出当前 1500 日获取范围；请改用较近截止日或先导入所需历史行情。")
-    refresh = StudyRefreshRequest(universe=universe, codes=codes, days=days)
+    if universe == "all":
+        days = index - first + 1
+        refresh = StudyRefreshRequest(universe="missing_sessions", days=days, as_of=as_of)
+        message = (f"为两个 {query.window} 交易日窗口准备全市场日线。"
+                   f"从基日 {required_start} 至观察截止 {as_of} 共 {days} 个交易日，"
+                   "复用已有截面，仅下载缺失日期。")
+    else:
+        # 单股源以 days×1.8 个自然日从今天回溯，确保能覆盖原成员的观察基日。
+        days = max(len(calendar) - first, ceil((date.today() - required_start).days / 1.8))
+        if days > 1500:
+            raise ValueError(f"这次历史观察至少需更新 {days} 日，超出当前 1500 日获取范围；请改用较近截止日或先导入所需历史行情。")
+        refresh = StudyRefreshRequest(universe=universe, codes=codes, days=days)
+        message = (f"为截至 {as_of} 的两个 {query.window} 交易日窗口准备原成员行情，"
+                   f"覆盖基日 {required_start} 至最近收盘 {latest}；本次请求 {days} 日。"
+                   "更新保留已有历史，已有较长缓存时实际范围会相应扩展。")
     return {
         "query": query, "refresh": refresh, "required_start": str(required_start), "latest": str(latest),
-        "message": f"为截至 {as_of} 的两个 {query.window} 交易日窗口准备行情，覆盖基日 {required_start} 至最近收盘 {latest}；本次请求 {days} 日。更新保留已有历史，已有较长缓存时实际范围会相应扩展。",
+        "message": message,
     }
 
 
@@ -123,8 +130,22 @@ def _resolve_refresh_targets(request: MarketRefreshRequest) -> list[str]:
     return list(dict.fromkeys(symbol for symbol, _name in pairs))
 
 
+def fetch_missing_sessions(days: int, as_of: date | None = None, *,
+                           on_progress: Callable[[int, int, str], None] | None = None) -> dict:
+    from kan.data.ohlc_history import fetch_missing_facts
+    from kan.service.market_study import resolve_market_calendar
+
+    if not 1 <= days <= 1500:
+        raise ValueError("补缺截面天数须在 1 到 1500 之间")
+    calendar, cutoff = resolve_market_calendar(as_of)
+    sessions = [day for day in calendar if day <= cutoff][-days:]
+    if len(sessions) != days:
+        raise ValueError("交易日历不足以覆盖请求的日数")
+    return fetch_missing_facts(sessions, on_progress=on_progress)
+
+
 def _refresh_label(scope: MarketRefreshScope) -> str:
-    return {MarketRefreshScope.ALL: "全市场", MarketRefreshScope.DEFAULT: "默认池", MarketRefreshScope.FOCUS: "我的关注", MarketRefreshScope.CODES: "指定股票"}[scope]
+    return {MarketRefreshScope.MISSING_SESSIONS: "市场日截面", MarketRefreshScope.ALL: "全市场", MarketRefreshScope.DEFAULT: "默认池", MarketRefreshScope.FOCUS: "我的关注", MarketRefreshScope.CODES: "指定股票"}[scope]
 
 
 def _execute_market_refresh(job_id: str, request: MarketRefreshRequest) -> None:
@@ -132,6 +153,18 @@ def _execute_market_refresh(job_id: str, request: MarketRefreshRequest) -> None:
     global _ACTIVE_REFRESH_JOB_ID, _ACTIVE_REFRESH_REQUEST
     label = _refresh_label(request.scope)
     try:
+        if request.scope is MarketRefreshScope.MISSING_SESSIONS:
+            workspace_db.update_job(job_id, status=JobStatus.RUNNING, total=request.days, message="正在检查缺失的市场日截面")
+            def report_date(index: int, total: int, day: str) -> None:
+                workspace_db.update_job(job_id, progress=index, total=total, watermark=day,
+                                        message=f"已核对日截面 {index}/{total}")
+            summary = fetch_missing_sessions(request.days, request.as_of, on_progress=report_date)
+            workspace_db.update_job(
+                job_id, status=JobStatus.SUCCEEDED, progress=request.days, total=request.days,
+                watermark=summary["as_of"], result_ref=f"market-cache:{summary['as_of']}",
+                message=f"已补 {summary['fetched']} 个缺失交易日截面，{summary['existing']} 个已有",
+            )
+            return
         workspace_db.update_job(
             job_id,
             status=JobStatus.RUNNING,

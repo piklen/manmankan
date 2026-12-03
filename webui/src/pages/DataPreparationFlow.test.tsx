@@ -101,7 +101,7 @@ it("recovers a fresh observation through explicit local configuration and data u
   let jobs: WorkspaceJob[] = [];
   const job: WorkspaceJob = {
     job_id: "fixture-refresh",
-    kind: "market_refresh:all",
+    kind: "market_refresh:missing_sessions",
     status: "queued",
     progress: 0,
     total: 1,
@@ -119,10 +119,10 @@ it("recovers a fresh observation through explicit local configuration and data u
     .spyOn(api, "discoveryDataPlan")
     .mockImplementation(async (received) => ({
       query: received,
-      refresh: { universe: "all", codes: [], days: 91 },
+      refresh: { universe: "missing_sessions", codes: [], as_of: query.as_of, days: 91 },
       required_start: "2026-06-24",
-      latest: "2026-10-28",
-      message: "为原观察准备91个交易日",
+      latest: "2026-10-30",
+      message: "为原观察准备 91 个交易日，复用已有截面。",
     }));
   const configure = vi
     .spyOn(api, "updateSettings")
@@ -159,11 +159,13 @@ it("recovers a fresh observation through explicit local configuration and data u
   );
   fireEvent.click(await screen.findByRole("link", { name: /检查数据配置/ }));
   await waitFor(() => expect(prepare).toHaveBeenCalledWith(query));
-  expect(screen.getByLabelText("更新范围")).toHaveValue("all");
+  await waitFor(() => expect(screen.getByLabelText("更新范围")).toHaveValue("missing_sessions"));
+  expect(screen.getByLabelText("行情截止日", { exact: false })).toHaveValue(query.as_of);
   await waitFor(() =>
     expect(screen.getByLabelText("获取日数")).toHaveValue(91),
   );
-  expect(screen.getByRole("button", { name: "更新日线" })).toBeDisabled();
+  // 即使没有外部来源，已有本地截面也可在原范围中复用。
+  expect(screen.getByRole("button", { name: "更新日线" })).toBeEnabled();
   const password = screen.getByLabelText("TuShare token（留空保留）");
   fireEvent.change(password, { target: { value: "isolated-token-fixture" } });
   fireEvent.click(screen.getByRole("button", { name: "保存连接配置" }));
@@ -187,7 +189,8 @@ it("recovers a fresh observation through explicit local configuration and data u
   await waitFor(() => expect(discover).toHaveBeenCalledTimes(2));
   expect(discover).toHaveBeenLastCalledWith(query);
   expect(refresh).toHaveBeenCalledWith({
-    universe: "all",
+    universe: "missing_sessions",
+    as_of: query.as_of,
     codes: [],
     days: 91,
   });

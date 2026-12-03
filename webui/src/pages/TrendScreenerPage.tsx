@@ -606,6 +606,11 @@ export function TrendScreenerPage() {
                   />
                   <small>留空使用最近完整交易日</small>
                 </label>
+                <label>
+                  风险警示范围
+                  <span><input type="checkbox" checked={Boolean(draft.excludeSt)}
+                    onChange={(event) => update("excludeSt", event.target.checked)} /> 排除当前简称含 ST 或退市标记的股票</span>
+                </label>
                 <label className="comparison-setting">
                   两日对比
                   <select
@@ -821,6 +826,7 @@ export function TrendScreenerPage() {
                 <span>
                   可判定 <b>{number(result.coverage.evaluated, 0)}</b>
                 </span>
+                {result.query.exclude_st && <span>按名称排除 <b>{number(result.coverage.excluded_st ?? 0, 0)}</b></span>}
                 <button
                   type="button"
                   className={listMode === "matches" ? "active" : ""}

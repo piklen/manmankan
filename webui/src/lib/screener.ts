@@ -11,6 +11,7 @@ export type ScreenerDraft = {
   universe: StudyQuery["universe"];
   codes: string;
   industries: string;
+  excludeSt: boolean;
   asOf: string;
   compareMode: "none" | "previous_session" | "date";
   compareDate: string;
@@ -23,6 +24,7 @@ export const blankScreenDraft = (): ScreenerDraft => ({
   universe: "all",
   codes: "",
   industries: "",
+  excludeSt: false,
   asOf: "",
   compareMode: "none",
   compareDate: "",
@@ -78,6 +80,8 @@ export function conditionInputError(
         Number(item.window) > 360)
     )
       return "窗口请填写 2–360 个交易日。";
+    if (item.field === "return_ex_top2_pct" && Number(item.window) < 3)
+      return "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。";
     if ((countedDays.has(item.field) || item.field === "candle_balance") && Math.abs(value) > Number(item.window))
       return "区间涨跌天数不能超过观察窗口。";
   }
@@ -165,6 +169,7 @@ export function screenDraftToQuery(draft: ScreenerDraft): TrendSearchQuery {
     universe: draft.universe,
     codes: draft.universe === "codes" ? parseCodes(draft.codes) : [],
     industries: [...new Set(draft.industries.split(/[、,，]/).map((name) => name.trim()).filter(Boolean))],
+    exclude_st: Boolean(draft.excludeSt),
     as_of: draft.asOf || null,
     compare_to:
       draft.compareMode === "previous_session"
@@ -185,6 +190,7 @@ export function screenQueryToDraft(query: TrendSearchQuery): ScreenerDraft {
     universe: query.universe,
     codes: (query.codes ?? []).join(", "),
     industries: (query.industries ?? []).join("、"),
+    excludeSt: Boolean(query.exclude_st),
     asOf: query.as_of ?? "",
     compareMode: !query.compare_to
       ? "none"
@@ -206,7 +212,7 @@ export function historicalQuery(
   result: TrendSearchResult,
   title: string,
 ): StudyQuery {
-  const scoped = Boolean(result.query.industries?.length);
+  const scoped = Boolean(result.query.industries?.length || result.query.exclude_st);
   return {
     title,
     universe: scoped ? "codes" : result.query.universe,

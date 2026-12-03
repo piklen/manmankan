@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -77,9 +78,29 @@ def _daily_frame(api: str, td: str, fields: str) -> pd.DataFrame:
     return frame
 
 
+def _facts_path(td: str) -> Path:
+    return DATA_DIR / f"ohlc_facts_v1_{td}.parquet"
+
+
+def fetch_missing_facts(
+    sessions: list[date], *, on_progress: Callable[[int, int, str], None] | None = None,
+) -> dict:
+    """显式补缺；不改写已有原始截面，也不物化逐股派生文件。"""
+    fetched = 0
+    for index, session in enumerate(sessions, 1):
+        td = session.strftime("%Y%m%d")
+        if not _facts_path(td).exists():
+            _daily_evidence(td, refresh=False)
+            fetched += 1
+        if on_progress is not None:
+            on_progress(index, len(sessions), session.isoformat())
+    return {"as_of": sessions[-1].isoformat(), "sessions": len(sessions),
+            "fetched": fetched, "existing": len(sessions) - fetched}
+
+
 def _daily_evidence(td: str, *, refresh: bool, require_factors: bool = False) -> pd.DataFrame:
     # 缓存原始价格和因子，不缓存随未来分红变化的 qfq 分母。
-    path = DATA_DIR / f"ohlc_facts_v1_{td}.parquet"
+    path = _facts_path(td)
     if path.exists() and not refresh:
         daily = pd.read_parquet(path)
         if not require_factors or daily.attrs.get("factor_scope") == "trade_date":
@@ -115,6 +136,11 @@ def load_adjusted_history(
     return adjust_history(pd.concat(frames, ignore_index=True), dates[-1])
 
 
+def _adjust_prices(prices, factors, base):
+    # 先乘后舍入抵消原价与因子乘积的浮点尾差，逐股与按日路径共用。
+    return (prices * factors).round(10) / base
+
+
 def adjust_history(raw: pd.DataFrame, as_of: str) -> pd.DataFrame:
     """保留 raw_* 和 adj_factor，让同一份输入可独立复核。"""
     df = raw.copy()
@@ -131,9 +157,72 @@ def adjust_history(raw: pd.DataFrame, as_of: str) -> pd.DataFrame:
     )
     for col in ("open", "high", "low", "close"):
         df[f"raw_{col}"] = df[col]
-        df[col] = ((df[col] * df["adj_factor"]).round(10) / df["base_factor"]).where(valid_factors)
+        df[col] = _adjust_prices(df[col], df["adj_factor"], df["base_factor"]).where(valid_factors)
     # 仅排除原本无报价的因子行；报价存在但因子错误时保留原始证据供严格校验。
     df = df.loc[quote_rows]
     df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
     df.attrs = {"price_basis": PRICE_BASIS, "price_basis_date": date.fromisoformat(as_of).isoformat()}
     return df
+
+
+class CachedDailyHistory:
+    """一次查询内按日只读一次；存数值矩阵，避免为每只股票重新读取全市场。"""
+
+    def __init__(self, symbols: list[str], sessions: list[date]):
+        self.cutoff = sessions[-1]
+        self.indices = pd.Index(symbols)
+        self.days = np.asarray(sessions, dtype=object)
+        self.columns = ["open", "high", "low", "close", "volume"]
+        self.values: np.ndarray | None = None
+        self.has_quote: np.ndarray | None = None
+        self.loaded = np.zeros(len(sessions), dtype=bool)
+        if not symbols or not _facts_path(self.cutoff.strftime("%Y%m%d")).is_file():
+            return
+        paths = [_facts_path(day.strftime("%Y%m%d")) for day in sessions]
+        self.loaded = np.array([path.is_file() for path in paths])
+        self.days = self.days[self.loaded]
+        paths = [path for path, present in zip(paths, self.loaded, strict=True) if present]
+        self.values = np.full((len(symbols), len(paths), len(self.columns)), np.nan)
+        self.has_quote = np.zeros((len(symbols), len(paths)), dtype=bool)
+        base = np.full(len(symbols), np.nan)
+        fields = ["ts_code", "trade_date", "open", "high", "low", "close", "vol", "adj_factor"]
+        # 截止日先读，获得该日因子分母（可以只有因子、没有成交），以后每个日期只读一次。
+        filters = None
+        if len(symbols) == 1:
+            # 下钻单股时，先在 Parquet 内筛选代码，避免向 pandas 解码几千只无关股票。
+            filters = [("ts_code", "in", [f"{symbols[0]}.{exchange}" for exchange in ("SH", "SZ", "BJ")])]
+        for idx in reversed(range(len(paths))):
+            td = self.days[idx].strftime("%Y%m%d")
+            try:
+                daily = pd.read_parquet(paths[idx], columns=fields, filters=filters)
+            except (OSError, ValueError, TypeError) as exc:
+                raise ValueError(f"本地原始日线截面 {td} 无法读取或缺少必要字段，请核对并修复该日期的行情文件") from exc
+            codes = daily["ts_code"].str.slice(0, 6)
+            if codes.duplicated().any() or not daily.trade_date.astype(str).eq(td).all():
+                raise ValueError(f"本地日线截面 {td} 日期不符或代码重复")
+            indices = self.indices.get_indexer(codes)
+            keep = indices >= 0
+            target = indices[keep]
+            quotes = daily.loc[keep, fields[2:]].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+            factor = quotes[:, -1]
+            if self.days[idx] == self.cutoff:
+                base[target] = factor
+            valid = np.isfinite(factor) & (factor > 0) & np.isfinite(base[target]) & (base[target] > 0)
+            self.has_quote[target, idx] = ~np.isnan(quotes[:, :5]).all(axis=1)
+            self.values[target[valid], idx, :4] = _adjust_prices(
+                quotes[valid, :4], factor[valid, None], base[target[valid], None],
+            )
+            self.values[target, idx, 4] = quotes[:, 4]
+
+    def get(self, symbol: str) -> pd.DataFrame | None:
+        if self.values is None or self.has_quote is None:
+            return None
+        index = self.indices.get_loc(symbol)
+        rows = self.has_quote[index]
+        if not rows.any():
+            return None
+        frame = pd.DataFrame(self.values[index, rows], columns=self.columns)
+        frame["date"] = self.days[rows]
+        frame["_source"] = "tushare_market_batch"
+        frame.attrs.update(price_basis=PRICE_BASIS, price_basis_date=self.cutoff.isoformat())
+        return frame

@@ -9,6 +9,12 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.1.1] - 主线构建
+
+- 市场观察、趋势筛选和单股证据都可以使用按交易日保存的原始行情与复权因子。逐股文件落后时仍可核对目标收盘日，未成交、缺因子和历史不足的股票保留缺口。
+- 趋势筛选可组合不同窗口，核对三段收益、均线偏离、去掉两日后的复合收益和最大收盘回撤。结果显示区间日期与实际值，风险警示名称仅在明确选择时排除。
+- 命令行和 MCP 可在筛选时显式补数，数据页支持只补指定期间缺失的交易日截面。
+
 ## [0.1.1] - 2026-11-18
 
 - 修复英文 Windows 重定向中文启动页时的编码错误。CLI 默认通过 UTF-8 管道输出；MCP stdio 使用 UTF-8 传输中文请求和回答。
@@ -867,7 +873,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.1...HEAD
+[0.1.1.1]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.1.1
 [0.1.1]: https://github.com/piklen/manmankan/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/piklen/manmankan/compare/v0.0.6.9.44...v0.1.0
 [0.0.6.9.48]: https://github.com/piklen/manmankan/pull/312
