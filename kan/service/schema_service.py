@@ -59,10 +59,14 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
         },
         {
             "name": "trend",
-            "purpose": "Filter explicit daily trends and optionally compare the same scope against a prior session; unknown data is never an entry or exit, and no historical run is created.",
+            "purpose": "Filter daily trends with explicit conditions across multiple windows. Compare the same scope across sessions and keep missing data separate; --sync explicitly fills missing daily snapshots.",
             "formats": ["terminal", "json"],
             "success_keys": ["query", "as_of", "coverage", "rows", "missing_rows", "scope_codes", "comparison"],
-            "examples": ["kan trend --universe all --down-days 5 --format json", "kan trend --universe all --up-days 3 --comparison eq", "kan trend --universe all --up-days 2 --previous-down-days 3", "kan trend --universe all --down-days 5 --compare-to previous_session --format json"],
+            "examples": [
+                "kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json",
+                "kan trend --codes 600519 --where return_pct:20:gt:0 --where return_pct:60:gt:0 --sync",
+                "kan trend --universe all --down-days 5 --compare-to previous_session --format json",
+            ],
         },
         {
             "name": "study",

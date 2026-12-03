@@ -79,7 +79,7 @@ def test_search_coverage_evidence_scope_and_study_use_same_conditions(market):
         StudyCondition(field="previous_down_days", operator="eq", value=2),
     ])
     result = search.search_trends(query)
-    assert result.coverage.model_dump() == {"total": 3, "evaluated": 2, "matched": 1, "missing": 1, "self_matches_excluded": 0}
+    assert result.coverage.model_dump() == {"total": 3, "evaluated": 2, "matched": 1, "missing": 1, "self_matches_excluded": 0, "excluded_st": 0}
     assert result.scope_codes == ["000001", "000002", "000003"]
     assert result.common_data_date == days[-1] and result.common_data_count == 2
     row = result.rows[0]
@@ -254,3 +254,87 @@ def test_comparison_dates_fixed_shape_and_prior_evidence_do_not_leak_later_price
     for invalid in (days[-1], days[-1] + pd.Timedelta(days=1), days[-2] + pd.Timedelta(days=1)):
         with pytest.raises(ValueError, match="对照日必须"):
             search.search_trends(query.model_copy(update={"compare_to": invalid}))
+
+
+def test_multi_window_conditions_st_names_and_explicit_sync(market, monkeypatch):
+    from kan.cli import app
+    from kan.mcp.server import TOOLS
+    from kan.web.app import create_app
+
+    days, _frames = market
+    listed = [("000001", "甲银行"), ("000002", "*ST乙"), ("000003", "丙退"), ("000004", "000004")]
+    monkeypatch.setattr(search, "resolve_study_members", lambda universe, codes:
+                        [(code, "自定义昵称") for code in codes] if universe == "codes" else listed)
+    sync_queries = []
+    monkeypatch.setattr(search, "sync_trend_history", sync_queries.append)
+    conditions = [
+        {"field": "return_pct", "window": 2, "operator": "gt", "value": 0},
+        {"field": "return_pct", "window": 4, "operator": "lt", "value": 0},
+        {"field": "up_days", "operator": "gte", "value": 1},
+    ]
+    args = ["trend", "--codes", ",".join(code for code, _ in listed), "--as-of", str(days[-1]), "--exclude-st",
+            "--where", "return_pct:2:gt:0", "--where", "return_pct:4:lt:0", "--where", "up_days:gte:1"]
+    run = CliRunner().invoke(app, [*args, "--format", "json"])
+    assert run.exit_code == 0, run.output
+    out = json.loads(run.output)
+    assert sync_queries == []
+    assert out["scope_codes"] == ["000001", "000004"]
+    assert out["coverage"] == {"total": 2, "evaluated": 1, "matched": 1, "missing": 1,
+                               "excluded_st": 2, "self_matches_excluded": 0}
+    assert "简称" in out["missing_rows"][0]["reason"]
+    client = TestClient(create_app(session_required=False), base_url="http://127.0.0.1", headers={"X-Kan-Web": "1"})
+    browsed = client.get("/api/v1/trends/search", params={"exclude_st": True, "as_of": str(days[-1])})
+    assert browsed.status_code == 200 and browsed.json()["scope_codes"] == out["scope_codes"]
+    assert browsed.json()["coverage"]["excluded_st"] == 2
+    assert out["rows"][0]["name"] == "甲银行"
+    assert out["rows"][0]["values"]["return_pct.2"] > 0
+    assert out["rows"][0]["values"]["return_pct.4"] < 0
+    terminal = CliRunner().invoke(app, [*args, "--sync"])
+    assert terminal.exit_code == 0, terminal.output
+    assert "排除前范围 4" in terminal.output
+    # sync 只属这一次执行，不改变或持久化查询条件。
+    assert len(sync_queries) == 1 and sync_queries[0].model_dump(mode="json") == out["query"]
+    assert "sync" not in out["query"]
+    tool = TOOLS["kan_trend"]
+    assert {"sync", "exclude_st"} <= tool.input_schema["properties"].keys()
+    request = {"universe": "codes", "codes": [code for code, _ in listed], "exclude_st": True,
+               "as_of": str(days[-1]), "conditions": conditions}
+    assert json.loads(tool.handler(request)["stdout"]) == out
+    assert len(sync_queries) == 1
+    assert json.loads(tool.handler({**request, "sync": True})["stdout"]) == out
+    assert sync_queries == [sync_queries[0]] * 2
+
+    def unavailable(query):
+        raise RuntimeError("没有行情来源")
+
+    monkeypatch.setattr(search, "sync_trend_history", unavailable)
+    error = CliRunner().invoke(app, [*args, "--sync", "--format", "json"])
+    assert error.exit_code == 1 and json.loads(error.output)["error"]["message"] == "没有行情来源"
+
+
+@pytest.mark.parametrize(("where", "message"), [
+    ("return_pct:20", "格式"), ("made_up:10:gt:0", "kan study catalog"),
+    ("return_pct:2:below:0", "比较符"), ("return_pct:a:gt:0", "窗口"),
+    ("return_pct:2:gt:nan", "有限数值"), ("return_pct:gt:0", "必须指定窗口"),
+])
+def test_cli_where_reports_invalid_conditions(where, message):
+    from kan.cli import app
+
+    run = CliRunner().invoke(app, ["trend", "--universe", "all", "--where", where, "--format", "json"])
+    assert run.exit_code == 1
+    assert message in json.loads(run.output)["error"]["message"]
+
+
+def test_three_adjacent_intervals_expose_same_endpoint_evidence(market):
+    _days, frames = market
+    sample = bars([10, 11, 12, 15, 18, 16, 17])
+    frames["000001"] = sample
+    days = sample.date.dt.date.tolist()
+    frame = study.prepare_history(sample, days)
+    field = ("min_segment_return_pct", 2)
+    metrics, exact = study.calculate_metrics(frame, [*search._BASE_FIELDS, field])
+    row = search._row("000001", "示例", None, frame, metrics, exact)
+    actual = row.interval_returns
+    assert [(item.base_date, item.end_date) for item in actual] == [(days[i], days[i + 2]) for i in (0, 2, 4)]
+    assert [item.return_pct for item in actual] == pytest.approx([20, 50, (17 / 18 - 1) * 100])
+    assert min(item.return_pct for item in actual) == row.values["min_segment_return_pct.2"]

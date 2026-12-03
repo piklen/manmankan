@@ -144,3 +144,25 @@ def test_fetch_verbose_keeps_input_order_for_mixed_results(monkeypatch):
     updated = result.output.index("000003 拉取成功")
     assert failed < fresh < updated
     assert result.output.count("000001") == 1
+
+
+def test_fetch_missing_sessions_uses_date_range_without_stock_pool(monkeypatch):
+    from datetime import date
+
+    from kan.service import job_service
+
+    calls = []
+
+    def sync(days, as_of=None):
+        calls.append((days, as_of))
+        return {"as_of": "2026-01-09", "sessions": days, "fetched": 1, "existing": days - 1}
+
+    monkeypatch.setattr(job_service, "fetch_missing_sessions", sync)
+    runner = CliRunner()
+    run = runner.invoke(app, ["fetch", "--missing-sessions", "3", "--as-of", "2026-01-09"])
+    assert run.exit_code == 0 and "新补 1" in run.output and "已有 2" in run.output
+    assert calls == [(3, date(2026, 1, 9))]
+    assert runner.invoke(app, ["fetch", "--missing-sessions", "3", "--all"]).exit_code == 2
+    assert runner.invoke(app, ["fetch", "--as-of", "2026-01-09"]).exit_code == 2
+    assert runner.invoke(app, ["fetch", "--missing-sessions", "3", "--as-of", "invalid"]).exit_code == 1
+    assert len(calls) == 1

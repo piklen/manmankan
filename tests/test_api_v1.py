@@ -104,8 +104,15 @@ def test_discovery_data_plan_preserves_scope_and_historical_date(client, monkeyp
     calendar = list(pd.bdate_range(end=date.today(), periods=1700).date)
     monkeypatch.setattr("kan.service.market_study.resolve_market_calendar", lambda: (calendar, calendar[-1]))
     recent = client.post("/api/v1/discovery/data-plan", json={"universe": "all", "window": 20}).json()
-    assert recent["refresh"]["days"] == 41
+    assert recent["refresh"] == {"universe": "missing_sessions", "as_of": str(calendar[-1]), "codes": [], "days": 41}
     assert recent["required_start"] == str(calendar[-41])
+    # 历史查询按当时截止日准备，无需为近 1700 个后续交易日下载行情。
+    cutoff = str(calendar[25])
+    historical = client.post("/api/v1/discovery/data-plan", json={"universe": "all", "as_of": cutoff, "window": 10}).json()
+    assert historical["refresh"] == {"universe": "missing_sessions", "as_of": cutoff, "codes": [], "days": 21}
+    assert historical["required_start"] == str(calendar[5])
+    assert str(calendar[-1]) not in historical["message"]
+    assert "21 个交易日" in historical["message"] and cutoff in historical["message"]
     query = {"universe": "codes", "codes": ["600519"], "window": 10, "as_of": str(calendar[-101])}
     response = client.post("/api/v1/discovery/data-plan", json=query)
     assert response.status_code == 200
@@ -114,6 +121,11 @@ def test_discovery_data_plan_preserves_scope_and_historical_date(client, monkeyp
     assert plan["refresh"]["codes"] == query["codes"]
     assert plan["required_start"] == str(calendar[-121])
     assert plan["refresh"]["days"] == max(121, ceil((date.today() - calendar[-121]).days / 1.8))
+    monkeypatch.setattr("kan.service.trend_search._scope", lambda _query: ([("600519", "样本")], {}, []))
+    industry = client.post("/api/v1/discovery/data-plan", json={**query, "universe": "all", "industries": ["样本行业"], "codes": []}).json()
+    assert industry["refresh"] == plan["refresh"]
+    personal = client.post("/api/v1/discovery/data-plan", json={**query, "universe": "personal", "codes": []}).json()
+    assert personal["refresh"] == {**plan["refresh"], "universe": "personal", "codes": []}
     query["as_of"] = str(calendar[25])
     rejected = client.post("/api/v1/discovery/data-plan", json=query)
     assert rejected.status_code == 400 and "1500" in rejected.text

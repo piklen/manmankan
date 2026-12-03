@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typer.testing import CliRunner
 
 from kan import __version__
@@ -225,8 +225,18 @@ def _model_result(value: BaseModel) -> dict[str, Any]:
 
 
 
+class _TrendToolInput(TrendSearchQuery):
+    sync: bool = Field(default=False, description="本次执行先补齐所需交易日的缺失截面，不保存到查询条件")
+
+
 def _kan_trend(payload: dict[str, Any]) -> dict[str, Any]:
-    return _model_result(search_trends(TrendSearchQuery.model_validate(payload)))
+    request = _TrendToolInput.model_validate(payload)
+    query = TrendSearchQuery.model_validate(request.model_dump(exclude={"sync"}))
+    if request.sync:
+        from kan.service.trend_search import sync_trend_history
+
+        sync_trend_history(query)
+    return _model_result(search_trends(query))
 
 
 def _kan_discover(payload: dict[str, Any]) -> dict[str, Any]:
@@ -333,8 +343,8 @@ TOOLS = {
     ),
     "kan_trend": ToolSpec(
         name="kan_trend",
-        description="按明确条件筛趋势与波段：区间阳阴、斜率、效率、确认高低点结构及当前波段方向；swing_reversal_pct 调整反转幅度。compare_to 核对两日变化。与 Web/TUI/CLI 同源，不自动取数或创建研究。",
-        input_schema=TrendSearchQuery.model_json_schema(),
+        description="按用户明确条件筛选已发生的价格趋势。conditions 可组合不同窗口的涨幅、分段涨幅、均线偏离、回撤、剔除最大两日后的涨幅及波段结构。exclude_st 按当前简称排除，compare_to 对照两日。默认只读行情；sync=true 才补齐所需日线截面。",
+        input_schema=_TrendToolInput.model_json_schema(),
         handler=_kan_trend,
         output_schema=TrendSearchResult.model_json_schema(),
     ),

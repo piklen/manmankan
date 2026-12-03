@@ -181,11 +181,7 @@ export const api = {
     request<StudyEvidence>(
       `/api/v1/studies/runs/${encode(run)}/evidence?symbol=${encode(symbol)}&date=${encode(date)}`,
     ),
-  refreshStudyData: (query: {
-    universe: StudyQuery["universe"];
-    codes: string[];
-    days?: number;
-  }) =>
+  refreshStudyData: (query: components["schemas"]["StudyRefreshRequest"]) =>
     request<WorkspaceJob>("/api/v1/studies/refresh", {
       method: "POST",
       body: body(query),

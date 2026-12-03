@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import Field, model_validator
@@ -20,6 +20,7 @@ class JobStatus(StrEnum):
 
 
 class MarketRefreshScope(StrEnum):
+    MISSING_SESSIONS = "missing_sessions"
     DEFAULT = "default"
     ALL = "all"
     FOCUS = "focus"
@@ -29,13 +30,19 @@ class MarketRefreshScope(StrEnum):
 class MarketRefreshRequest(StrictModel):
     scope: MarketRefreshScope = MarketRefreshScope.DEFAULT
     force: bool = False
-    days: int = Field(default=360, ge=2, le=1_500)
+    days: int = Field(default=360, ge=1, le=1_500)
+    as_of: date | None = None
     codes: list[str] = Field(default_factory=list, max_length=10_000)
 
     @model_validator(mode="after")
     def validate_codes(self) -> MarketRefreshRequest:
         from kan.storage.watchlist_models import _normalize_symbol
 
+        if self.scope is MarketRefreshScope.MISSING_SESSIONS:
+            if self.force:
+                raise ValueError("仅补缺失截面不能强制重抓现有日期")
+        elif self.as_of is not None or self.days < 2:
+            raise ValueError("股票行情更新至少需要 2 日；只有补缺失截面支持指定截止日")
         if self.scope is MarketRefreshScope.CODES:
             if not self.codes:
                 raise ValueError("指定代码刷新需要至少一个股票代码")

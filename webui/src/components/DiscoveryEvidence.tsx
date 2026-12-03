@@ -39,6 +39,7 @@ export function DiscoveryEvidence({
     codes: [member.symbol],
     as_of: result.as_of,
     conditions: [],
+    exclude_st: false,
     swing_reversal_pct: 5,
   };
   const evidence = useQuery({

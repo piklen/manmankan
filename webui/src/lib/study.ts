@@ -32,6 +32,22 @@ export const FIELDS: Record<
     window: true,
     detail: "相对指定交易日前收盘价的变化",
   },
+  min_segment_return_pct: {
+    label: "三段中最低涨跌幅", unit: "%", window: true,
+    detail: "把最近的交易日分成三段，每段都是填写的窗口长度，取三段收盘涨跌幅中的最小值",
+  },
+  ma_bias_pct: {
+    label: "收盘偏离均线", unit: "%", window: true,
+    detail: "收盘价相对窗口内平均收盘价的百分比，正值表示收盘在均线上方",
+  },
+  return_ex_top2_pct: {
+    label: "去掉最大两日后的涨跌幅", unit: "%", window: true,
+    detail: "去掉窗口内日收益率最高的两个交易日，把剩余各日的收益复合计算",
+  },
+  max_drawdown_pct: {
+    label: "最大收盘回撤", unit: "%", window: true,
+    detail: "从窗口起点起，任一收盘高点到其后低点的最大跌幅，以非正百分比表示",
+  },
   position: {
     label: "区间位置",
     unit: "%",
@@ -261,6 +277,8 @@ export function draftError(draft: StudyDraft): string | null {
         Number(condition.window) > 360)
     )
       return "区间窗口需要填写 2–360 个交易日。";
+    if (condition.field === "return_ex_top2_pct" && Number(condition.window) < 3)
+      return "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。";
   }
   if (
     draft.conditions.some(

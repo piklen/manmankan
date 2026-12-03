@@ -895,7 +895,7 @@ def _price_basis_metadata(frame: pd.DataFrame) -> dict[str, str]:
     }
 
 
-def _read_usable_cache(path: Path) -> pd.DataFrame | None:
+def _read_usable_cache(path: Path, *, at_basis: str | None = None) -> pd.DataFrame | None:
     import json
 
     import pyarrow.parquet as pq
@@ -903,6 +903,9 @@ def _read_usable_cache(path: Path) -> pd.DataFrame | None:
     # 单股文件很小，一次打开即可同时检查价格口径和读取表，避免启动 dataset 扫描与线程池。
     with pq.ParquetFile(path) as parquet:
         metadata = parquet.schema_arrow.metadata or {}
+        if at_basis is not None and metadata.get(b"kan.price_basis_date", b"") != at_basis.encode():
+            # 本次已有原始日线，只需同一复权基准的逐股历史；旧文件不必解码全表。
+            return None
         df = parquet.read(use_threads=False, use_pandas_metadata=True).to_pandas(use_threads=False)
     if b"PANDAS_ATTRS" in metadata:
         df.attrs = json.loads(metadata[b"PANDAS_ATTRS"])
@@ -917,12 +920,12 @@ def _read_usable_cache(path: Path) -> pd.DataFrame | None:
     return df
 
 
-def get_cached(symbol: str) -> pd.DataFrame | None:
+def get_cached(symbol: str, *, at_basis: str | None = None) -> pd.DataFrame | None:
     """读取可用行情；旧 TuShare qfq 缓存须用原价与因子重建，不原地删除。"""
     cache = _cache_path(symbol)
     if not cache.exists():
         return None
-    df = _read_usable_cache(cache)
+    df = _read_usable_cache(cache, at_basis=at_basis)
     if df is None:
         return None
     for col in ["volume", "amount"]:

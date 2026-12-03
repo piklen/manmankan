@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import operator
 from bisect import bisect_left
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -19,7 +19,12 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from kan.core.returns import rolling_returns
+from kan.core.returns import (
+    rolling_max_drawdown,
+    rolling_return_ex_top2,
+    rolling_returns,
+    rolling_segment_returns,
+)
 from kan.core.streaks import streak_counts
 from kan.core.swings import price_relation, scan_swings
 from kan.domain.market_study import (
@@ -61,6 +66,10 @@ FIELD_CATALOG = [
         ("gap_pct", "开盘涨跌", "%", False, "当日开盘相对前一市场交易日收盘的变化"),
         ("body_pct", "日内实体涨跌", "%", False, "当日收盘相对当日开盘的变化"),
         ("return_pct", "区间涨跌", "%", True, "当前收盘相对 N 个市场交易日前收盘的变化"),
+        ("min_segment_return_pct", "三段中最低涨跌幅", "%", True, "最近三个相邻且不重叠的 N 日区间中最低的收盘涨跌幅，需 3N+1 个完整收盘"),
+        ("ma_bias_pct", "收盘价均线偏离率", "%", True, "收盘价与最近 N 个收盘价算术均值之差除以该均值，含当日，需 N 个完整收盘"),
+        ("return_ex_top2_pct", "剔除涨幅最大两日后的涨跌幅", "%", True, "最近 N 日按每日涨跌幅从高到低剔除两日，其余日收益复合计算；N 至少为 3，需 N+1 个完整收盘"),
+        ("max_drawdown_pct", "区间最大回撤", "%", True, "最近 N 次收盘变化中从窗口内先前收盘高点到其后收盘低点的最大跌幅，输出非正值，需 N+1 个完整收盘"),
         ("position", "区间位置", "%", True, "收盘在最近 N 日最低价到最高价之间的位置"),
         ("low_age", "低点距今", "交易日", True, "最近 N 日最低价最后一次出现距今的交易日数"),
         ("up_days", "连续收盘上涨", "天", False, "严格 close > previous close；平盘与缺行中断"),
@@ -128,6 +137,10 @@ def _number(value: Any) -> float | None:
     return numeric if math.isfinite(numeric) else None
 
 
+class CachedHistoryUnavailableError(ValueError):
+    """所选证券在查询范围内没有可用日线。"""
+
+
 def normalize_history_dates(values: pd.Series) -> pd.Series:
     """日期列只解析一次；原生 date 必须整列验证，不能只信任第一行。"""
     if pd.api.types.is_datetime64_any_dtype(values.dtype):
@@ -147,7 +160,7 @@ def prepare_history(frame: pd.DataFrame, sessions: list[date], *, through_cutoff
         if not included.all():
             frame, dates = frame.loc[included], dates.loc[included]
         if dates.empty:
-            raise ValueError("截止日前没有本地行情")
+            raise CachedHistoryUnavailableError("截止日前没有本地行情")
         sessions = sessions[bisect_left(sessions, dates.min()):]
     if dates.duplicated().any():
         raise ValueError("本地日线存在重复交易日，请更新对应股票行情后重试")
@@ -174,6 +187,55 @@ def prepare_history(frame: pd.DataFrame, sessions: list[date], *, through_cutoff
     frame["volume"] = np.where(valid & (volume >= 0) & np.isfinite(volume), volume, np.nan)
     frame["_source"] = frame["_source"].fillna("local_cache").astype(str) if "_source" in frame else "local_cache"
     return frame
+
+
+def cached_history_reader(
+    symbols: list[str], sessions: list[date], *, raw_sessions: list[date] | None = None,
+) -> Callable[[str], pd.DataFrame]:
+    """全池/单股选择完整的单一来源，绝不把两种复权序列拼成一条。"""
+    from kan.data.fetcher import cache_unavailable_reason, get_cached
+    from kan.data.ohlc_history import PRICE_BASIS, CachedDailyHistory
+
+    dates = raw_sessions if raw_sessions is not None else sessions
+    panel = CachedDailyHistory(symbols, dates)
+
+    def read(symbol: str) -> pd.DataFrame:
+        daily = panel.get(symbol)
+        try:
+            stock = (get_cached(symbol) if daily is None else
+                     get_cached(symbol, at_basis=dates[-1].isoformat()))
+        except (OSError, ValueError, TypeError) as exc:
+            # ArrowInvalid 也属于 ValueError；解码文件失败与已解码后的业务校验分开呈现。
+            if daily is None:
+                raise ValueError("本地行情文件无法读取，请重新获取该股票数据") from exc
+            stock = None
+        if stock is not None and not stock.empty:
+            if daily is None:
+                return prepare_history(stock, sessions, through_cutoff=True)
+            # 同一截止复权基准下，保留完整且更长的逐股序列。较旧文件不能遮挡新截面。
+            # 全局日期文件有缺口时，另一份完整序列也可单独使用，无需相互补行。
+            if (stock.attrs.get("price_basis") == PRICE_BASIS
+                and stock.attrs.get("price_basis_date") == dates[-1].isoformat()):
+                try:
+                    legacy = prepare_history(stock, sessions, through_cutoff=True)
+                except (ValueError, TypeError):
+                    # 辅助缓存的坏日期或重复行不能遮挡同日原始截面的证据。
+                    legacy = None
+                if (legacy is not None and not legacy.empty and legacy.index[0] <= dates[0]
+                    and (not panel.loaded.all() or legacy.index[0] < dates[0])
+                    and legacy.loc[dates[0]:, "valid"].all()):
+                    overlap = pd.Index(dates)[panel.loaded]
+                    prices = daily.set_index("date").reindex(overlap)[_PRICE_COLUMNS]
+                    if np.allclose(legacy.loc[overlap, _PRICE_COLUMNS].to_numpy(), prices.to_numpy(),
+                                   rtol=1e-12, atol=0, equal_nan=True):
+                        return legacy
+        if daily is not None:
+            return prepare_history(daily, sessions, through_cutoff=True)
+        if stock is None:
+            raise CachedHistoryUnavailableError(cache_unavailable_reason(symbol))
+        raise CachedHistoryUnavailableError("本地日线文件为空，请更新该股票数据")
+
+    return read
 
 
 def _previous_streak(close: pd.Series, paired: pd.Series, *, rising: bool) -> tuple[pd.Series, pd.Series]:
@@ -265,6 +327,15 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
                 metrics[key] = flags.rolling(window).sum().where(complete)
             elif field == "return_pct":
                 metrics[key] = rolling_returns(close_values, valid_values, window)
+            elif field == "min_segment_return_pct":
+                metrics[key] = rolling_segment_returns(close_values, valid_values, window).min(axis=0)
+            elif field == "ma_bias_pct":
+                average = close.rolling(window).mean()
+                metrics[key] = (close - average) / average * 100
+            elif field == "return_ex_top2_pct":
+                metrics[key] = rolling_return_ex_top2(close_values, window)
+            elif field == "max_drawdown_pct":
+                metrics[key] = rolling_max_drawdown(close_values, window)
             elif field == "volume_ratio":
                 average = frame.volume.shift(1).rolling(window).mean()
                 metrics[key] = (frame.volume / average).where(average.gt(0))
@@ -423,13 +494,28 @@ def _event_model(record: dict) -> StudyEvent:
     return StudyEvent.model_validate(record)
 
 
-def prepare_reference(reference: StudyReference, conditions: list[StudyCondition], sessions: list[date], as_of: date, history: pd.DataFrame | None) -> tuple[np.ndarray, list[StudyBar], str]:
-    """当前筛选与历史研究共用同一参照窗口与完整性口径。"""
+def reference_sessions(reference: StudyReference, conditions: list[StudyCondition], sessions: list[date], as_of: date) -> list[date]:
     if reference.as_of > as_of or reference.as_of not in sessions:
         raise ValueError("形态参照日必须是不晚于研究截止日的完整市场交易日")
     window = max(item.window or 0 for item in conditions if item.field == "shape_distance")
-    dates = [day for day in sessions if day <= reference.as_of][-window:]
-    if history is None or len(dates) < window:
+    end = sessions.index(reference.as_of) + 1
+    if end < window:
+        raise ValueError("参照股票缺少完整窗口，请先更新参照股票行情")
+    return sessions[end - window:end]
+
+
+def cached_reference_history(reference: StudyReference, conditions: list[StudyCondition], sessions: list[date], as_of: date) -> pd.DataFrame:
+    dates = reference_sessions(reference, conditions, sessions, as_of)
+    try:
+        return cached_history_reader([reference.symbol], dates)(reference.symbol).reset_index()
+    except CachedHistoryUnavailableError as exc:
+        raise ValueError(f"参照股票缺少完整窗口：{exc}") from exc
+
+
+def prepare_reference(reference: StudyReference, conditions: list[StudyCondition], sessions: list[date], as_of: date, history: pd.DataFrame | None) -> tuple[np.ndarray, list[StudyBar], str]:
+    """当前筛选与历史研究共用同一参照窗口与完整性口径。"""
+    dates = reference_sessions(reference, conditions, sessions, as_of)
+    if history is None:
         raise ValueError("参照股票缺少完整窗口，请先更新参照股票行情")
     frame = prepare_history(history, dates)
     if not frame.valid.all():
@@ -439,17 +525,21 @@ def prepare_reference(reference: StudyReference, conditions: list[StudyCondition
     return frame.close.to_numpy(), bars, source
 
 
-def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.DataFrame | None]], sessions: list[date], as_of: date, *, study_id: str = "study", run_id: str = "run", reference_history: pd.DataFrame | None = None) -> tuple[StudyResult, pd.DataFrame, pd.DataFrame]:
+def _study_sessions(query: StudyQuery, complete_sessions: list[date]) -> list[date]:
+    history_bars = max(condition.history_bars for condition in query.conditions)
+    streak_history = [math.ceil(max(0, condition.value)) + 2 for condition in query.conditions if condition.field in _STREAKS]
+    # 连续条件按阈值取得足以判定的前置记录；超过已知段时仍保留 lower_bound。
+    warmup = max(31, history_bars, *streak_history)
+    return complete_sessions[-(query.lookback_days + warmup):]
+
+
+def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.DataFrame | None]], sessions: list[date], as_of: date, *, study_id: str = "study", run_id: str = "run", reference_history: pd.DataFrame | None = None, _prepared: bool = False) -> tuple[StudyResult, pd.DataFrame, pd.DataFrame]:
     """无取数、无写入的研究计算；历史条件只读取当日及之前的数据。"""
     complete_sessions = [day for day in sessions if day <= as_of]
     session_positions = {day: index for index, day in enumerate(sessions)}
     if not complete_sessions or complete_sessions[-1] != as_of:
         raise ValueError("交易日历不包含研究截止日")
-    window = max((condition.window or 1 for condition in query.conditions), default=1)
-    streak_history = [math.ceil(max(0, condition.value)) + 2 for condition in query.conditions if condition.field in _STREAKS]
-    # 连续条件按阈值取得足以判定的前置记录；超过已知段时仍保留 lower_bound。
-    warmup = max(31, window + 1, *streak_history)
-    calendar = complete_sessions[-(query.lookback_days + warmup):]
+    calendar = _study_sessions(query, complete_sessions)
     start = max(0, len(calendar) - query.lookback_days)
     coverage = StudyCoverage(calendar_days=len(calendar) - start)
     matches: list[StudyMatch] = []
@@ -474,10 +564,15 @@ def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.Dat
             continue
         symbol_calendar = calendar
         if any(condition.field in _PREVIOUS_STREAKS for condition in query.conditions):
-            first_cached = pd.to_datetime(raw["date"]).min().date()
+            first_cached = raw.index[0] if _prepared else pd.to_datetime(raw["date"]).min().date()
             symbol_calendar = [day for day in complete_sessions if day >= min(calendar[0], first_cached)]
         symbol_start = symbol_calendar.index(calendar[start])
-        frame = prepare_history(raw, symbol_calendar)
+        if _prepared:
+            # 共享 reader 已按复权口径验证 OHLC。为研究范围补齐上市前空行以保留完整分母。
+            frame = raw.reindex(symbol_calendar)
+            frame["valid"] = frame.valid.eq(True)
+        else:
+            frame = prepare_history(raw, symbol_calendar)
         coverage.cached_symbols += 1
         metrics, exact, hits, evaluated = _evaluate(frame, query, reference_prices)
         coverage.valid_stock_days += int(frame.valid.iloc[symbol_start:].sum())
@@ -540,8 +635,6 @@ def _load_run(run_id: str) -> StudyResult:
 
 
 def run_study(query: StudyQuery, *, study_id: str | None = None) -> StudyResult:
-    from kan.data.fetcher import get_cached
-
     sessions, as_of = resolve_market_calendar(query.as_of)
     members = resolve_study_members(query.universe, query.codes)
     if not members:
@@ -559,8 +652,20 @@ def run_study(query: StudyQuery, *, study_id: str | None = None) -> StudyResult:
             reference_history = pd.DataFrame([bar.model_dump() for bar in previous.reference_bars])
             reference_history["_source"] = previous.reference_source or "local_cache"
         else:
-            reference_history = get_cached(query.reference.symbol)
-    result, events, bars = evaluate_study(query, ((symbol, name, get_cached(symbol)) for symbol, name in members), sessions, as_of, study_id=actual_study_id, run_id=run_id, reference_history=reference_history)
+            reference_history = cached_reference_history(query.reference, query.conditions, sessions, as_of)
+    complete = [day for day in sessions if day <= as_of]
+    reader = cached_history_reader([symbol for symbol, _ in members], complete, raw_sessions=_study_sessions(query, complete))
+
+    def histories() -> Iterable[tuple[str, str, pd.DataFrame | None]]:
+        for symbol, name in members:
+            try:
+                frame = reader(symbol)
+            except CachedHistoryUnavailableError:
+                frame = None
+            yield symbol, name, frame
+
+    result, events, bars = evaluate_study(query, histories(), sessions, as_of, study_id=actual_study_id,
+                                          run_id=run_id, reference_history=reference_history, _prepared=True)
     if previous:
         old = {item.symbol for item in previous.current_matches}
         new = {item.symbol for item in result.current_matches}
@@ -658,7 +763,7 @@ def study_evidence(run_id: str, symbol: str, event_date: date) -> StudyEvidence:
         found = pd.read_parquet(events_path, filters=[("symbol", "=", symbol), ("event_date", "=", event_date)])
         if not found.empty:
             outcome = _event_model(found.iloc[0].to_dict())
-    before = max(30, max((item.window or 1 for item in run.query.conditions), default=1) + 1)
+    before = max(30, max(item.history_bars for item in run.query.conditions))
     if any(item.field in _PREVIOUS_STREAKS for item in run.query.conditions):
         before = index  # 前后两段须可逐日核对，不能只显示固定 30 日尾部。
     else:

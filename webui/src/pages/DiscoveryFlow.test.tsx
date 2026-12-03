@@ -197,6 +197,7 @@ it("links whole-population observations to industry, exact distribution members 
       evaluated: 0,
       matched: 0,
       missing: 3,
+      excluded_st: 0,
       self_matches_excluded: 0,
     },
     rows: [],

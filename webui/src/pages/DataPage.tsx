@@ -478,7 +478,7 @@ function ConnectionTool({ settings }: { settings?: SettingsFacts }) {
     <section className="data-section">
       <h2>连接行情来源</h2>
       <p className="muted">
-        完整 A 股名单与全市场日线需要可用的 TuShare 来源。填写你已有的
+        首次获取完整 A 股名单、下载缺失截面时需要可用的 TuShare 来源。已有本地行情可直接研究。填写你已有的
         token，保存后再更新日线；默认连接官方服务。
       </p>
       <p>
@@ -585,13 +585,14 @@ export function DataPage() {
         ? 1500
         : false,
   });
-  const [scope, setScope] = useState<StudyQuery["universe"]>(
+  const [scope, setScope] = useState<StudyQuery["universe"] | "missing_sessions">(
     recovery?.discoveryQuery.universe ?? "codes",
   );
   const [codes, setCodes] = useState(
     (recovery?.discoveryQuery.codes ?? []).join(","),
   );
   const [days, setDays] = useState("360");
+  const [asOf, setAsOf] = useState("");
   const plan = useQuery({
     queryKey: ["discovery-data-plan", recovery?.discoveryQuery],
     queryFn: () => api.discoveryDataPlan(recovery!.discoveryQuery),
@@ -607,6 +608,7 @@ export function DataPage() {
               universe: scope,
               codes: scope === "codes" ? parseCodes(codes) : [],
               days: Number(days),
+              ...(scope === "missing_sessions" && asOf ? { as_of: asOf } : {}),
             },
       ),
     onSuccess: (job) => {
@@ -760,15 +762,16 @@ export function DataPage() {
               <label>
                 更新范围
                 <select
-                  value={scope}
+                  value={recovery ? (plan.data?.refresh.universe ?? scope) : scope}
                   disabled={Boolean(recovery)}
                   onChange={(event) =>
-                    setScope(event.target.value as StudyQuery["universe"])
+                    setScope(event.target.value as typeof scope)
                   }
                 >
                   <option value="codes">指定股票代码</option>
                   <option value="personal">我的个人池</option>
                   <option value="all">当前 A 股股票池</option>
+                  <option value="missing_sessions">仅补全市场缺失的交易日</option>
                 </select>
               </label>
               {scope === "codes" ? (
@@ -783,11 +786,18 @@ export function DataPage() {
                   />
                 </label>
               ) : null}
+              {(recovery ? plan.data?.refresh.universe : scope) === "missing_sessions" && (
+                <label>行情截止日
+                  <input type="date" value={recovery ? (plan.data?.refresh.as_of ?? "") : asOf}
+                    readOnly={Boolean(recovery)} onChange={(event) => setAsOf(event.target.value)} />
+                  <small>留空使用最近完整交易日。直接复用已有截面，仅下载缺日时需要数据连接。</small>
+                </label>
+              )}
               <label>
                 获取日数
                 <input
                   type="number"
-                  min="2"
+                  min={(recovery ? plan.data?.refresh.universe : scope) === "missing_sessions" ? 1 : 2}
                   max="1500"
                   value={recovery ? (plan.data?.refresh.days ?? "") : days}
                   readOnly={Boolean(recovery)}

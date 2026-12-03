@@ -51,6 +51,7 @@ function searchResult(query: TrendSearchQuery): TrendSearchResult {
       evaluated: 2,
       matched: 1,
       missing: 1,
+      excluded_st: 0,
       self_matches_excluded: 0,
     },
     common_data_date: "2026-10-28",
@@ -245,6 +246,31 @@ describe("explicit current trend screening and optional historical research", ()
     expect(search.mock.calls[0]![0].industries).toEqual(["银行", "医药"]);
   });
 
+  it("uses independently entered price windows and only excludes marked names when selected", async () => {
+    const search = vi.spyOn(api, "searchTrends").mockImplementation(async (query) => ({
+      ...searchResult(query), rows: [{ ...row, values: { "min_segment_return_pct.20": 2.4, "return_ex_top2_pct.5": 1.3 } }],
+    }));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "三段中最低涨跌幅" }));
+    enter("条件 1 观察窗口", "20");
+    enter("条件 1 数值", "0");
+    fireEvent.click(screen.getByRole("button", { name: "去掉最大两日后的涨跌幅" }));
+    enter("条件 2 观察窗口", "2");
+    enter("条件 2 数值", "0");
+    expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
+    enter("条件 2 观察窗口", "5");
+    fireEvent.click(screen.getByText("范围与日期"));
+    const exclude = screen.getByRole("checkbox", { name: /排除当前简称/ });
+    expect(exclude).not.toBeChecked();
+    fireEvent.click(exclude);
+    fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
+    await screen.findByRole("columnheader", { name: "20日三段中最低涨跌幅" });
+    expect(search.mock.calls[0]![0]).toMatchObject({ exclude_st: true, conditions: [
+      { field: "min_segment_return_pct", window: 20, value: 0 },
+      { field: "return_ex_top2_pct", window: 5, value: 0 },
+    ] });
+  });
+
   it("keeps a requested missing day and lets the user choose the local date; old results stay inert while loading", async () => {
     const search = vi
       .spyOn(api, "searchTrends")
@@ -257,6 +283,7 @@ describe("explicit current trend screening and optional historical research", ()
           evaluated: 0,
           matched: 0,
           missing: 3,
+          excluded_st: 0,
           self_matches_excluded: 0,
         },
       }))
@@ -440,6 +467,7 @@ describe("explicit current trend screening and optional historical research", ()
     const currentDate = "2026-10-28",
       previousDate = "2026-10-27";
     const query: TrendSearchQuery = {
+      exclude_st: false,
       swing_reversal_pct: 5,
       universe: "all",
       as_of: currentDate,
@@ -498,6 +526,7 @@ describe("explicit current trend screening and optional historical research", ()
           evaluated: 3,
           matched: 1,
           missing: 1,
+          excluded_st: 0,
           self_matches_excluded: 0,
         },
         scope_codes: ["600000", "000001", "000002", "000003"],

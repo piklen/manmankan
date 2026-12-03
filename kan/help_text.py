@@ -92,7 +92,10 @@ def root_help_text() -> str:
   kan history --pool                 池级位置趋势（中位/低位/高位 · 纯离线聚合）
   kan index                          常用大盘指数位置参照（上证/深成/创业板/沪深300）
 
-[bold cyan]连续涨跌[/bold cyan]
+[bold cyan]趋势条件与连续涨跌[/bold cyan]
+  kan trend --universe all --where min_segment_return_pct:20:gt:0  三个相邻 20 日区间均上涨
+  kan trend --help                --where 可重复指定不同窗口；--sync 按本次查询补齐日线截面
+  kan fetch --missing-sessions 61  仅补最近 61 个交易日缺失的日线与因子截面
   kan trend --universe all --up-days 3           全市场连续收盘上涨至少 3 天
   kan trend --universe personal --down-days 5    个人池连续收盘下跌至少 5 天
   kan trend --codes 600519,000858 --bull-days 3 --comparison eq  恰好 3 根阳线
@@ -104,7 +107,6 @@ def root_help_text() -> str:
   kan trend --universe all --down-days 3 --comparison lte       连跌 1–3 天
   kan trend --universe all --up-days 3 --save 连涨观察           只保存条件，不运行历史
   kan trend --universe personal --browse        明确无条件浏览个人池
-  kan trend --help                              查看全部条件与 JSON 输出
 
   [dim]天数必须明确填写；平盘与缺行中断连续。上涨/下跌比较前收，阳线/阴线比较当日开收。[/dim]
   [dim]多个条件取交集；历史核对使用 kan study，或在 kan tui 筛选后按 h。[/dim]

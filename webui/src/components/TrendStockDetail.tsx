@@ -236,6 +236,17 @@ export function TrendStockDetail({
               缓存开始或行情缺口前的段长不可确认；这里显示的是已知下界。
             </p>
           ) : null}
+          {Boolean(actual.interval_returns?.length) && (
+            <section className="trend-checks">
+              <h3>相邻区间涨跌幅</h3>
+              {actual.interval_returns!.map((interval) => (
+                <div key={`${interval.window}-${interval.base_date}`}>
+                  <span>{interval.base_date} → {interval.end_date}<small>每段 {interval.window} 个交易日</small></span>
+                  <strong>{percent(interval.return_pct, 2)}</strong>
+                </div>
+              ))}
+            </section>
+          )}
           <section className="trend-checks">
             <h3>条件验证</h3>
             {data?.conditions.length ? (
