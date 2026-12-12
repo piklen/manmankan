@@ -14,6 +14,7 @@ const example: ResearchProgram = {
   lookback_days: 12,
   sample_policy: "every",
   detail_limit: 1,
+  detail_offset: 0,
   exclude_st: false,
   swing_reversal_pct: 8,
   metrics: { vol: { field: "volume_mean_ratio", window: 2, secondary: 4 } },
@@ -23,6 +24,14 @@ const example: ResearchProgram = {
 };
 
 function result(program: ResearchProgram): ProgramResult {
+  const distribution = {
+    count: 1,
+    mean_pct: 0.5,
+    median_pct: 0.5,
+    p10_pct: 0.5,
+    p90_pct: 0.5,
+    positive_ratio_pct: 100,
+  };
   const rate = { count: 1, denominator: 1, ratio_pct: 100, median_days: 1, mean_days: 1 };
   const stock = {
     symbol: "000001",
@@ -70,6 +79,19 @@ function result(program: ResearchProgram): ProgramResult {
         positive_ratio_pct: 100,
         mean_return_pct: 1.75,
         median_return_pct: 1.75,
+        return_p10_pct: 1.75,
+        return_p90_pct: 1.75,
+        gap: distribution,
+        next_open: distribution,
+        max_drawdown: {
+          ...distribution,
+          mean_pct: -0.5,
+          median_pct: -0.5,
+          p10_pct: -0.5,
+          p90_pct: -0.5,
+          positive_ratio_pct: 0,
+        },
+        excess: distribution,
         mean_high_pct: 2.5,
         mean_low_pct: -1.5,
         drawdown: null,
@@ -296,3 +318,219 @@ it("validates a local file and explicit JSON changes without running or silently
   await waitFor(() => expect(api.runProgram).toHaveBeenCalledOnce());
   expect(vi.mocked(api.runProgram).mock.calls[0]![0].sync).toBe(true);
 });
+
+it("lets users set sampling, groups and comparisons, validating the inputs before running", async () => {
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: /看量能/ }));
+  enter("此前多少个交易日内出现突破", "7");
+  fireEvent.click(screen.getByText("路径阈值与明细条数"));
+  const run = screen.getByRole("button", { name: "运行程序" });
+  enter("跳过明细条数", "-1");
+  expect(run).toBeDisabled();
+  enter("跳过明细条数", "100");
+  fireEvent.click(screen.getByText("对照、分组与逐股核查"));
+  fireEvent.click(screen.getByLabelText("对照 breakout"));
+  fireEvent.click(screen.getByLabelText("另算所有观察窗口都完整的共同样本"));
+  enter("事件后观察（交易日）", "");
+  expect(run).toBeDisabled();
+  enter("事件后观察（交易日）", "3, 5");
+  enter("历史事件分组", "buckets");
+  enter("数值分组字段", "vol");
+  enter("分界值（从小到大）", "1, 1");
+  expect(screen.getByRole("alert")).toHaveTextContent("不能重复");
+  expect(run).toBeDisabled();
+  enter("分界值（从小到大）", "-1，0，1.25");
+  enter("历史入样日期", "2026-02-29");
+  expect(screen.getByRole("alert")).toHaveTextContent("有效日期");
+  enter("历史入样日期", "2026-10-29");
+  expect(screen.getByRole("alert")).toHaveTextContent("不能晚于截止日");
+  enter("历史入样日期", "2026-10-20, 2026-10-28");
+  enter("截止日核查代码", "001");
+  expect(run).toBeDisabled();
+  enter("截止日核查代码", "000001，000002");
+  expect(run).toBeEnabled();
+  expect(api.runProgram).not.toHaveBeenCalled();
+  fireEvent.click(run);
+  await waitFor(() => expect(api.runProgram).toHaveBeenCalledOnce());
+  expect(vi.mocked(api.runProgram).mock.calls[0]![0].program).toMatchObject({
+    detail_offset: 100,
+    analysis: {
+      compare: ["breakout"],
+      breakdown: { metric: "vol", cuts: [-1, 0, 1.25] },
+      common_windows: true,
+      explain: ["000001", "000002"],
+      sample_dates: ["2026-10-20", "2026-10-28"],
+    },
+  });
+});
+
+it("checks only local data on request, shows missing sessions and clears stale checks on edits", async () => {
+  const check = vi.spyOn(api, "planProgram").mockResolvedValue({
+    first_date: "2026-10-13",
+    as_of: "2026-10-28",
+    sample_days: 12,
+    metric_bars: 6,
+    formula_history: 2,
+    sources: [
+      {
+        source: "daily+adj_factor",
+        first_date: "2026-09-24",
+        last_date: "2026-10-28",
+        sessions: 19,
+        missing_dates: ["2026-10-27"],
+      },
+      {
+        source: "index_daily/000300.SH",
+        first_date: "2026-10-09",
+        last_date: "2026-10-28",
+        sessions: 14,
+        missing_dates: [],
+      },
+    ],
+    notes: ["按本机截面检查。"],
+  });
+  mount();
+  expect(screen.getByRole("button", { name: "检查数据" })).toBeDisabled();
+  fireEvent.click(await screen.findByRole("button", { name: /看指数/ }));
+  enter("相对指数上穿幅度（百分点）", "0");
+  fireEvent.click(screen.getByLabelText("本次联网补齐缺失行情"));
+  expect(check).not.toHaveBeenCalled();
+  click("检查数据");
+  const plan = within(await screen.findByRole("region", { name: "本机数据检查" }));
+  expect(check).toHaveBeenCalledOnce();
+  expect(check.mock.calls[0]![0]).toMatchObject({
+    benchmark: "000300.SH",
+    event: "cross_above(spread, 0)",
+  });
+  expect(check.mock.calls[0]![0]).not.toHaveProperty("sync");
+  expect(plan.getByText("日线与复权因子")).toBeVisible();
+  expect(plan.getByText("指数 000300.SH")).toBeVisible();
+  expect(plan.getByText("2026-10-27")).not.toBeVisible();
+  fireEvent.click(plan.getByText(/缺 1 日/));
+  expect(plan.getByText("2026-10-27")).toBeVisible();
+  expect(plan.getByRole("link", { name: "查看数据来源" })).toHaveAttribute("href", "/data");
+  enter("相对指数上穿幅度（百分点）", "-1");
+  expect(screen.queryByRole("region", { name: "本机数据检查" })).toBeNull();
+  expect(api.runProgram).not.toHaveBeenCalled();
+  expect(check).toHaveBeenCalledOnce();
+});
+
+it("retains imported analysis and shows the right denominators, code checks and benchmark facts", async () => {
+  mount();
+  const imported: ResearchProgram = {
+    ...example,
+    paths: { windows: [3, 5] },
+    benchmark: "000300.SH",
+    detail_offset: 1,
+    analysis: {
+      compare: ["above"],
+      breakdown: "industry",
+      common_windows: true,
+      explain: ["000002", "000003"],
+      sample_dates: ["2026-10-20", "2026-10-28"],
+    },
+  };
+  const output = result(imported);
+  const first = output.summaries[0]!;
+  const second = { ...first, window: 5, median_return_pct: 2.25 };
+  output.summaries.push(second);
+  output.events[0]!.date = "2026-10-20";
+  output.events[0]!.paths = [
+    {
+      window: 3,
+      status: "complete",
+      observed_days: 3,
+      repeat_known: true,
+      next_open_return_pct: 1.4,
+      gap_pct: 0.34,
+      max_drawdown_pct: -0.51,
+      benchmark_return_pct: 1.25,
+      return_pct: 1.75,
+      excess_pct: 0.5,
+    },
+  ];
+  output.analysis = {
+    comparisons: [
+      {
+        name: "above",
+        coverage: output.coverage,
+        overlap: 1,
+        matched_codes: ["000001"],
+        summaries: [first, second],
+      },
+    ],
+    groups: [{ name: "测试行业", events: 2, summaries: [first, second] }],
+    common_summaries: [first, second].map((item) => ({ ...item, total: 1, pending: 0 })),
+    explanations: [
+      {
+        symbol: "000002",
+        name: "测试乙",
+        industry: null,
+        close: 9,
+        in_scope: true,
+        matched: false,
+        reason: "条件未满足",
+        values: { vol: 0.83, above: false },
+      },
+      {
+        symbol: "000003",
+        name: null,
+        industry: null,
+        close: null,
+        in_scope: false,
+        matched: null,
+        reason: "该代码不在研究范围",
+        values: {},
+      },
+    ],
+  };
+  vi.mocked(api.runProgram).mockResolvedValue(output);
+  fireEvent.click(await screen.findByText("编辑程序 JSON"));
+  enter("程序 JSON", JSON.stringify(imported));
+  click("校验并应用");
+  await screen.findByText(/校验通过/);
+  expect(screen.getByLabelText("历史事件分组")).toHaveValue("industry");
+  expect(screen.getByLabelText("对照 above")).toBeChecked();
+  expect(screen.getByLabelText("跳过明细条数")).toHaveValue(1);
+  click("下载程序");
+  expect(downloads.downloadJson).toHaveBeenCalledWith(
+    expect.objectContaining({
+      detail_offset: 1,
+      analysis: imported.analysis,
+    }),
+    "program.json",
+  );
+  expect(api.runProgram).not.toHaveBeenCalled();
+  click("运行程序");
+  fireEvent.click(await screen.findByRole("button", { name: "对照分析" }));
+  expect(screen.getByText(/共同完整样本 · 1 \/ 2/)).toBeVisible();
+  const groups = within(screen.getByRole("table", { name: "主事件分组" }));
+  expect(groups.getByText("2 / 2")).toBeVisible();
+  expect(groups.getByText("1 / 2")).toBeVisible();
+  enter("对照窗口", "5");
+  expect(groups.getByText("2.25%")).toBeVisible();
+  click("above");
+  expect(screen.getByText("000001")).toBeVisible();
+  click("测试行业");
+  expect(screen.getByText("测试行业 · 后续路径")).toBeVisible();
+  click(/逐股核查/);
+  const checks = within(screen.getByRole("table", { name: "截止日逐股核查" }));
+  expect(checks.getByText("范围外")).toBeVisible();
+  expect(checks.getByText("未命中")).toBeVisible();
+  click(/查看 测试乙/);
+  const proof = within(screen.getByRole("region", { name: "逐股证据" }));
+  expect(proof.getByText("0.83倍")).toBeVisible();
+  expect(proof.getByText("不成立")).toBeVisible();
+  click(/历史事件/);
+  expect(screen.getByText(/已跳过 1 条，返回 1 条历史明细/)).toBeVisible();
+  fireEvent.click(screen.getByText(/查看次日开盘/));
+  expect(screen.getByRole("table", { name: "路径分布" })).toHaveTextContent("较基准超额");
+  click(/查看 测试甲/);
+  const path = within(screen.getByRole("region", { name: "逐股证据" }));
+  expect(path.getByText("0.5 个百分点")).toBeVisible();
+  expect(path.getByText("-0.51%")).toBeVisible();
+  expect(path.getByText("1.4%")).toBeVisible();
+  click("下载结果");
+  expect(downloads.downloadJson).toHaveBeenCalledWith(output, "program-result-2026-10-28.json");
+  expect(api.runProgram).toHaveBeenCalledOnce();
+}, 15_000);

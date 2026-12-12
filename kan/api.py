@@ -86,6 +86,7 @@ from kan.domain.observation import (
     ObservationReviewResult,
     ObservationSaveRequest,
 )
+from kan.domain.programs import ProgramAnalysis, ProgramBuckets, ProgramPlan, ProgramRow
 from kan.domain.research import ResearchBundle, ResearchRequest
 from kan.domain.workspace import CandidateList
 from kan.service.board_history_service import (
@@ -119,6 +120,7 @@ from kan.service.focus_service import (
     build_focus_snapshot,
     update_focus_note,
 )
+from kan.service.follow import FollowRequest, FollowResult, run_follow
 from kan.service.market_study import (
     get_study,
     list_studies,
@@ -136,6 +138,7 @@ from kan.service.observation import (
 from kan.service.programs import (
     ProgramResult,
     ResearchProgram,
+    plan_program,
     program_catalog,
     program_examples,
     run_program,
@@ -196,6 +199,8 @@ __all__ = [
     "ExperimentVariant",
     "FocusRow",
     "FocusSnapshot",
+    "FollowRequest",
+    "FollowResult",
     "HoldingsSet",
     "HotRankSet",
     "IndustrySet",
@@ -204,7 +209,11 @@ __all__ = [
     "ObservationReviewResult",
     "ObservationSaveRequest",
     "PointInTimeAudit",
+    "ProgramAnalysis",
+    "ProgramBuckets",
+    "ProgramPlan",
     "ProgramResult",
+    "ProgramRow",
     "ResearchBundle",
     "ResearchProgram",
     "ResearchRequest",
@@ -243,6 +252,7 @@ __all__ = [
     "list_saved_trends",
     "list_studies",
     "low",
+    "plan_program",
     "program_catalog",
     "program_examples",
     "query_board_pulse",
@@ -252,6 +262,7 @@ __all__ = [
     "rerun_study",
     "review_observation",
     "run_experiment",
+    "run_follow",
     "run_program",
     "run_study",
     "save_observation",

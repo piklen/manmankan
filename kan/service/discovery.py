@@ -86,7 +86,7 @@ def _stats(values: np.ndarray, total: int) -> DiscoveryStats:
     return DiscoveryStats(
         total=total, available=count, missing=total - count,
         up=up, down=down, flat=count - up - down,
-        positive_share=up / count * 100 if count else None,
+        positive_share=up * 100 / count if count else None,
         median_return=float(np.median(values)) if count else None,
         q25=float(np.quantile(values, .25)) if count else None,
         q75=float(np.quantile(values, .75)) if count else None,

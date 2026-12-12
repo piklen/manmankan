@@ -51,6 +51,19 @@
 .program-options .program-settings { margin-block: 10px; }
 .program-options summary { display: flex; align-items: center; gap: 6px; }
 .program-options[open] svg { transform: rotate(180deg); }
+.program-options summary span {
+  padding: 3px 6px; border-radius: 5px; background: #edf3ff; font-size: 12px;
+}
+.program-options .program-wide { grid-column: span 2; }
+.program-analysis h3 { margin-top: 15px; }
+.program-analysis .program-choices {
+  display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 10px;
+}
+.program-choices label {
+  flex-direction: row; align-items: center; cursor: pointer;
+  font-size: 13px; overflow-wrap: anywhere; accent-color: var(--blue);
+}
+.program-choices input { margin: 0; flex-shrink: 0; }
 .program-json textarea, .program-expression, .program-page code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   overflow-wrap: anywhere;
@@ -67,6 +80,18 @@
   flex-direction: row; align-items: center; margin-right: auto; font-size: 13px;
 }
 .program-actions input { accent-color: var(--blue); }
+.program-plan {
+  background: #f7faff; margin-top: 16px; padding: 14px;
+  border: 1px solid #d4e3ff; border-radius: 9px; font-size: 13px;
+}
+.program-plan header { display: flex; justify-content: space-between; align-items: center; }
+.program-plan a { color: var(--blue); }
+.program-plan > p:first-of-type { margin-bottom: 8px; }
+.program-plan > div {
+  display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 5px 14px;
+  border-top: 1px solid var(--line); padding: 10px 0;
+}
+.program-plan details p { max-height: 125px; overflow: auto; overflow-wrap: anywhere; }
 .program-map, .program-proof > div {
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 14px; margin-top: 14px;
@@ -106,10 +131,27 @@
 .program-coverage section + section { padding-left: 18px; border-left: 1px solid var(--line); }
 .program-coverage h3 { font-size: 13px; color: var(--muted); font-weight: 500; }
 .program-coverage strong { display: block; font-size: clamp(18px,1.5vw,22px); margin-top: 7px; }
-.program-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); }
+.program-tabs { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--line); }
 .program-tabs button { font-size: 15px; border: 0; border-bottom: 2px solid transparent; padding: 12px 3px; background: none; }
 .program-tabs button[aria-pressed=true] { color: var(--blue); border-color: var(--blue); font-weight: 600; }
 .program-tabs b { padding-left: 4px; }
+.program-report, .program-dates { overflow-wrap: anywhere; }
+.program-report > section, .program-report > label { margin-top: 18px; }
+.program-report > label { flex-direction: row; align-items: center; font-size: 13px; }
+.program-report > label select { width: auto; min-width: 112px; }
+.program-report-detail { border-left: 2px solid #d4e3ff; margin-block: 15px; padding-left: 14px; }
+.program-report-detail > .program-paths:first-child { margin: 0; }
+.program-report .table-scroll, .program-paths details .table-scroll {
+  margin-top: 10px; max-height: min(52vh, 480px);
+}
+.program-report th, .program-paths details th { position: sticky; top: 0; z-index: 1; }
+.program-report .table-scroll th:first-child, .program-paths details th:first-child { z-index: 2; }
+.program-report table tr > :first-child { position: sticky; left: 0; min-width: 88px; }
+.program-report table td:first-child { background: white; box-shadow: 1px 0 0 var(--line); }
+.program-report table .selected td:first-child { background: #edf3ff; }
+.program-report td button { width: max-content; max-width: 160px; overflow-wrap: anywhere; white-space: normal; }
+.program-reason { min-width: 140px; max-width: 300px; white-space: normal; }
+.program-codes, .program-dates p { max-height: 120px; overflow: auto; }
 .program-paths { margin: 18px 0; }
 .program-paths .table-scroll { margin-top: 12px; }
 .program-results table { font-size: 13px; white-space: nowrap; }
@@ -164,7 +206,7 @@
   .program-results .selected td:first-child { background: #edf3ff; }
   .program-results > header h2 { flex-basis: 100%; }
   .program-results > header .button { margin: 0; }
-  .program-tabs { gap: 10px; }
+  .program-tabs { gap: 0 10px; }
   .program-tabs button { font-size: 13px; }
   .formula-editor > div { display: grid; grid-template-columns: 1fr auto; }
   .formula-editor > div > input:first-child { width: 100%; }
@@ -175,4 +217,13 @@
   .program-page .button { padding-inline: 10px; }
   .program-coverage h3 { flex-basis: 100%; }
   .program-proof { padding: 12px; }
+  .program-report td button { max-width: 98px; }
+  .program-report-detail { padding-left: 7px; }
+}
+@media (max-width: 540px) {
+  .program-plan > div { grid-template-columns: 1fr; }
+  .program-actions .button:last-child { flex-basis: 100%; }
+  .program-tabs:has(button:nth-child(3)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .program-tabs:has(button:nth-child(3)) button { text-align: left; }
+  .program-options .program-settings > label { grid-column: 1 / -1; }
 }

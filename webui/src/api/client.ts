@@ -50,8 +50,11 @@ export type WatchlistItem = components["schemas"]["WatchlistItem"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 export type ResearchProgram = components["schemas"]["ResearchProgram"];
 export type ProgramResult = components["schemas"]["ProgramResult"];
+export type ProgramPlan = components["schemas"]["ProgramPlan"];
 export type ProgramRow = ProgramResult["current"][number];
 export type ProgramExample = components["schemas"]["ProgramExample"];
+export type MatchedSource = components["schemas"]["MatchedSource"];
+export type FollowResult = components["schemas"]["FollowResult"];
 
 export class ApiError extends Error {
   constructor(
@@ -108,8 +111,14 @@ export const api = {
   programExamples: () => request<ProgramExample[]>("/api/v1/programs/examples"),
   validateProgram: (value: unknown) =>
     request<ResearchProgram>("/api/v1/programs/validate", { method: "POST", body: body(value) }),
+  planProgram: (program: ResearchProgram) =>
+    request<ProgramPlan>("/api/v1/programs/plan", { method: "POST", body: body(program) }),
   runProgram: (value: components["schemas"]["ProgramRequest"]) =>
     request<ProgramResult>("/api/v1/programs/run", { method: "POST", body: body(value) }),
+  programSource: (value: components["schemas"]["SavedSource"]) =>
+    request<MatchedSource>("/api/v1/programs/source", { method: "POST", body: body(value) }),
+  followMatches: (value: components["schemas"]["FollowPayload"]) =>
+    request<FollowResult>("/api/v1/programs/follow", { method: "POST", body: body(value) }),
   experimentPrefill: () =>
     request<ExperimentRequest | null>("/api/v1/experiments/prefill"),
   validateExperiment: (value: unknown) =>

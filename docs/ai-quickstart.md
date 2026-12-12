@@ -16,6 +16,20 @@ kan program study.json --summary | kan trend --from-result - --show amount_yi,ma
 
 `--check` 只解析。运行后先看 `coverage.evaluated` 和各窗口的完整样本数。复筛直接沿用 `matched_codes`，不从截断的历史明细重建名单。反向也可以用 `kan program study.json --from-result previous.json` 研究上次趋势筛选的命中股。这个子集已经按上次条件筛过，研究原条件的发生频率时应保留最初的完整范围。
 
+## 从条件到分组复核
+
+先确认 `kan ai` 已列出 `follow`。程序中用 `analysis.compare` 指定多个布尔步骤，各自独立取样。用 `analysis.breakdown` 将主事件按原行业、月份、日期或数值边界分开统计。不同窗口若要使用相同事件，打开 `analysis.common_windows`。完整定义和可运行片段见[对照与分组](programs.md#对照与分组)。
+
+```bash
+kan program study.json --plan
+kan program study.json --summary --events-jsonl events.jsonl > result.json
+kan follow result.json --windows 1,3,5 --benchmark 000300.SH --summary
+```
+
+- 先校验，再预检本机缺口，得到用户授权时用 `--sync` 补齐所需行情。检查运行结果中的实际分母，明细分页不影响汇总。
+- 只有显式声明的对照步骤或实验组可以用 `--from-group` 指定。复筛用 `kan trend --from-result` 或 `kan program --from-result`，原名单的事后核对用 `kan follow`。不要重新在今天的范围内筛一遍来代替原名单。
+- MCP `kan_program` 支持 `plan: true`。MCP `kan_follow` 接收 `event_date` 和 `codes`，不接收本机文件路径。ETF 基准的格式为 `ETF:510300.SH`，须有基金日线和同日复权因子。ETF 用作基准，不加入 A 股股票池。
+
 ## 从单个指标开始
 
 先执行 `kan schema --section metrics --format json --compact` 或 MCP `kan_schema(section="metrics", compact=true)`。字段的 `window` 为真时填窗口，带 `secondary` 说明的字段还须填写第二参数。省略 `--compact` 可以读取完整定义。以下为语法示例，窗口与阈值均需按本次问题指定。

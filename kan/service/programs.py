@@ -2,101 +2,36 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any, Literal
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
-import pandas as pd
-from pydantic import Field, model_validator
 
-from kan.core.event_paths import EventPath, PathAccumulator, PathOptions, PathSummary, event_path
+from kan.core.event_paths import PathOptions
+from kan.core.event_samples import sample_mask
 from kan.core.formulas import BARS, FUNCTIONS, Plan, compile_program, evaluate_program
-from kan.domain.market_study import StudyColumn, StudyModel
+from kan.domain.market_study import StudyColumn
+from kan.domain.programs import (
+    ProgramExample,
+    ProgramPlan,
+    ProgramRequest,
+    ProgramResult,
+    ProgramRow,
+    ProgramStats,
+    ProgramSummary,
+    ProgramTemplate,
+    ResearchProgram,
+    SourcePlan,
+)
 from kan.service import market_study as study
-from kan.service.trend_search import TrendScope, _trend_scope
+from kan.service.program_report import ProgramPanel
+from kan.service.trend_search import _trend_scope
 
-
-class ProgramTemplate(TrendScope):
-    """模板载入计算步骤，事件由使用者明确填写。"""
-
-    title: str = Field(default="日线研究程序", min_length=1, max_length=120)
-    lookback_days: int = Field(default=60, ge=1, le=252, description="含截止日的市场交易日数")
-    sample_policy: Literal["first", "every", "non_overlapping"] = "first"
-    metrics: dict[str, StudyColumn] = Field(default_factory=dict, max_length=32)
-    rules: dict[str, str] = Field(default_factory=dict, max_length=32)
-    event: str = Field(max_length=1024)
-    benchmark: str | None = Field(default=None, pattern=r"^[0-9]{6}\.(SH|SZ|BJ)$")
-    paths: PathOptions | None = None
-    detail_limit: int = Field(default=200, ge=1, le=5000, description="最多返回多少条事件明细，汇总使用所有样本")
-
-
-class ResearchProgram(ProgramTemplate):
-    event: str = Field(min_length=1, max_length=1024)
-
-    @model_validator(mode="after")
-    def validate_program(self) -> ResearchProgram:
-        if self.compare_to is not None:
-            raise ValueError("研究程序用 lag 比较历史值，不接受 compare_to")
-        if any(column.field == "shape_distance" for column in self.metrics.values()):
-            raise ValueError("形态距离需要指定参照，请在形态搜索中使用")
-        if self.sample_policy == "non_overlapping" and self.paths is None:
-            raise ValueError("不重叠取样需要指定 paths.windows")
-        compile_program(self.metrics, self.rules, self.event, self.benchmark)
-        return self
-
-
-class ProgramExample(StudyModel):
-    id: str
-    title: str
-    description: str
-    program: ProgramTemplate
-
-
-class ProgramRequest(StudyModel):
-    program: ResearchProgram
-    sync: bool = False
-
-
-class ProgramCoverage(StudyModel):
-    total: int
-    evaluated: int
-    matched: int
-    missing: int
-    excluded_st: int
-    historical_total: int
-    historical_evaluated: int
-    historical_matched: int
-    events: int
-
-
-class ProgramRow(StudyModel):
-    date: dt.date
-    symbol: str
-    name: str
-    industry: str | None
-    close: float
-    values: dict[str, float | bool | None]
-    peer_counts: dict[str, int]
-    paths: list[EventPath]
-
-
-class ProgramStats(StudyModel):
-    as_of: dt.date
-    first_date: dt.date
-    coverage: ProgramCoverage
-    summaries: list[PathSummary]
-    warnings: list[str]
-
-
-class ProgramSummary(ProgramStats):
-    matched_codes: list[str]
-
-
-class ProgramResult(ProgramStats):
-    program: ResearchProgram
-    scope_codes: list[str]
-    current: list[ProgramRow]
-    events: list[ProgramRow]
-    truncated: bool
+__all__ = [
+    "ProgramExample", "ProgramPlan", "ProgramRequest", "ProgramResult", "ProgramSummary",
+    "ResearchProgram", "plan_program", "program_catalog", "program_examples", "program_output", "run_program",
+]
 
 
 def program_examples() -> list[ProgramExample]:
@@ -148,8 +83,10 @@ def program_catalog() -> dict[str, Any]:
         "notes": [
             "示例的 event 留空。按明确问题填写事件条件后再校验或运行。",
             "指标定义见 kan schema --section metrics，形态距离仅用于形态搜索。",
-            "窗口 n 为 1–360 日的整数常量，缺数据或除数为零记为未知。横截面至少需要两个有效成员。",
+            "窗口 n 为 1–360 日的整数常量，缺数据或除数为零记为未知。同日对照读取 peer_counts 核对有效分母。",
             "first 只采前日明确未满足、今日满足的事件。当前匹配独立于历史取样。",
+            "analysis.compare 独立采样，breakdown 对主事件分组，common_windows 按所有窗口完整的共同样本重算。",
+            "analysis.explain 核查指定股票，sample_dates 只限制入样日期。传入 benchmark 还可统计事件之后相对指数或 ETF 的超额变化。",
             "默认读取本地数据。显式同步会使用已配置的数据源。仅供研究，不构成投资建议。",
         ],
         "examples": [item.model_dump(mode="json", exclude_defaults=True) for item in program_examples()],
@@ -163,6 +100,10 @@ def program_output(
         output = result.model_dump(mode="json")
     else:
         output = result.model_dump(mode="json", include=set(ProgramStats.model_fields))
+    if counts_only and output.get("analysis"):
+        output["analysis"].pop("explanations", None)
+        for comparison in output["analysis"]["comparisons"]:
+            comparison.pop("matched_codes", None)
     if not counts_only:
         output["matched_codes"] = [item.symbol for item in result.current]
     return output
@@ -199,106 +140,22 @@ def _load_panel(
     return panel
 
 
-def _select(matches: np.ndarray, start: int, program: ResearchProgram) -> np.ndarray:
-    selected = matches == 1
-    selected[:, :start] = False
-    if program.sample_policy == "first":
-        selected[:, 0] = False
-        selected[:, 1:] &= matches[:, :-1] == 0
-    if program.sample_policy == "non_overlapping":
-        assert program.paths is not None
-        span = max(program.paths.windows)
-        for row in selected:
-            end = -1
-            for index in np.flatnonzero(row).tolist():
-                if index <= end:
-                    row[index] = False
-                else:
-                    end = index + span
-    return selected
+@dataclass(frozen=True)
+class _Schedule:
+    plan: Plan
+    points: list[dt.date]
+    days: list[dt.date]
+    eligible: np.ndarray
+    bars: int
+    benchmark_positions: list[int]
+
+    @property
+    def benchmark_days(self) -> list[dt.date]:
+        return [self.points[i] for i in self.benchmark_positions]
 
 
-def _report(
-    program: ResearchProgram, plan: Plan, members: list[tuple[str, str]], industries: list[str | None],
-    excluded: int, points: list[dt.date], panel: dict[str, np.ndarray], index: np.ndarray | None,
-) -> ProgramResult:
-    env, matches, counts = evaluate_program(plan, panel, industries, index)
-    start = max(0, len(points) - program.lookback_days)
-    selected = _select(matches, start, program)
-    history = matches[:, start:]
-    coverage = ProgramCoverage(
-        total=len(members), evaluated=int(np.isfinite(matches[:, -1]).sum()),
-        matched=int((matches[:, -1] == 1).sum()), missing=int(np.isnan(matches[:, -1]).sum()),
-        excluded_st=excluded, historical_total=history.size, historical_evaluated=int(np.isfinite(history).sum()),
-        historical_matched=int((history == 1).sum()), events=int(selected.sum()),
-    )
-    booleans = {name for name, rule in plan.rules.items() if rule.boolean}
-
-    def row(i: int, j: int, paths: list[EventPath]) -> ProgramRow:
-        values: dict[str, float | bool | None] = {}
-        for name in [*program.metrics, *program.rules]:
-            x = env[name][i, j]
-            values[name] = None if not np.isfinite(x) else (bool(x) if name in booleans else float(x))
-        return ProgramRow(
-            symbol=members[i][0], name=members[i][1], industry=industries[i], date=points[j],
-            close=env["close"][i, j], values=values, paths=paths,
-            peer_counts={name: int(sizes[i, j]) for name, sizes in counts.items()},
-        )
-
-    current = [row(int(i), -1, []) for i in np.flatnonzero(matches[:, -1] == 1)]
-    # 按日期逆序、同日代码正序确定要显示的明细。历史汇总始终遍历完整样本。
-    detail: set[tuple[int, int]] = set()
-    for j in range(len(points) - 1, start - 1, -1):
-        remaining = program.detail_limit - len(detail)
-        if not remaining:
-            break
-        detail.update((int(i), j) for i in np.flatnonzero(selected[:, j])[:remaining])
-    events = []
-    stats = PathAccumulator(program.paths) if program.paths else None
-    if stats and program.paths:
-        for i in range(len(members)):
-            if not selected[i].any():
-                continue
-            frame = pd.DataFrame({name: panel[name][i] for name in ("high", "low", "close")}, index=points)
-            frame["valid"] = np.isfinite(panel["close"][i])
-            flags = [None if np.isnan(x) else bool(x) for x in matches[i]]
-            for j in np.flatnonzero(selected[i]).tolist():
-                paths = event_path(frame, j, program.paths, flags)
-                stats.add(paths)
-                if (i, j) in detail:
-                    events.append(row(i, j, paths))
-    else:
-        events = [row(i, j, []) for i, j in detail]
-    events.sort(key=lambda item: (-item.date.toordinal(), item.symbol))
-    warnings = [
-        "按当前股票范围、名称及行业回看历史，存在存续偏差。统计仅供研究，不构成投资建议。",
-    ]
-    if not members:
-        warnings.append("所选范围没有成员，请核对股票池和行业。")
-    if coverage.historical_evaluated < coverage.historical_total:
-        warnings.append("部分股票日条件未知，可能缺少行情、完整窗口或可用的对照数据。未知不计入未匹配。")
-    if index is not None and not np.isfinite(index).all():
-        warnings.append("基准指数行情不完整，请启用同步并核对指数代码与数据权限。")
-    if program.exclude_st and any(not name.strip() or name == code for code, name in members):
-        warnings.append("缺少当前上市简称的股票无法核对 ST 或退市标记，按未知处理。")
-    if plan.uses_industry and not all(industries):
-        warnings.append("缺少行业归属的股票不参与行业对照。")
-    if any(c.field.endswith("_days") and c.window is None for c in program.metrics.values()):
-        warnings.append("仅能确定下界的连续段按未知处理。")
-    if coverage.events > len(events):
-        warnings.append(f"仅列出最近 {len(events)} 条事件，统计覆盖全部 {coverage.events} 条。")
-    return ProgramResult(
-        program=program, as_of=points[-1], first_date=points[start], scope_codes=[code for code, _ in members],
-        coverage=coverage, current=current, events=events, summaries=stats.summaries() if stats else [],
-        truncated=coverage.events > len(events), warnings=warnings,
-    )
-
-
-def run_program(program: ResearchProgram, *, sync: bool = False) -> ProgramResult:
-    """只在显式同步时获取数据。截断至 as_of 后分别计算逐日条件、历史取样和后续路径。"""
-    from kan.data.index_history import index_closes
-    from kan.data.ohlc_history import fetch_missing_facts
-
+def _schedule(program: ResearchProgram, *, sync: bool) -> _Schedule:
+    """预检和执行共享交易日切片，公式预热发生在指标窗口之后。"""
     plan = compile_program(program.metrics, program.rules, program.event, program.benchmark)
     calendar, cutoff = study.resolve_market_calendar(program.as_of, cache_only=not sync)
     sessions = [day for day in calendar if day <= cutoff]
@@ -307,7 +164,75 @@ def run_program(program: ResearchProgram, *, sync: bool = False) -> ProgramResul
     if any(c.field.endswith("_days") and c.window is None for c in columns):
         bars = max(bars, 180)
     points = sessions[-(program.lookback_days + plan.history + int(program.sample_policy == "first")):]
+    eligible = sample_mask(program, points)
     days = sessions[-(len(points) + bars - 1):]
+    # 只用于路径的基准无需股票公式的预热期，也不为未到期窗口请求数据。
+    wanted = np.full(len(points), plan.uses_index, dtype=bool)
+    if program.benchmark and program.paths and not plan.uses_index:
+        for i in np.flatnonzero(eligible):
+            span = max((n for n in program.paths.windows if i + n < len(points)), default=0)
+            if span:
+                wanted[i:i + span + 1] = True
+    return _Schedule(plan, points, days, eligible, bars, np.flatnonzero(wanted).tolist())
+
+
+def plan_program(program: ResearchProgram) -> ProgramPlan:
+    """仅核对各来源所需的市场截面，缺截面与某个成员当日停牌分开处理。"""
+    from kan.data import market_events, ohlc_history
+    from kan.data.index_history import benchmark_series
+    from kan.data.metrics import cached_market_metrics
+
+    schedule = _schedule(program, sync=False)
+    points, days = schedule.points, schedule.days
+    sources: list[SourcePlan] = []
+
+    def add(name: str, dates: list[dt.date], missing: list[dt.date]) -> None:
+        if dates:
+            sources.append(SourcePlan(
+                source=name, first_date=dates[0], last_date=dates[-1], sessions=len(dates), missing_dates=missing,
+            ))
+
+    add("daily+adj_factor", days, [
+        day for day in days if not ohlc_history._facts_path(day.strftime("%Y%m%d")).is_file()
+    ])
+    required = study._market_metric_days([(c.field, c.window) for c in program.metrics.values()], days, points)
+    basic = [day for day, columns in required.items() if columns - study._EVENT_COLUMNS]
+    missing = []
+    for day in basic:
+        columns = required[day] - study._EVENT_COLUMNS
+        _, complete = cached_market_metrics(day, columns)
+        if not complete:
+            missing.append(day)
+    add("daily_basic", basic, missing)
+    for column, api in market_events._SOURCES.items():
+        dates = [day for day, columns in required.items() if column in columns]
+        add(api, dates, [day for day in dates if not market_events._path(api, day.strftime("%Y%m%d")).is_file()])
+    if program.benchmark and schedule.benchmark_positions:
+        benchmark_days = schedule.benchmark_days
+        for api, prices in benchmark_series(program.benchmark, benchmark_days).items():
+            add(f"{api}/{program.benchmark.removeprefix('ETF:')}", benchmark_days, [
+                benchmark_days[i] for i in np.flatnonzero(~np.isfinite(prices))
+            ])
+    return ProgramPlan(
+        as_of=points[-1], first_date=points[np.flatnonzero(schedule.eligible)[0]],
+        sample_days=int(schedule.eligible.sum()), formula_history=schedule.plan.history, metric_bars=schedule.bars,
+        sources=sources, notes=[
+            "仅预检本机截面。日线与事件按文件检查，换手与市值核查所需列，基准逐日核查所需序列。逐股数据有效性以运行覆盖为准。",
+            "缺少全市场日线截面时仍可能有单股缓存。同步会按需补缺，名单与行业归属另行核对。",
+        ],
+    )
+
+
+def run_program(
+    program: ResearchProgram, *, sync: bool = False, on_event: Callable[[ProgramRow], None] | None = None,
+) -> ProgramResult:
+    """只在显式同步时获取数据。截断至 as_of 后分别计算逐日条件、历史取样和后续路径。"""
+    from kan.data.index_history import benchmark_closes
+    from kan.data.ohlc_history import fetch_missing_facts
+
+    schedule = _schedule(program, sync=sync)
+    plan, points, days = schedule.plan, schedule.points, schedule.days
+    columns = list(program.metrics.values())
     if sync:
         fetch_missing_facts(days)
         study.sync_market_metrics([(c.field, c.window) for c in columns], days, points)
@@ -317,6 +242,25 @@ def run_program(program: ResearchProgram, *, sync: bool = False) -> ProgramResul
     members.sort()
     codes = [code for code, _ in members]
     industries = [mapping.get(code) for code in codes]
-    index = index_closes(program.benchmark, points, sync=sync) if plan.uses_index and program.benchmark else None
-    panel = _load_panel(program, members, days, points)
-    return _report(program, plan, members, industries, excluded, points, panel, index)
+    index = None
+    if program.benchmark and schedule.benchmark_positions:
+        index = np.full(len(points), np.nan)
+        index[schedule.benchmark_positions] = benchmark_closes(program.benchmark, schedule.benchmark_days, sync=sync)
+    values, matches, counts = evaluate_program(plan, _load_panel(program, members, days, points), industries, index)
+    warnings = ["按当前股票范围、名称及行业回看历史，存在存续偏差。统计仅供研究，不构成投资建议。"]
+    if not members:
+        warnings.append("所选范围没有成员，请核对股票池和行业。")
+    if index is not None and not np.isfinite(index[schedule.benchmark_positions]).all():
+        warnings.append("基准行情不完整，请启用同步并核对基准代码与数据权限。")
+    if program.exclude_st and any(not name.strip() or name == code for code, name in members):
+        warnings.append("缺少当前上市简称的股票无法核对 ST 或退市标记，按未知处理。")
+    if plan.uses_industry and not all(industries):
+        warnings.append("缺少行业归属的股票不参与行业对照。")
+    if any(c.field.endswith("_days") and c.window is None for c in columns):
+        warnings.append("仅能确定下界的连续段按未知处理。")
+    panel = ProgramPanel(
+        program=program, members=members, industries=industries, excluded=excluded, points=points,
+        eligible=schedule.eligible, values=values, booleans={k for k, v in plan.rules.items() if v.boolean},
+        counts=counts, index=index,
+    )
+    return panel.report(matches, warnings, on_event)

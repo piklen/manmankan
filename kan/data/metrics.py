@@ -342,29 +342,31 @@ def _clean_requested_metrics(frame: pd.DataFrame, columns: set[str]) -> set[str]
     return {col for col in columns if col not in frame or not frame[col].notna().any()}
 
 
-def exact_market_metrics(
-    day: date, columns: set[str], *, sync: bool = False,
-) -> pd.DataFrame | None:
-    """按交易日核对市值与换手率。只读时保留空缺，显式更新时禁止借用相邻日期。"""
+def cached_market_metrics(day: date, columns: set[str]) -> tuple[pd.DataFrame | None, bool]:
+    """返回可读的同日数据及其是否满足同步要求。预检与实际补数共用校验。"""
     td = day.strftime("%Y%m%d")
     path = _metrics_cache_path(td)
     cached = _load_metrics_cache(path) if path.is_file() else None
-    existing = None
     if cached is not None and {"symbol", "trade_date"} <= set(cached.columns):
         exact = cached.trade_date.astype(str).isin([td, day.isoformat()])
         symbols = cached.symbol.astype(str).str.strip()
         usable = exact & symbols.str.fullmatch(_SYMBOL_PATTERN, na=False) & ~symbols.where(exact).duplicated(keep=False)
         existing = cached.loc[usable].copy()
         existing["symbol"] = symbols[usable]
-        if not sync:
-            return existing
         missing = _clean_requested_metrics(existing, columns)
-        if usable.all() and not missing:
-            return existing
+        return existing, bool(usable.all() and not missing)
+    return None, False
 
-    if not sync:
-        return None
 
+def exact_market_metrics(
+    day: date, columns: set[str], *, sync: bool = False,
+) -> pd.DataFrame | None:
+    """按交易日核对市值与换手率。只读时保留空缺，显式更新时禁止借用相邻日期。"""
+    existing, complete = cached_market_metrics(day, columns)
+    if complete or not sync:
+        return existing
+    td = day.strftime("%Y%m%d")
+    path = _metrics_cache_path(td)
     # fetch_metrics 的估值展示允许回退历史日期。条件筛选须在写入共享缓存前先验明原日期。
     result = default_metrics_chain().fetch(td)
     if result is None:

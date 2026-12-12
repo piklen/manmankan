@@ -1,9 +1,13 @@
-import type { ProgramResult, ProgramRow, ResearchProgram } from "../api/client";
+import type { FollowResult, ProgramResult, ProgramRow, ResearchProgram } from "../api/client";
 import { number, percent } from "../lib/format";
 
-type Summary = ProgramResult["summaries"][number];
-type Path = ProgramRow["paths"][number];
-type Options = ResearchProgram["paths"];
+type Summary = FollowResult["summaries"][number] &
+  Partial<Pick<ProgramResult["summaries"][number], "repeat">>;
+type Path = FollowResult["rows"][number]["paths"][number] &
+  Partial<Pick<ProgramRow["paths"][number], "repeat" | "repeat_known">>;
+type Context = Pick<ResearchProgram, "benchmark"> & {
+  paths?: Pick<FollowResult, "rise_pct" | "fall_pct" | "drawdown_pct"> | null;
+};
 
 export const pathLabels = {
   complete: "已完成",
@@ -11,7 +15,7 @@ export const pathLabels = {
   missing: "有缺口",
 };
 
-function milestones(options: Options) {
+function milestones(options: Context["paths"], withRepeat: boolean) {
   const items: [
     keyof Pick<Summary, "rise" | "fall" | "drawdown" | "first_below" | "recovery" | "repeat">,
     string,
@@ -19,16 +23,45 @@ function milestones(options: Options) {
   if (options?.rise_pct) items.push(["rise", `上涨达 ${options.rise_pct}%`]);
   if (options?.fall_pct) items.push(["fall", `下跌达 ${options.fall_pct}%`]);
   if (options?.drawdown_pct) items.push(["drawdown", `回撤达 ${options.drawdown_pct}%`]);
-  items.push(["first_below", "跌破事件收盘"], ["recovery", "跌破后收复"], ["repeat", "再次满足条件"]);
+  items.push(["first_below", "跌破事件收盘"], ["recovery", "跌破后收复"]);
+  if (withRepeat) items.push(["repeat", "再次满足条件"]);
   return items;
 }
 
-export function ProgramPaths({ result }: { result: ProgramResult }) {
-  const { summaries } = result;
+export const points = (value?: number | null) => (value == null ? "—" : `${number(value, 2)} 个百分点`);
+
+function distributions(row: Summary, benchmark: ResearchProgram["benchmark"]) {
+  const close = {
+    count: row.complete,
+    mean_pct: row.mean_return_pct,
+    median_pct: row.median_return_pct,
+    p10_pct: row.return_p10_pct,
+    p90_pct: row.return_p90_pct,
+    positive_ratio_pct: row.positive_ratio_pct,
+  };
+  const stats: [string, Summary["next_open"], boolean?][] = [
+    ["收盘涨跌", close],
+    ["次日开盘至期末", row.next_open],
+    ["次日开盘缺口", row.gap],
+    ["最大收盘回撤", row.max_drawdown],
+  ];
+  if (benchmark) stats.push(["较基准超额", row.excess, true]);
+  return stats;
+}
+
+export function ProgramPaths({
+  program,
+  summaries,
+  title = "事件后的变化",
+}: {
+  program: Context;
+  summaries: Summary[];
+  title?: string;
+}) {
   if (!summaries.length) return null;
   return (
-    <section className="program-paths" aria-label="后续路径汇总">
-      <h3>事件后的变化</h3>
+    <section className="program-paths" aria-label={title}>
+      <h3>{title}</h3>
       <p>从事件收盘起算，只用完整窗口统计涨跌。未到期和缺行情分别列出。</p>
       <div className="table-scroll">
         <table aria-label="各窗口表现">
@@ -39,6 +72,7 @@ export function ProgramPaths({ result }: { result: ProgramResult }) {
               <th>收盘上涨占比</th>
               <th>涨跌中位数</th>
               <th>平均涨跌</th>
+              {program.benchmark && <th>较基准平均超额</th>}
               <th>平均最高涨跌</th>
               <th>平均最低涨跌</th>
               <th>未到期</th>
@@ -62,6 +96,12 @@ export function ProgramPaths({ result }: { result: ProgramResult }) {
                 </td>
                 <td>{percent(row.median_return_pct, 2)}</td>
                 <td>{percent(row.mean_return_pct, 2)}</td>
+                {program.benchmark && (
+                  <td>
+                    {points(row.excess.mean_pct)}
+                    <small>可核对 {row.excess.count} 次</small>
+                  </td>
+                )}
                 <td>{percent(row.mean_high_pct, 2)}</td>
                 <td>{percent(row.mean_low_pct, 2)}</td>
                 <td>{row.pending}</td>
@@ -72,9 +112,55 @@ export function ProgramPaths({ result }: { result: ProgramResult }) {
         </table>
       </div>
       <details>
+        <summary>查看次日开盘、回撤{program.benchmark && "、基准超额"}和分位数</summary>
+        <p>
+          开盘缺口比较次日开盘和事件收盘，最大回撤从含事件日在内的收盘峰值计算。分母取各项有数据的完整样本。
+          {program.benchmark && `超额为个股同期涨跌幅减去 ${program.benchmark} 涨跌幅。`}
+        </p>
+        <div className="table-scroll">
+          <table aria-label="路径分布">
+            <thead>
+              <tr>
+                <th>交易日</th>
+                <th>统计项目</th>
+                <th>可核对 / 完整</th>
+                <th>中位数</th>
+                <th>平均值</th>
+                <th>第 10 百分位</th>
+                <th>第 90 百分位</th>
+                <th>大于零占比</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summaries.map((row) =>
+                distributions(row, program.benchmark).map(([label, values, isExcess]) => {
+                  const display = (value: number | null) =>
+                    isExcess ? points(value) : percent(value, 2);
+                  return (
+                    <tr key={row.window + label}>
+                      <td>后 {row.window} 日</td>
+                      <td>{label}</td>
+                      <td>
+                        {values.count} / {row.complete}
+                      </td>
+                      <td>{display(values.median_pct)}</td>
+                      <td>{display(values.mean_pct)}</td>
+                      <td>{display(values.p10_pct)}</td>
+                      <td>{display(values.p90_pct)}</td>
+                      <td>{percent(values.positive_ratio_pct)}</td>
+                    </tr>
+                  );
+                }),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <details>
         <summary>查看触发次数、占比和耗时</summary>
         <p>
-          按收盘价判断。收复以曾跌破的完整样本为分母，从首次跌破开始计时。再次满足仅使用能判断是否重现的完整样本。
+          按收盘价判断。收复以曾跌破的完整样本为分母，从首次跌破开始计时。
+          {summaries[0]?.repeat && "再次满足仅使用能判断是否重现的完整样本。"}
         </p>
         <div className="table-scroll">
           <table aria-label="窗口内首次触发统计">
@@ -90,7 +176,7 @@ export function ProgramPaths({ result }: { result: ProgramResult }) {
             </thead>
             <tbody>
               {summaries.map((row) =>
-                milestones(result.program.paths).map(([key, label]) => {
+                milestones(program.paths, !!row.repeat).map(([key, label]) => {
                   const rate = row[key];
                   return (
                     rate && (
@@ -131,13 +217,21 @@ function pointText(path: Path, key: ReturnType<typeof milestones>[number][0]) {
   return detail;
 }
 
-export function RowPaths({ row, options }: { row: ProgramRow; options: Options }) {
+export function RowPaths({
+  row,
+  program,
+  activeWindow,
+}: {
+  row: { paths: Path[] };
+  program: Context;
+  activeWindow?: number;
+}) {
   if (!row.paths.length) return null;
   return (
     <section className="row-paths">
       <h3>后续路径</h3>
       {row.paths.map((path, index) => (
-        <details key={path.window} open={index === 0}>
+        <details key={path.window} open={activeWindow == null ? index === 0 : path.window === activeWindow}>
           <summary>
             后 {path.window} 日 · {pathLabels[path.status]} · 已观察 {path.observed_days} 日
             {path.return_pct != null && ` · ${percent(path.return_pct, 2)}`}
@@ -149,6 +243,34 @@ export function RowPaths({ row, options }: { row: ProgramRow; options: Options }
                 <dt>窗口结束</dt>
                 <dd>{path.end_date}</dd>
               </div>
+            )}
+            {path.status === "complete" && (
+              <>
+                <div>
+                  <dt>次日开盘缺口</dt>
+                  <dd>{percent(path.gap_pct, 2)}</dd>
+                </div>
+                <div>
+                  <dt>次日开盘至期末</dt>
+                  <dd>{percent(path.next_open_return_pct, 2)}</dd>
+                </div>
+                <div>
+                  <dt>最大收盘回撤</dt>
+                  <dd>{percent(path.max_drawdown_pct, 2)}</dd>
+                </div>
+                {program.benchmark && (
+                  <>
+                    <div>
+                      <dt>{program.benchmark} 同期涨跌</dt>
+                      <dd>{percent(path.benchmark_return_pct, 2)}</dd>
+                    </div>
+                    <div>
+                      <dt>较基准超额</dt>
+                      <dd>{points(path.excess_pct)}</dd>
+                    </div>
+                  </>
+                )}
+              </>
             )}
             {path.high && (
               <div>
@@ -166,7 +288,7 @@ export function RowPaths({ row, options }: { row: ProgramRow; options: Options }
                 </dd>
               </div>
             )}
-            {milestones(options).map(([key, label]) => (
+            {milestones(program.paths, "repeat_known" in path).map(([key, label]) => (
               <div key={key}>
                 <dt>{label}</dt>
                 <dd>{pointText(path, key)}</dd>

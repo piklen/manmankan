@@ -6,8 +6,9 @@ import keyword
 import math
 import operator
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -15,31 +16,9 @@ import pandas as pd
 from kan.core.returns import rolling_returns
 
 BARS = {"open", "high", "low", "close", "volume"}
-FUNCTIONS = {
-    "lag(x,n)": "n 个交易日前的数值或条件",
-    "count(b,n)": "含今天的最近 n 日成立次数",
-    "every(b,n)": "最近 n 日是否每天成立",
-    "any_of(b,n)": "最近 n 日是否有一天成立",
-    "since(b,n)": "最近 n 日内最后一次成立距今天数，今天为 0，没有则未知",
-    "then(a,b,n)": "今天 b 成立且此前 n 日内 a 成立过，不含今天",
-    "cross_above(x,y)": "昨日 x ≤ y 且今天 x > y",
-    "cross_below(x,y)": "昨日 x ≥ y 且今天 x < y",
-    "mean(x,n)": "最近 n 日算术平均",
-    "lowest(x,n)": "最近 n 日最低值",
-    "highest(x,n)": "最近 n 日最高值",
-    "abs(x)": "绝对值",
-    "scope_excess(x)": "相对当日范围内中位数的差值",
-    "industry_excess(x)": "相对当日范围内同行业中位数的差值",
-    "scope_percentile(x)": "当日范围内百分位，0–100，并列取平均秩",
-    "industry_percentile(x)": "当日范围内同行业百分位，0–100，并列取平均秩",
-    "index_return(n)": "benchmark 指数 n 日收盘涨跌幅（%）",
-}
-_NAMES = {s.split("(")[0] for s in FUNCTIONS}
 _BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _COMPARE = {ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Lt: operator.lt, ast.LtE: operator.le,
             ast.Eq: operator.eq, ast.NotEq: operator.ne}
-_CROSS = {"cross_above", "cross_below"}
-_PEERS = {s for s in _NAMES if s.startswith(("scope_", "industry_"))}
 
 
 @dataclass(frozen=True)
@@ -63,11 +42,11 @@ def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, b
     types = dict.fromkeys(BARS, (False, 0))
     compiled: dict[str, Formula] = {}
     active: set[str] = set()
-    calls: set[str] = set()
+    sources: set[str] = set()
     peers: set[str] = set()
     for name in [*metrics, *rules]:
         if (not name.isidentifier() or keyword.iskeyword(name) or name.startswith("_") or len(name) > 64
-                or unicodedata.normalize("NFKC", name) != name or name in types or name in _NAMES):
+                or unicodedata.normalize("NFKC", name) != name or name in types or name in _FUNCTIONS):
             raise ValueError(f"名称无效、保留或重复 · {name[:64]}")
         types[name] = (False, 0)
 
@@ -123,35 +102,36 @@ def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, b
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.keywords:
             raise ValueError("只允许指标、数字、算术、比较、逻辑及目录内的函数")
         fn, args = node.func.id, node.args
-        if fn not in _NAMES:
+        spec = _FUNCTIONS.get(fn)
+        if spec is None:
             raise ValueError(f"未知函数 {fn}")
-        calls.add(fn)
-        signature = next(s for s in FUNCTIONS if s.startswith(fn + "("))
-        if len(args) != signature.count(",") + 1:
-            raise ValueError(f"请使用 {signature}")
-        if fn in _PEERS:
+        if spec.source is not None:
+            sources.add(spec.source)
+        if len(args) != len(spec.params):
+            raise ValueError(f"请使用 {spec.signature(fn)}")
+        if spec.source in {"scope", "industry"}:
             peers.add(ast.unparse(node))
             if len(peers) > 16:
                 raise ValueError("每个程序最多使用 16 种横截面对照，请拆分研究范围或复用命名步骤")
-        if fn in _PEERS or fn == "abs":
-            return False, require(args[0], False)
-        if fn in _CROSS:
-            return True, 1 + max(require(x, False) for x in args)
-        size = args[-1]
-        if not isinstance(size, ast.Constant) or type(size.value) is not int or not 1 <= size.value <= 360:
-            raise ValueError(f"{fn} 的窗口必须是 1–360 的整数常量")
-        n = int(size.value)
-        if fn == "index_return":
-            if not benchmark:
-                raise ValueError("index_return 需要指定 benchmark 指数代码")
-            return False, n
-        if fn == "lag":
-            kind, depth = infer(args[0])
-            return kind, depth + n
-        if fn == "then":
-            return True, max(require(args[0], True) + n, require(args[1], True))
-        depth = require(args[0], fn in {"since", "count", "every", "any_of"})
-        return fn in {"every", "any_of"}, depth + n - 1
+        if spec.source == "index" and (not benchmark or benchmark.startswith("ETF:")):
+            raise ValueError(f"{fn} 需要指定 benchmark 指数代码，例如 000300.SH")
+        if spec.source == "etf" and (not benchmark or not benchmark.startswith("ETF:")):
+            raise ValueError(f"{fn} 需要指定 ETF: 开头的 benchmark，例如 ETF:510300.SH")
+        depths = []
+        boolean = spec.output == "condition"
+        n = 0
+        for param, arg in zip(spec.params, args, strict=True):
+            if param == "n":
+                if (not isinstance(arg, ast.Constant) or type(arg.value) is not int
+                        or not spec.minimum <= arg.value <= 360):
+                    raise ValueError(f"{fn} 的窗口必须是 {spec.minimum}–360 的整数常量")
+                n = arg.value
+            elif spec.output == "same":
+                boolean, depth = infer(arg)
+                depths.append(depth)
+            else:
+                depths.append(require(arg, param in "ab"))
+        return boolean, spec.history(depths, n)
 
     for name in rules:
         resolve(name)
@@ -159,7 +139,7 @@ def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, b
     if not trigger.boolean:
         raise ValueError("event 必须是条件表达式，例如 close > open")
     history = max([trigger.history, *(f.history for f in compiled.values())])
-    return Plan(compiled, trigger, history, "index_return" in calls, any(s.startswith("industry_") for s in calls))
+    return Plan(compiled, trigger, history, bool({"index", "etf"} & sources), "industry" in sources)
 
 
 def _shift(x: np.ndarray, n: int) -> np.ndarray:
@@ -168,31 +148,167 @@ def _shift(x: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
-def _rolling(x: np.ndarray, n: int, fn: str) -> np.ndarray:
+def _rolling(x: np.ndarray, n: int):
     # 每行一只股票。窗口必须连续完整，未知不折算成零。
-    roll = pd.DataFrame(x.T).rolling(n)
-    if fn == "mean":
-        return roll.mean().to_numpy().T
-    if fn in {"every", "lowest"}:
-        return roll.min().to_numpy().T
-    if fn in {"any_of", "highest"}:
-        return roll.max().to_numpy().T
-    if fn == "since":
-        days = np.arange(x.shape[1])
-        marked = np.where(x == 1, days, np.where(x == 0, -1, np.nan))
-        last = pd.DataFrame(marked.T).rolling(n).max().to_numpy().T
-        return np.where(last >= 0, days - last, np.nan)
-    return roll.sum().to_numpy().T
+    return pd.DataFrame(x.T).rolling(n, min_periods=n)
+
+
+def _last_seen(b: np.ndarray, n: int) -> np.ndarray:
+    days = np.arange(b.shape[1])
+    marked = np.where(b == 1, days, np.where(b == 0, -1, np.nan))
+    last = _rolling(marked, n).max().to_numpy().T
+    return np.where(last >= 0, last, np.nan)
+
+
+def _value_when(x: np.ndarray, b: np.ndarray, n: int) -> np.ndarray:
+    # 要求条件窗口完整，仅核对最近成立日的数值，不用更早的值替代缺失。
+    last = _last_seen(b, n)
+    positions = np.where(np.isnan(last), 0, last).astype(np.intp)
+    return np.where(np.isnan(last), np.nan, np.take_along_axis(x, positions, axis=1))
+
+
+def _atr(high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int) -> np.ndarray:
+    previous = _shift(close, 1)
+    ranges = np.maximum(high, previous) - np.minimum(low, previous)
+    return _rolling(ranges, n).mean().to_numpy().T
+
+
+def _dispersion(x: np.ndarray, n: int, y: np.ndarray | None = None) -> np.ndarray:
+    """单序列求样本标准差，双序列求相关系数。直接去均值，避免大基数相消。"""
+    out = np.full(x.shape, np.nan)
+    windows = x.shape[1] - n + 1
+    if windows <= 0:
+        return out
+
+    def centered(block: np.ndarray) -> np.ndarray:
+        samples = np.lib.stride_tricks.sliding_window_view(block, n, axis=1)
+        delta = np.subtract(samples, samples[..., :1], dtype=float)
+        delta -= delta.mean(axis=2, keepdims=True)
+        if y is not None:
+            # 相关系数与量纲无关。先缩放再相乘避免溢出，常数列除以零保留未知。
+            delta /= np.abs(delta).max(axis=2, keepdims=True)
+        return delta
+
+    # 按股票分批，每个去均值数组约 4 MiB，避免一次分配全市场 × 全历史 × 窗口。
+    batch = max(1, (4 * 1024**2) // (8 * windows * n))
+    for start in range(0, len(x), batch):
+        rows = slice(start, start + batch)
+        a = centered(x[rows])
+        xx = np.einsum("ijk,ijk->ij", a, a)
+        if y is None:
+            out[rows, n - 1:] = np.sqrt(xx / (n - 1))
+            continue
+        b = centered(y[rows])
+        yy = np.einsum("ijk,ijk->ij", b, b)
+        xy = np.einsum("ijk,ijk->ij", a, b)
+        corr = xy / np.sqrt(xx * yy)
+        out[rows, n - 1:] = np.where(np.isfinite(corr), np.clip(corr, -1, 1), np.nan)
+    return out
 
 
 def _compare(x: np.ndarray, y: np.ndarray, op: ast.cmpop) -> np.ndarray:
     return np.where(np.isfinite(x) & np.isfinite(y), _COMPARE[type(op)](x, y), np.nan)
 
 
-def _relative(x: np.ndarray, industries: list[str | None], fn: str) -> tuple[np.ndarray, np.ndarray]:
+def _cross(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return np.minimum(_shift(_compare(x, y, ast.LtE()), 1), _compare(x, y, ast.Gt()))
+
+
+def _benchmark_return(prices: np.ndarray, n: int) -> np.ndarray:
+    # 指数收盘及经因子调整的基金价格由上游区分，对齐后与个股共用收益口径。
+    return rolling_returns(prices, np.isfinite(prices), n)
+
+
+def _window_depth(depths: list[int], n: int) -> int:
+    return max(depths, default=0) + max(0, n - 1)
+
+
+def _prior_depth(depths: list[int], n: int) -> int:
+    return max(depths, default=0) + max(1, n)
+
+
+@dataclass(frozen=True)
+class _Function:
+    """x/y 为数值，a/b 为条件，末位 n 为整数常量。same 保留首参数类型。"""
+
+    params: str
+    description: str
+    calculate: Callable[..., np.ndarray]
+    output: Literal["number", "condition", "same"] = "number"
+    history: Callable[[list[int], int], int] = _window_depth
+    minimum: int = 1
+    source: Literal["scope", "industry", "index", "etf", "bars"] | None = None
+    min_peers: int = 1
+
+    def signature(self, name: str) -> str:
+        return f"{name}({','.join(self.params)})"
+
+
+_FUNCTIONS = {
+    "lag": _Function("xn", "n 个交易日前的数值或条件", _shift, "same", _prior_depth),
+    "count": _Function("bn", "含今天的最近 n 日成立次数", lambda b, n: _rolling(b, n).sum().to_numpy().T),
+    "every": _Function("bn", "最近 n 日是否每天成立", lambda b, n: _rolling(b, n).min().to_numpy().T, "condition"),
+    "any_of": _Function("bn", "最近 n 日是否有一天成立", lambda b, n: _rolling(b, n).max().to_numpy().T, "condition"),
+    "since": _Function("bn", "最近 n 日内最后一次成立距今天数，今天为 0，没有则未知",
+                       lambda b, n: np.arange(b.shape[1]) - _last_seen(b, n)),
+    "then": _Function("abn", "今天 b 成立且此前 n 日内 a 成立过，不含今天",
+                      lambda a, b, n: np.minimum(_shift(_rolling(a, n).max().to_numpy().T, 1), b),
+                      "condition", lambda depths, n: max(depths[0] + n, depths[1])),
+    "cross_above": _Function("xy", "昨日 x ≤ y 且今天 x > y", _cross, "condition", _prior_depth),
+    "cross_below": _Function("xy", "昨日 x ≥ y 且今天 x < y", lambda x, y: _cross(y, x), "condition", _prior_depth),
+    "where": _Function("bxy", "条件 b 成立取 x，不成立取 y，未知则结果未知",
+                       lambda b, x, y: np.where(np.isfinite(b), np.where(b == 1, x, y), np.nan)),
+    "value_when": _Function("xbn", "最近 n 日内最后一次 b 成立时的 x，没有则未知", _value_when),
+    "mean": _Function("xn", "最近 n 日算术平均", lambda x, n: _rolling(x, n).mean().to_numpy().T),
+    "lowest": _Function("xn", "最近 n 日最低值", lambda x, n: _rolling(x, n).min().to_numpy().T),
+    "highest": _Function("xn", "最近 n 日最高值", lambda x, n: _rolling(x, n).max().to_numpy().T),
+    "sum_of": _Function("xn", "最近 n 日合计", lambda x, n: _rolling(x, n).sum().to_numpy().T),
+    "median": _Function("xn", "最近 n 日中位数", lambda x, n: _rolling(x, n).median().to_numpy().T),
+    "stdev": _Function("xn", "最近 n 日样本标准差，n ≥ 2", _dispersion, minimum=2),
+    "corr": _Function("xyn", "最近 n 日皮尔逊相关系数，n ≥ 2，任一序列恒定则未知",
+                      lambda x, y, n: _dispersion(x, n, y), minimum=2),
+    "percentile": _Function("xn", "今天的值在最近 n 日中的百分位，0–100，并列取平均秩，n ≥ 2",
+                            lambda x, n: (_rolling(x, n).rank(method="average").to_numpy().T - 1) * 100 / (n - 1),
+                            minimum=2),
+    "atr": _Function("n", "最近 n 日真实波幅的算术平均，价格单位，需 n+1 日行情",
+                     _atr, history=_prior_depth, source="bars"),
+    "abs": _Function("x", "绝对值", np.abs),
+    "index_return": _Function("n", "benchmark 指数 n 日收盘涨跌幅（%）", _benchmark_return,
+                              history=_prior_depth, source="index"),
+    "etf_return": _Function("n", "ETF: 基准基金 n 日复权收盘涨跌幅（%）", _benchmark_return,
+                            history=_prior_depth, source="etf"),
+}
+
+
+def _group_functions(group: Literal["scope", "industry"], label: str) -> dict[str, _Function]:
+    return {
+        f"{group}_excess": _Function("x", f"相对当日{label}中位数的差值",
+                                    lambda frame: (frame - frame.median()).to_numpy(), source=group, min_peers=2),
+        f"{group}_percentile": _Function("x", f"当日{label}百分位，0–100，并列取平均秩",
+                                        lambda frame: ((frame.rank(method="average") - 1) * 100 / (frame.count() - 1)).to_numpy(),
+                                        source=group, min_peers=2),
+        # 先乘 100 再除，避免 29 / 100 * 100 落在 29 的左侧，改变筛选和分组。
+        f"{group}_share": _Function("b", f"当日{label}可判断成员中 b 成立的占比（%）",
+                                   lambda frame: (frame.sum() * 100 / frame.count()).to_numpy(), source=group),
+        f"{group}_mean": _Function("x", f"当日{label}有效成员的算术平均",
+                                  lambda frame: frame.mean().to_numpy(), source=group),
+        f"{group}_rank": _Function("xb", f"当日{label}满足 b 的成员按 x 降序排名，并列取最小名次",
+                                  lambda frame: frame.rank(ascending=False, method="min").to_numpy(), source=group),
+    }
+
+
+_FUNCTIONS.update(_group_functions("scope", "范围内"))
+_FUNCTIONS.update(_group_functions("industry", "范围内同行业"))
+FUNCTIONS = {spec.signature(name): spec.description for name, spec in _FUNCTIONS.items()}
+
+
+def _relative(spec: _Function, industries: list[str | None], x: np.ndarray,
+              selected: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    if selected is not None:
+        x = np.where(selected == 1, x, np.nan)
     groups: dict[str, list[int]] = {}
     for i, industry in enumerate(industries):
-        key = industry if fn.startswith("industry_") else "all"
+        key = industry if spec.source == "industry" else "all"
         if key:
             groups.setdefault(key, []).append(i)
     out, counts = np.full(x.shape, np.nan), np.zeros(x.shape, dtype=np.uint16)
@@ -200,11 +316,7 @@ def _relative(x: np.ndarray, industries: list[str | None], fn: str) -> tuple[np.
         frame = pd.DataFrame(x[indices])
         size = frame.count().to_numpy()
         counts[indices] = size
-        if fn.endswith("_excess"):
-            values = frame - frame.median()
-        else:
-            values = (frame.rank(method="average") - 1) * 100 / np.maximum(1, size - 1)
-        out[indices] = np.where(size >= 2, values.to_numpy(), np.nan)
+        out[indices] = np.where(size >= spec.min_peers, spec.calculate(frame), np.nan)
     return out, counts
 
 
@@ -215,24 +327,24 @@ def evaluate_program(
     env = values.copy()
     counts: dict[str, np.ndarray] = {}
     valid = np.isfinite(env["close"])
+    complete = valid.all()
     shape = valid.shape
-    if not valid.all():
-        for name, vector in env.items():
-            if np.isfinite(vector[~valid]).any():
-                env[name] = np.where(valid, vector, np.nan)
+    for name, vector in env.items():
+        if np.isinf(vector).any() or (not complete and np.isfinite(vector[~valid]).any()):
+            env[name] = np.where(valid & np.isfinite(vector), vector, np.nan)
 
     def evaluate(node: ast.expr) -> np.ndarray:
         if isinstance(node, ast.Name):
             return env[node.id]
-        return np.where(valid, compute(node), np.nan)
+        computed = compute(node)
+        return np.where(valid & np.isfinite(computed), computed, np.nan)
 
     def compute(node: ast.expr) -> np.ndarray:
         if isinstance(node, ast.Constant):
             assert isinstance(node.value, (float, int))
             return np.broadcast_to(float(node.value), shape)
         if isinstance(node, ast.BinOp):
-            val = _BINARY[type(node.op)](evaluate(node.left), evaluate(node.right))
-            return np.where(np.isfinite(val), val, np.nan)
+            return _BINARY[type(node.op)](evaluate(node.left), evaluate(node.right))
         if isinstance(node, ast.Compare):
             left = evaluate(node.left)
             result = np.ones(shape)
@@ -253,33 +365,23 @@ def evaluate_program(
                 result = combine(result, evaluate(part))
             return result
         assert isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        fn, args = node.func.id, node.args
-        if fn == "index_return":
-            assert index is not None and isinstance(args[0], ast.Constant)
-            assert isinstance(args[0].value, int)
-            n = args[0].value
-            # 与个股区间涨跌共用口径，避免相同价格路径因浮点运算顺序不同而误报上穿。
-            return np.broadcast_to(rolling_returns(index, np.isfinite(index), n), shape)
-        x = evaluate(args[0])
-        if fn in _PEERS:
-            relative, sizes = _relative(np.where(valid, x, np.nan), industries, fn)
+        spec = _FUNCTIONS[node.func.id]
+        args = node.args[:-1] if spec.params.endswith("n") else node.args
+        inputs = [evaluate(arg) for arg in args]
+        if spec.source in {"scope", "industry"}:
+            relative, sizes = _relative(spec, industries, *inputs)
             counts[ast.unparse(node)] = sizes
             return relative
-        if fn == "abs":
-            return np.abs(x)
-        if fn in _CROSS:
-            y = evaluate(args[1])
-            if fn == "cross_below":
-                x, y = y, x
-            return np.minimum(_shift(_compare(x, y, ast.LtE()), 1), _compare(x, y, ast.Gt()))
-        assert isinstance(args[-1], ast.Constant)
-        assert isinstance(args[-1].value, int)
-        n = args[-1].value
-        if fn == "lag":
-            return _shift(x, n)
-        if fn == "then":
-            return np.minimum(_shift(_rolling(x, n, "any_of"), 1), evaluate(args[1]))
-        return _rolling(x, n, fn)
+        if spec.source in {"index", "etf"}:
+            assert index is not None
+            inputs = [index]
+        elif spec.source == "bars":
+            inputs = [env["high"], env["low"], env["close"]]
+        if spec.params.endswith("n"):
+            window = node.args[-1]
+            assert isinstance(window, ast.Constant) and isinstance(window.value, int)
+            return spec.calculate(*inputs, window.value)
+        return spec.calculate(*inputs)
 
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         for name, rule in plan.rules.items():

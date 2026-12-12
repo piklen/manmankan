@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Plus, Search, Workflow } from "lucide-react";
+import { ArrowRight, History, Plus, Search, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -43,6 +43,10 @@ export function StudiesPage() {
           <p>留住当时的观察和想法，再用同一批成员核对变化。</p>
         </div>
         <div className="button-row">
+          <Link className="button button--secondary" to="/studies/follow">
+            <History size={16} />
+            追踪原名单
+          </Link>
           <Link className="button button--secondary" to="/studies/new">
             <Plus size={16} />
             自定义条件研究

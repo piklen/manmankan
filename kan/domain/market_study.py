@@ -54,6 +54,36 @@ class StudyModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+ListingBoard = Literal["main", "chinext", "star", "bse"]
+
+
+class TrendScope(StudyModel):
+    """一次筛选或多组对照共用相同的股票范围和交易日。"""
+
+    universe: Literal["all", "personal", "codes"] = "all"
+    codes: list[str] = Field(default_factory=list, max_length=10_000)
+    industries: list[str] = Field(default_factory=list, max_length=100)
+    boards: list[ListingBoard] = Field(default_factory=list, description="按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所")
+    exclude_st: bool = Field(default=False, description="按当前上市简称排除 ST、*ST 与退市标记")
+    as_of: date | None = None
+    compare_to: Literal["previous_session"] | date | None = None
+    swing_reversal_pct: float = Field(default=5, gt=0, lt=100)
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> TrendScope:
+        from kan.storage.watchlist_models import _normalize_symbol
+
+        if self.universe == "codes":
+            if not self.codes:
+                raise ValueError("请至少填写一个股票代码")
+            self.codes = list(dict.fromkeys(_normalize_symbol(code) for code in self.codes))
+        elif self.codes:
+            raise ValueError("仅代码池接受代码列表")
+        self.industries = list(dict.fromkeys(item.strip() for item in self.industries if item.strip()))
+        self.boards = list(dict.fromkeys(self.boards))
+        return self
+
+
 class StudyColumn(StudyModel):
     """只取指标值时不需要给它虚设一个筛选阈值。"""
 

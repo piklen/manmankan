@@ -1,9 +1,36 @@
 import type { ResearchProgram } from "../api/client";
 import { screenDraftToQuery, screenInputError, screenQueryToDraft, type ColumnDraft } from "./screener";
-import { conditionLabel, FIELDS, swingInputError, windowDraft, windowError, windowValues } from "./study";
+import {
+  conditionLabel,
+  FIELDS,
+  parseCodes,
+  swingInputError,
+  windowDraft,
+  windowError,
+  windowValues,
+} from "./study";
+
+export const groupingLabels = {
+  none: "不分组",
+  industry: "按行业",
+  month: "按事件月",
+  date: "按事件日",
+  buckets: "按数值区间",
+};
+export const barNames = {
+  open: "开盘价",
+  high: "最高价",
+  low: "最低价",
+  close: "收盘价",
+  volume: "成交量",
+};
 
 export function programDraft(program: ResearchProgram) {
-  const { universe, codes, boards, industries, exclude_st, as_of } = program;
+  const { universe, codes, boards, industries, exclude_st, as_of, analysis } = program;
+  const breakdown = analysis?.breakdown;
+  const groups = breakdown && typeof breakdown === "object" ? breakdown : null;
+  const grouping: keyof typeof groupingLabels =
+    typeof breakdown === "string" ? breakdown : groups ? "buckets" : "none";
   return {
     title: program.title,
     scope: screenQueryToDraft({
@@ -18,6 +45,15 @@ export function programDraft(program: ResearchProgram) {
     lookback: String(program.lookback_days),
     policy: program.sample_policy,
     limit: String(program.detail_limit ?? 200),
+    offset: String(program.detail_offset ?? 0),
+    hasAnalysisObject: analysis != null,
+    compare: analysis?.compare ?? [],
+    grouping,
+    bucketMetric: groups?.metric ?? "",
+    bucketCuts: groups?.cuts.join(", ") ?? "",
+    commonWindows: Boolean(analysis?.common_windows),
+    explain: analysis?.explain?.join(", ") ?? "",
+    sampleDates: analysis?.sample_dates?.join(", ") ?? "",
     benchmark: program.benchmark ?? "",
     metrics: Object.entries(program.metrics ?? {}).map(([name, metric]) => ({
       name,
@@ -34,15 +70,72 @@ export function programDraft(program: ResearchProgram) {
 }
 export type ProgramDraft = ReturnType<typeof programDraft>;
 
-function pathWindows(value: string) {
-  return [
-    ...new Set(
-      value
-        .split(/[\s,，、;；]+/)
-        .filter(Boolean)
-        .map(Number),
-    ),
-  ];
+function splitList(value: string) {
+  return value.split(/[\s,，、;；]+/).filter(Boolean);
+}
+
+export function pathWindows(value: string) {
+  return [...new Set(splitList(value).map(Number))];
+}
+
+export function pathWindowsError(windows: number[]) {
+  if (
+    !windows.length ||
+    windows.length > 8 ||
+    windows.some((n) => !Number.isInteger(n) || n < 1 || n > 120)
+  )
+    return "后续窗口最多 8 个，分别填写 1–120 个交易日。";
+  return null;
+}
+
+export function hasAnalysis(draft: ProgramDraft) {
+  return Boolean(
+    draft.compare.length ||
+      draft.grouping !== "none" ||
+      draft.commonWindows ||
+      draft.explain.trim() ||
+      draft.sampleDates.trim(),
+  );
+}
+
+function analysisError(draft: ProgramDraft, names: string[], windowCount: number) {
+  if (draft.commonWindows && !windowCount) return "统计共同样本需要填写事件后观察天数。";
+  if (draft.compare.length > 12) return "最多同时对照 12 个步骤。";
+  if (draft.compare.some((name) => !draft.rules.some((rule) => rule.name.trim() === name)))
+    return "对照步骤已更名或移除，请在对照设置中重新选择。";
+  if (draft.grouping === "buckets") {
+    if (!names.includes(draft.bucketMetric) && !Object.hasOwn(barNames, draft.bucketMetric))
+      return "请选择数值分组字段。";
+    const cuts = splitList(draft.bucketCuts).map(Number);
+    if (
+      !cuts.length ||
+      cuts.length > 20 ||
+      cuts.some((n, i) => !Number.isFinite(n) || (i > 0 && n <= cuts[i - 1]!))
+    )
+      return "请按从小到大的顺序填写 1–20 个分界值，不能重复。";
+  }
+  const codes = parseCodes(draft.explain);
+  if (
+    codes.length > 50 ||
+    codes.some((code) => !/^\d{6}$/.test(code)) ||
+    (!codes.length && draft.explain.trim())
+  )
+    return "逐股核查最多填写 50 个六位股票代码。";
+  const dates = splitList(draft.sampleDates);
+  if (
+    dates.length > 252 ||
+    (!dates.length && draft.sampleDates.trim()) ||
+    dates.some(
+      (date) =>
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date,
+    )
+  )
+    return "入样日期最多 252 个，请按 YYYY-MM-DD 填写有效日期。";
+  if (draft.scope.asOf && dates.some((date) => date > draft.scope.asOf))
+    return "入样日期不能晚于截止日。";
+  return null;
 }
 
 export function programError(draft: ProgramDraft) {
@@ -55,13 +148,11 @@ export function programError(draft: ProgramDraft) {
     Number.isInteger(value) && value >= min && value <= max;
   if (!between(Number(draft.lookback), 1, 252)) return "历史范围请填写 1–252 个交易日。";
   if (!between(Number(draft.limit), 1, 5000)) return "事件明细条数请填写 1–5000 之间的整数。";
+  if (!between(Number(draft.offset), 0, 2520000)) return "跳过明细条数请填写 0–2520000 之间的整数。";
   const windows = pathWindows(draft.windows);
   if (!windows.length && draft.policy === "non_overlapping") return "采用不重叠取样时需要填写后续窗口。";
-  if (
-    draft.windows.trim() &&
-    (!windows.length || windows.length > 8 || windows.some((value) => !between(value, 1, 120)))
-  )
-    return "后续窗口最多 8 个，分别填写 1–120 个交易日。";
+  const windowIssue = pathWindowsError(windows);
+  if (draft.windows.trim() && windowIssue) return windowIssue;
   if (!windows.length && (draft.rise || draft.fall || draft.drawdown))
     return "请添加后续窗口，或清空路径阈值。";
   if (
@@ -79,7 +170,7 @@ export function programError(draft: ProgramDraft) {
   }
   if (draft.rules.some((rule) => !rule.expression.trim())) return "请填写每个计算步骤的公式。";
   if (!draft.event.trim()) return "请填写事件条件。";
-  return null;
+  return analysisError(draft, names, windows.length);
 }
 
 export function compileProgram(draft: ProgramDraft): ResearchProgram {
@@ -97,6 +188,22 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
     lookback_days: Number(draft.lookback),
     sample_policy: draft.policy,
     detail_limit: Number(draft.limit),
+    detail_offset: Number(draft.offset),
+    analysis:
+      draft.hasAnalysisObject || hasAnalysis(draft)
+        ? {
+            compare: draft.compare,
+            breakdown:
+              draft.grouping === "buckets"
+                ? { metric: draft.bucketMetric, cuts: splitList(draft.bucketCuts).map(Number) }
+                : draft.grouping === "none"
+                  ? null
+                  : draft.grouping,
+            common_windows: draft.commonWindows,
+            explain: parseCodes(draft.explain),
+            sample_dates: [...new Set(splitList(draft.sampleDates))],
+          }
+        : null,
     benchmark: draft.benchmark.trim() || null,
     metrics: Object.fromEntries(
       draft.metrics.map((metric) => [metric.name.trim(), windowValues(metric.field, metric)]),
@@ -124,11 +231,7 @@ export function metricTitle(metric: ColumnDraft) {
 
 const operators = new Map(
   Object.entries({
-    open: "开盘价",
-    high: "最高价",
-    low: "最低价",
-    close: "收盘价",
-    volume: "成交量",
+    ...barNames,
     and: "且",
     or: "或",
     not: "非",
@@ -141,6 +244,14 @@ const operators = new Map(
     cross_above: "上穿",
     cross_below: "下穿",
     mean: "平均",
+    median: "中位数",
+    sum_of: "合计",
+    stdev: "样本标准差",
+    corr: "相关系数",
+    percentile: "历史百分位",
+    atr: "平均真实波幅",
+    value_when: "上次成立时的值",
+    where: "按条件取值",
     lowest: "最低",
     highest: "最高",
     abs: "绝对值",
@@ -148,7 +259,14 @@ const operators = new Map(
     industry_excess: "与行业中位数之差",
     scope_percentile: "范围分位",
     industry_percentile: "行业分位",
+    scope_share: "范围成立占比",
+    industry_share: "行业成立占比",
+    scope_mean: "范围均值",
+    industry_mean: "行业均值",
+    scope_rank: "范围条件排名",
+    industry_rank: "行业条件排名",
     index_return: "指数涨跌幅",
+    etf_return: "ETF 涨跌幅",
   }),
 );
 

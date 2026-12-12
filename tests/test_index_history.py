@@ -131,3 +131,28 @@ def test_corrupted_or_wrong_cache_does_not_supply_benchmark(feed, tmp_path):
     np.testing.assert_allclose(
         history.index_closes(CODE, DAYS, sync=True), [4000.5, np.nan, 4100], equal_nan=True,
     )
+
+
+def test_etf_caches_raw_close_and_factor_separately_and_only_fills_missing_days(feed, monkeypatch):
+    calls = []
+
+    def post(*, api_name, fields, params, **kwargs):
+        calls.append((api_name, params["start_date"], params["end_date"]))
+        code = params["ts_code"]
+        if api_name == "fund_daily":
+            data = [["20261204", 10], ["20261207", 5], ["20261208", 6]]
+        else:
+            assert api_name == "fund_adj" and fields.endswith("adj_factor")
+            data = [["20261207", 2], ["20261204", 1]] if len(calls) == 2 else [["20261208", 2]]
+        return {"fields": fields.split(","), "items": [[code, day, value] for day, value in data]}, None
+
+    monkeypatch.setattr(tushare, "_post_tushare_api", post)
+    etf = f"ETF:{CODE}"
+    assert np.isnan(history.benchmark_closes(etf, DAYS)).all() and not calls
+    np.testing.assert_allclose(history.benchmark_closes(etf, DAYS, sync=True), [10, 10, np.nan])
+    assert np.isnan(history.benchmark_closes(CODE, DAYS)).all()
+    np.testing.assert_allclose(history.benchmark_closes(etf, DAYS, sync=True), [10, 10, 12])
+    assert calls == [("fund_daily", "20261204", "20261208"), ("fund_adj", "20261204", "20261208"),
+                     ("fund_adj", "20261208", "20261208")]
+    with pytest.raises(ValueError, match="ETF"):
+        history.benchmark_series("ETF:../bad.SH", DAYS, sync=True)

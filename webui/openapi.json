@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.2"
+    "version": "0.1.2.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -96,6 +96,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResearchProgram"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/plan": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Plan Program",
+        "operationId": "plan_program_api_v1_programs_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchProgram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/source": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Program Source",
+        "description": "\u5bfc\u5165\u53ea\u89e3\u6790\u547d\u4e2d\u65e5\u671f\u548c\u540d\u5355\uff0c\u7edd\u4e0d\u6267\u884c\u6587\u4ef6\u4e2d\u7684\u6761\u4ef6\u6216\u8bf7\u6c42\u5916\u90e8\u6570\u636e\u3002",
+        "operationId": "program_source_api_v1_programs_source_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchedSource"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/follow": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Follow Matches",
+        "operationId": "follow_matches_api_v1_programs_follow_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResult"
                 }
               }
             }
@@ -3145,6 +3269,67 @@
             ],
             "title": "Return Pct"
           },
+          "next_open_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Open Return Pct",
+            "description": "\u6b21\u65e5\u5f00\u76d8\u81f3\u7a97\u53e3\u672b\u65e5\u6536\u76d8\u7684\u53d8\u5316\uff08%\uff09"
+          },
+          "gap_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Pct",
+            "description": "\u4e8b\u4ef6\u6536\u76d8\u81f3\u6b21\u65e5\u5f00\u76d8\u7684\u53d8\u5316\uff08%\uff09"
+          },
+          "max_drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Pct",
+            "description": "\u542b\u4e8b\u4ef6\u65e5\u7684\u6536\u76d8\u5cf0\u503c\u81f3\u968f\u540e\u6536\u76d8\u7684\u6700\u6df1\u56de\u64a4\uff08%\uff09"
+          },
+          "benchmark_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Return Pct",
+            "description": "\u4e8b\u4ef6\u65e5\u81f3\u7a97\u53e3\u672b\u65e5\u8fde\u7eed\u53ef\u7528\u7684\u57fa\u51c6\u6536\u76d8\u53d8\u5316\uff08%\uff09"
+          },
+          "excess_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Pct",
+            "description": "\u540c\u671f\u6536\u76d8\u53d8\u5316\u51cf\u53bb\u57fa\u51c6\u53d8\u5316\uff08\u767e\u5206\u70b9\uff09"
+          },
           "high": {
             "anyOf": [
               {
@@ -3710,6 +3895,377 @@
         ],
         "title": "FocusSnapshot"
       },
+      "FollowCoverage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "evaluated": {
+            "type": "integer",
+            "title": "Evaluated",
+            "description": "\u672c\u6b21\u6709\u6709\u6548\u4e8b\u4ef6\u65e5\u6536\u76d8\u7684\u539f\u540d\u5355\u6210\u5458\u6570\uff0c\u5404\u7a97\u53e3\u53e6\u8ba1\u5b8c\u6574\u6837\u672c"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "evaluated",
+          "missing"
+        ],
+        "title": "FollowCoverage"
+      },
+      "FollowPayload": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/FollowRequest"
+          },
+          "sync": {
+            "type": "boolean",
+            "title": "Sync",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request"
+        ],
+        "title": "FollowPayload"
+      },
+      "FollowRequest": {
+        "properties": {
+          "windows": {
+            "items": {
+              "type": "integer",
+              "maximum": 120.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Windows",
+            "description": "\u89c2\u5bdf\u7a97\u53e3\uff0c\u9ed8\u8ba4 1\u30013\u30015\u300110\u300120 \u4e2a\u4ea4\u6613\u65e5"
+          },
+          "drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Pct",
+            "description": "\u76f8\u5bf9\u542b\u4e8b\u4ef6\u65e5\u5728\u5185\u7684\u6536\u76d8\u5cf0\u503c\uff0c\u8f93\u5165\u6b63\u7684\u56de\u64a4\u5e45\u5ea6\uff08%\uff09"
+          },
+          "rise_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0a\u6da8\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          },
+          "fall_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fall Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0b\u8dcc\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Event Date",
+            "description": "\u539f\u7ed3\u679c\u7684 as_of\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9]{6}\\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\\.(?:SH|SZ))$",
+                "description": "\u6307\u6570\u5982 000300.SH\uff0c\u573a\u5185\u57fa\u91d1\u4f7f\u7528 ETF:510300.SH\u3002\u4e24\u8005\u4e0d\u53ef\u6df7\u4f5c\u540c\u4e00\u5e8f\u5217\u3002"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "codes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Codes",
+            "description": "\u539f\u7ed3\u679c\u5b9e\u9645\u547d\u4e2d\u7684\u516d\u4f4d\u4ee3\u7801"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of",
+            "description": "\u89c2\u5bdf\u622a\u6b62\u65e5\uff0c\u9ed8\u8ba4\u6700\u8fd1\u5df2\u6536\u76d8\u4ea4\u6613\u65e5"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_date",
+          "codes"
+        ],
+        "title": "FollowRequest"
+      },
+      "FollowResult": {
+        "properties": {
+          "windows": {
+            "items": {
+              "type": "integer",
+              "maximum": 120.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Windows",
+            "description": "\u89c2\u5bdf\u7a97\u53e3\uff0c\u9ed8\u8ba4 1\u30013\u30015\u300110\u300120 \u4e2a\u4ea4\u6613\u65e5"
+          },
+          "drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Pct",
+            "description": "\u76f8\u5bf9\u542b\u4e8b\u4ef6\u65e5\u5728\u5185\u7684\u6536\u76d8\u5cf0\u503c\uff0c\u8f93\u5165\u6b63\u7684\u56de\u64a4\u5e45\u5ea6\uff08%\uff09"
+          },
+          "rise_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0a\u6da8\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          },
+          "fall_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fall Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0b\u8dcc\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          },
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Event Date",
+            "description": "\u539f\u7ed3\u679c\u7684 as_of\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9]{6}\\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\\.(?:SH|SZ))$",
+                "description": "\u6307\u6570\u5982 000300.SH\uff0c\u573a\u5185\u57fa\u91d1\u4f7f\u7528 ETF:510300.SH\u3002\u4e24\u8005\u4e0d\u53ef\u6df7\u4f5c\u540c\u4e00\u5e8f\u5217\u3002"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FollowCoverage"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PricePathSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Codes"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FollowRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_date",
+          "as_of",
+          "coverage",
+          "summaries",
+          "warnings",
+          "codes",
+          "rows"
+        ],
+        "title": "FollowResult"
+      },
+      "FollowRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close",
+            "description": "\u672c\u6b21\u8bfb\u53d6\u7684\u4e8b\u4ef6\u65e5\u6536\u76d8"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/PricePath"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "close",
+          "paths"
+        ],
+        "title": "FollowRow"
+      },
+      "GroupReport": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PathSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "events",
+          "summaries"
+        ],
+        "title": "GroupReport"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3791,6 +4347,29 @@
           "interrupted"
         ],
         "title": "JobStatus"
+      },
+      "MatchedSource": {
+        "properties": {
+          "event_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Event Date"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_date",
+          "codes"
+        ],
+        "title": "MatchedSource"
       },
       "ObservationEditRequest": {
         "properties": {
@@ -4082,6 +4661,80 @@
           "total"
         ],
         "title": "ObservationSummary"
+      },
+      "PathDistribution": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "mean_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Pct"
+          },
+          "median_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Pct"
+          },
+          "p10_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10 Pct"
+          },
+          "p90_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Pct"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "mean_pct",
+          "median_pct",
+          "p10_pct",
+          "p90_pct",
+          "positive_ratio_pct"
+        ],
+        "title": "PathDistribution"
       },
       "PathDrawdown": {
         "properties": {
@@ -4380,6 +5033,40 @@
             ],
             "title": "Median Return Pct"
           },
+          "return_p10_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return P10 Pct"
+          },
+          "return_p90_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return P90 Pct"
+          },
+          "next_open": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "gap": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "max_drawdown": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "excess": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
           "mean_high_pct": {
             "anyOf": [
               {
@@ -4456,6 +5143,12 @@
           "positive_ratio_pct",
           "mean_return_pct",
           "median_return_pct",
+          "return_p10_pct",
+          "return_p90_pct",
+          "next_open",
+          "gap",
+          "max_drawdown",
+          "excess",
           "mean_high_pct",
           "mean_low_pct",
           "drawdown",
@@ -4848,6 +5541,588 @@
         ],
         "title": "PositionCreateRequest"
       },
+      "PricePath": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "pending",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "observed_days": {
+            "type": "integer",
+            "title": "Observed Days",
+            "description": "\u4e8b\u4ef6\u540e\u5230\u9996\u4e2a\u884c\u60c5\u7f3a\u53e3\u3001\u622a\u6b62\u65e5\u6216\u7a97\u53e3\u672b\u65e5\u7684\u8fde\u7eed\u6709\u6548\u4ea4\u6613\u65e5\u6570"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "missing_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Date"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "next_open_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Open Return Pct",
+            "description": "\u6b21\u65e5\u5f00\u76d8\u81f3\u7a97\u53e3\u672b\u65e5\u6536\u76d8\u7684\u53d8\u5316\uff08%\uff09"
+          },
+          "gap_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Pct",
+            "description": "\u4e8b\u4ef6\u6536\u76d8\u81f3\u6b21\u65e5\u5f00\u76d8\u7684\u53d8\u5316\uff08%\uff09"
+          },
+          "max_drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Pct",
+            "description": "\u542b\u4e8b\u4ef6\u65e5\u7684\u6536\u76d8\u5cf0\u503c\u81f3\u968f\u540e\u6536\u76d8\u7684\u6700\u6df1\u56de\u64a4\uff08%\uff09"
+          },
+          "benchmark_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Return Pct",
+            "description": "\u4e8b\u4ef6\u65e5\u81f3\u7a97\u53e3\u672b\u65e5\u8fde\u7eed\u53ef\u7528\u7684\u57fa\u51c6\u6536\u76d8\u53d8\u5316\uff08%\uff09"
+          },
+          "excess_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Pct",
+            "description": "\u540c\u671f\u6536\u76d8\u53d8\u5316\u51cf\u53bb\u57fa\u51c6\u53d8\u5316\uff08\u767e\u5206\u70b9\uff09"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathExtreme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "low": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathExtreme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathDrawdown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_below": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Days",
+            "description": "\u9996\u6b21\u6536\u76d8\u8dcc\u7834\u4e8b\u4ef6\u6536\u76d8\u81f3\u9996\u6b21\u6536\u76d8\u6536\u590d\u7684\u4ea4\u6613\u65e5\u95f4\u9694"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "status",
+          "observed_days"
+        ],
+        "title": "PricePath",
+        "description": "\u56fa\u5b9a\u65e5\u671f\u540e\u7684\u884c\u60c5\u8def\u5f84\uff0c\u4e0d\u8981\u6c42\u63d0\u4f9b\u539f\u6709\u6761\u4ef6\u3002"
+      },
+      "PricePathSummary": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct"
+          },
+          "mean_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return Pct"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          },
+          "return_p10_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return P10 Pct"
+          },
+          "return_p90_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return P90 Pct"
+          },
+          "next_open": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "gap": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "max_drawdown": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "excess": {
+            "$ref": "#/components/schemas/PathDistribution"
+          },
+          "mean_high_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean High Pct"
+          },
+          "mean_low_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Low Pct"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_below": {
+            "$ref": "#/components/schemas/PathRate"
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/PathRate",
+            "description": "\u4ee5\u5b8c\u6574\u4e14\u66fe\u8dcc\u7834\u4e8b\u4ef6\u6536\u76d8\u7684\u6837\u672c\u4e3a\u5206\u6bcd\uff0c\u5929\u6570\u81ea\u9996\u6b21\u8dcc\u7834\u7b97\u8d77"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "total",
+          "complete",
+          "pending",
+          "missing",
+          "positive",
+          "positive_ratio_pct",
+          "mean_return_pct",
+          "median_return_pct",
+          "return_p10_pct",
+          "return_p90_pct",
+          "next_open",
+          "gap",
+          "max_drawdown",
+          "excess",
+          "mean_high_pct",
+          "mean_low_pct",
+          "drawdown",
+          "rise",
+          "fall",
+          "first_below",
+          "recovery"
+        ],
+        "title": "PricePathSummary"
+      },
+      "ProgramAnalysis": {
+        "properties": {
+          "compare": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Compare",
+            "description": "\u5bf9\u7167\u7684\u5e03\u5c14\u6b65\u9aa4\uff0c\u5404\u81ea\u72ec\u7acb\u53d6\u6837"
+          },
+          "breakdown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "industry",
+                  "month",
+                  "date"
+                ]
+              },
+              {
+                "$ref": "#/components/schemas/ProgramBuckets"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakdown",
+            "description": "\u4e3b\u4e8b\u4ef6\u5165\u6837\u540e\u6309\u4e8b\u4ef6\u65e5\u5206\u7ec4\uff0c\u4e0d\u6539\u53d8\u91c7\u6837\u89c4\u5219"
+          },
+          "common_windows": {
+            "type": "boolean",
+            "title": "Common Windows",
+            "description": "\u53e6\u7edf\u8ba1\u6240\u6709\u89c2\u5bdf\u7a97\u53e3\u90fd\u5b8c\u6574\u7684\u4e3b\u4e8b\u4ef6",
+            "default": false
+          },
+          "explain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Explain",
+            "description": "\u9010\u53ea\u6838\u67e5\u622a\u6b62\u65e5\u7684\u6307\u6807\u3001\u6b65\u9aa4\u548c\u5339\u914d\u72b6\u6001"
+          },
+          "sample_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 252,
+            "title": "Sample Dates",
+            "description": "\u4ec5\u5728\u8fd9\u4e9b\u4ea4\u6613\u65e5\u91c7\u6837\uff0c\u4e0d\u622a\u65ad\u6307\u6807\u4e0e\u8def\u5f84"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProgramAnalysis"
+      },
+      "ProgramBuckets": {
+        "properties": {
+          "metric": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Metric"
+          },
+          "cuts": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Cuts",
+            "description": "\u6309\u5347\u5e8f\u5207\u5206\uff0c\u7b49\u4e8e\u8fb9\u754c\u65f6\u5f52\u5165\u53f3\u7ec4\uff0c\u7f3a\u503c\u5355\u5217"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "metric",
+          "cuts"
+        ],
+        "title": "ProgramBuckets"
+      },
+      "ProgramCheck": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "in_scope": {
+            "type": "boolean",
+            "title": "In Scope"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched"
+          },
+          "peer_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Peer Counts"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "close",
+          "in_scope",
+          "matched",
+          "reason",
+          "values"
+        ],
+        "title": "ProgramCheck"
+      },
       "ProgramCoverage": {
         "properties": {
           "total": {
@@ -4930,6 +6205,58 @@
         ],
         "title": "ProgramExample"
       },
+      "ProgramPlan": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "sample_days": {
+            "type": "integer",
+            "title": "Sample Days"
+          },
+          "formula_history": {
+            "type": "integer",
+            "title": "Formula History"
+          },
+          "metric_bars": {
+            "type": "integer",
+            "title": "Metric Bars"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourcePlan"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "first_date",
+          "sample_days",
+          "formula_history",
+          "metric_bars",
+          "sources",
+          "notes"
+        ],
+        "title": "ProgramPlan"
+      },
       "ProgramRequest": {
         "properties": {
           "program": {
@@ -4959,6 +6286,16 @@
             "type": "string",
             "format": "date",
             "title": "First Date"
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "coverage": {
             "$ref": "#/components/schemas/ProgramCoverage"
@@ -5231,7 +6568,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{6}\\.(SH|SZ|BJ)$"
+                "pattern": "^(?:[0-9]{6}\\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\\.(?:SH|SZ))$",
+                "description": "\u6307\u6570\u5982 000300.SH\uff0c\u573a\u5185\u57fa\u91d1\u4f7f\u7528 ETF:510300.SH\u3002\u4e24\u8005\u4e0d\u53ef\u6df7\u4f5c\u540c\u4e00\u5e8f\u5217\u3002"
               },
               {
                 "type": "null"
@@ -5248,6 +6586,24 @@
                 "type": "null"
               }
             ]
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgramAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail_offset": {
+            "type": "integer",
+            "maximum": 2520000.0,
+            "minimum": 0.0,
+            "title": "Detail Offset",
+            "description": "\u6309\u65e5\u671f\u5012\u5e8f\u3001\u4ee3\u7801\u5347\u5e8f\u8df3\u8fc7\u7684\u4e8b\u4ef6\u6761\u6570",
+            "default": 0
           },
           "detail_limit": {
             "type": "integer",
@@ -5400,7 +6756,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{6}\\.(SH|SZ|BJ)$"
+                "pattern": "^(?:[0-9]{6}\\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\\.(?:SH|SZ))$",
+                "description": "\u6307\u6570\u5982 000300.SH\uff0c\u573a\u5185\u57fa\u91d1\u4f7f\u7528 ETF:510300.SH\u3002\u4e24\u8005\u4e0d\u53ef\u6df7\u4f5c\u540c\u4e00\u5e8f\u5217\u3002"
               },
               {
                 "type": "null"
@@ -5418,6 +6775,24 @@
               }
             ]
           },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgramAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail_offset": {
+            "type": "integer",
+            "maximum": 2520000.0,
+            "minimum": 0.0,
+            "title": "Detail Offset",
+            "description": "\u6309\u65e5\u671f\u5012\u5e8f\u3001\u4ee3\u7801\u5347\u5e8f\u8df3\u8fc7\u7684\u4e8b\u4ef6\u6761\u6570",
+            "default": 0
+          },
           "detail_limit": {
             "type": "integer",
             "maximum": 5000.0,
@@ -5433,6 +6808,86 @@
           "event"
         ],
         "title": "ResearchProgram"
+      },
+      "ResearchReport": {
+        "properties": {
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/RuleReport"
+            },
+            "type": "array",
+            "title": "Comparisons"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupReport"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "common_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PathSummary"
+            },
+            "type": "array",
+            "title": "Common Summaries"
+          },
+          "explanations": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramCheck"
+            },
+            "type": "array",
+            "title": "Explanations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "comparisons",
+          "groups",
+          "common_summaries",
+          "explanations"
+        ],
+        "title": "ResearchReport"
+      },
+      "RuleReport": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ProgramCoverage"
+          },
+          "overlap": {
+            "type": "integer",
+            "title": "Overlap",
+            "description": "\u622a\u6b62\u65e5\u540c\u65f6\u6ee1\u8db3\u4e3b\u4e8b\u4ef6\u548c\u672c\u6761\u4ef6\u7684\u8bc1\u5238\u6570"
+          },
+          "matched_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched Codes"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PathSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "coverage",
+          "overlap",
+          "summaries"
+        ],
+        "title": "RuleReport"
       },
       "SaveTrendSearchRequest": {
         "properties": {
@@ -5453,6 +6908,32 @@
           "query"
         ],
         "title": "SaveTrendSearchRequest"
+      },
+      "SavedSource": {
+        "properties": {
+          "result": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "SavedSource"
       },
       "SavedTrendSearch": {
         "properties": {
@@ -5583,6 +7064,46 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsUpdateRequest"
+      },
+      "SourcePlan": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "last_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Date"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "missing_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Missing Dates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "first_date",
+          "last_date",
+          "sessions",
+          "missing_dates"
+        ],
+        "title": "SourcePlan"
       },
       "StockMatch": {
         "properties": {

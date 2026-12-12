@@ -1,6 +1,13 @@
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { metricTitle, readableFormula, type ProgramDraft } from "../lib/program";
+import {
+  barNames,
+  groupingLabels,
+  hasAnalysis,
+  metricTitle,
+  readableFormula,
+  type ProgramDraft,
+} from "../lib/program";
 import { FIELDS, MAX_METRICS, SAMPLE_LABELS, SWING_FIELDS } from "../lib/study";
 import { SwingSettings } from "./SwingSettings";
 import { MetricWindows } from "./MetricWindows";
@@ -142,11 +149,134 @@ function FormulaEditor({ draft, update }: Props) {
           计算最近 n 日内上次满足 a 距今的交易日数，今天满足记为 0，窗口内未出现则未知。
         </p>
         <p>
+          <code>where(b, x, y)</code> 在 b 成立时取 x，不成立时取 y。<code>value_when(x, b, n)</code>{" "}
+          取最近 n 日内上次 b 成立时的 x。 统计可用 sum_of、median、stdev、corr、percentile。
+          <code>atr(n)</code> 计算 n 日平均真实波幅。
+        </p>
+        <p>
           对比原范围用 scope_excess 或 scope_percentile，对比行业用 industry_excess 或
-          industry_percentile。使用 index_return 时填写基准指数代码。
+          industry_percentile。<code>scope_share(b)</code> 计算成立占比，<code>scope_mean(x)</code>{" "}
+          计算平均值，
+          <code>scope_rank(x, b)</code> 对满足 b 的成员按 x 降序排名。把 scope 换成 industry
+          可对照行业。指数用 index_return，ETF 用 etf_return 并在代码前加 ETF:。
         </p>
       </details>
     </section>
+  );
+}
+
+function AnalysisOptions({ draft, update }: Props) {
+  const { compare, grouping } = draft;
+  const names = draft.rules.map(({ name }) => name.trim()).filter(Boolean);
+  const inputs = new Map(Object.entries(barNames));
+  for (const metric of draft.metrics) {
+    if (metric.name.trim()) inputs.set(metric.name.trim(), metricTitle(metric));
+  }
+  for (const name of names) inputs.set(name, "计算步骤");
+  return (
+    <details className="program-options program-analysis">
+      <summary>
+        对照、分组与逐股核查 {hasAnalysis(draft) && <span>已设置</span>}
+        <ChevronDown size={14} />
+      </summary>
+      <div className="program-settings">
+        <label>
+          历史事件分组
+          <select
+            value={grouping}
+            onChange={(e) => update({ grouping: e.target.value as ProgramDraft["grouping"] })}
+          >
+            {Object.entries(groupingLabels).map(([key, title]) => (
+              <option key={key} value={key}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {grouping === "buckets" && (
+          <>
+            <label>
+              数值分组字段
+              <select
+                value={draft.bucketMetric}
+                onChange={(e) => update({ bucketMetric: e.target.value })}
+              >
+                <option value="">请选择数值字段</option>
+                {Array.from(inputs, ([name, label]) => (
+                  <option key={name} value={name}>
+                    {name} · {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="program-wide">
+              分界值（从小到大）
+              <input
+                value={draft.bucketCuts}
+                placeholder="最多 20 个，用逗号分隔"
+                onChange={(e) => update({ bucketCuts: e.target.value })}
+              />
+            </label>
+          </>
+        )}
+      </div>
+      {grouping === "buckets" && <p>数值等于分界值时计入右侧区间，缺失值单列。</p>}
+      <div className="program-settings">
+        <label className="program-wide">
+          历史入样日期
+          <textarea
+            rows={2}
+            value={draft.sampleDates}
+            placeholder="YYYY-MM-DD，多个用逗号分隔，留空包括全部交易日"
+            onChange={(e) => update({ sampleDates: e.target.value })}
+          />
+        </label>
+        <label className="program-wide">
+          截止日核查代码
+          <textarea
+            rows={2}
+            value={draft.explain}
+            placeholder="最多 50 个六位股票代码，用逗号分隔"
+            onChange={(e) => update({ explain: e.target.value })}
+          />
+        </label>
+      </div>
+      <p>只限定历史事件的入样日期。截止日核查会列出指定股票的分项数值，包括未命中的股票。</p>
+      <div className="program-choices">
+        <label>
+          <input
+            type="checkbox"
+            checked={draft.commonWindows}
+            onChange={(e) => update({ commonWindows: e.target.checked })}
+          />
+          另算所有观察窗口都完整的共同样本
+        </label>
+      </div>
+      <h3>对照步骤</h3>
+      <p>选择能判断成立与否的计算步骤，最多 12 个。每项在相同范围内按相同策略独立采样。</p>
+      {names.length + compare.length === 0 && <p>先在「编辑指标与公式」中添加步骤。</p>}
+      <div className="program-choices">
+        {[...new Set([...names, ...compare])].map((name) => (
+          <label key={name}>
+            <input
+              type="checkbox"
+              aria-label={`对照 ${name}`}
+              checked={compare.includes(name)}
+              disabled={compare.length >= 12 && !compare.includes(name)}
+              onChange={(e) =>
+                update({
+                  compare: e.target.checked
+                    ? [...compare, name]
+                    : compare.filter((item) => item !== name),
+                })
+              }
+            />
+            {name}
+            {!names.includes(name) && "（已移除）"}
+          </label>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -192,17 +322,18 @@ export function ProgramEditor({ draft, update }: Props) {
           />
         </label>
         <label>
-          基准指数（可选）
+          基准指数或 ETF（可选）
           <input
             value={draft.benchmark}
-            placeholder="如 000300.SH"
+            placeholder="000300.SH 或 ETF:510300.SH"
             onChange={(e) => update({ benchmark: e.target.value })}
           />
         </label>
       </div>
       <details className="program-options">
         <summary>
-          路径阈值与明细条数 <ChevronDown size={14} />
+          路径阈值与明细条数 {Number(draft.offset) > 0 && <span>跳过 {draft.offset} 条</span>}
+          <ChevronDown size={14} />
         </summary>
         <p>收盘涨跌以事件日收盘为基准，回撤从期间收盘峰值计算。幅度用正数，留空不统计该项。</p>
         <div className="program-settings">
@@ -233,7 +364,18 @@ export function ProgramEditor({ draft, update }: Props) {
               onChange={(e) => update({ limit: e.target.value })}
             />
           </label>
+          <label>
+            跳过明细条数
+            <input
+              type="number"
+              min={0}
+              max={2520000}
+              value={draft.offset}
+              onChange={(e) => update({ offset: e.target.value })}
+            />
+          </label>
         </div>
+        <p>历史明细按日期从近到远排列。修改后需重新运行，跳过的明细仍计入汇总。</p>
       </details>
       <div className="formula-heading">
         <h2>事件定义</h2>
@@ -278,6 +420,7 @@ export function ProgramEditor({ draft, update }: Props) {
           </section>
         </div>
       )}
+      <AnalysisOptions draft={draft} update={update} />
     </>
   );
 }

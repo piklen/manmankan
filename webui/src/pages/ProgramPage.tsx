@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, Play, Upload } from "lucide-react";
+import { Check, Database, Download, Play, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type ProgramExample, type ProgramResult } from "../api/client";
 import { ProgramEditor } from "../components/ProgramEditor";
+import { ProgramDataPlan } from "../components/ProgramDataPlan";
 import { ProgramResults, type ProgramView } from "../components/ProgramResults";
 import { Button, Loading, Notice } from "../components/ui";
 import { downloadJson } from "../lib/download";
@@ -31,6 +32,7 @@ function blank() {
     lookback_days: 60,
     sample_policy: "first",
     detail_limit: 200,
+    detail_offset: 0,
     metrics: {},
     rules: {},
     event: "",
@@ -162,9 +164,11 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
       requestAnimationFrame(() => output.current?.scrollIntoView?.({ block: "start" }));
     },
   });
-  const busy = validate.isPending || run.isPending;
+  const plan = useMutation({ mutationFn: api.planProgram });
+  const busy = validate.isPending || plan.isPending || run.isPending;
   const reset = () => {
     validate.reset();
+    plan.reset();
     run.reset();
   };
   const start = (example?: ProgramExample) => {
@@ -183,7 +187,13 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
       <header className="page-heading">
         <div>
           <h1>研究程序</h1>
-          <p>从示例开始，或者自己定义事件。填好条件后，可核对截止日命中和历史变化。</p>
+          <p>
+            从示例开始，或者自己定义事件。已有结果文件可直接
+            <Link className="small-link" to="/studies/follow">
+              追踪原名单
+            </Link>
+            。
+          </p>
         </div>
         <div className="button-row">
           <Button variant="ghost" disabled={busy} onClick={() => start()}>
@@ -327,6 +337,11 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
         </details>
         {notice && <Notice>{notice}</Notice>}
         {validate.error && <Notice error>{errorMessage(validate.error)}</Notice>}
+        {plan.error && (
+          <Notice error>
+            {errorMessage(plan.error)} <Link to="/data">检查数据来源</Link>
+          </Notice>
+        )}
         {run.error && (
           <Notice error>
             {errorMessage(run.error)} <Link to="/data">检查数据来源</Link>
@@ -359,6 +374,19 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
             {validate.isPending ? "校验中" : pendingJson ? "校验并应用" : "校验程序"}
           </Button>
           <Button
+            variant="secondary"
+            title="仅检查本机数据，不补行情，也不运行程序"
+            disabled={busy || !program || pendingJson}
+            onClick={() => {
+              if (!program) return;
+              reset();
+              plan.mutate(program);
+            }}
+          >
+            <Database size={16} />
+            {plan.isPending ? "正在检查" : "检查数据"}
+          </Button>
+          <Button
             disabled={busy || !program || pendingJson}
             onClick={() => {
               if (!program) return;
@@ -371,6 +399,7 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
           </Button>
         </div>
         {sync && <p>会向配置的数据源按交易日请求缺失行情，大范围查询可能耗时较长。</p>}
+        {plan.data && <ProgramDataPlan plan={plan.data} />}
       </div>
       {run.isPending ? (
         <Loading>逐日核对条件和后续路径</Loading>

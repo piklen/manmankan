@@ -9,6 +9,13 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.2.1] - 主线构建
+
+- 研究公式增加 15 个函数，涵盖条件排名、范围与行业参与度、事件发生时取值、滚动统计和 ETF 对照。函数签名、类型、回看长度和计算集中定义。
+- 支持独立条件比较、同一批事件按数值或日期分组、共同完整样本、指定日期采样与逐股核查。预检可在运行前显示所需资料和缺失日期。
+- 路径统计新增次日跳空、次日开盘至窗口末日、最深收盘回撤、同期指数或 ETF 超额及分位数。每种口径单列可用分母。
+- 网页和 `kan follow` 可按原名单、原日期复查之后的路径。支持从研究程序或多组实验中选取指定分组复筛或追踪。支持明细偏移和完整主事件 JSONL 导出。
+
 ## [0.1.2] - 2026-12-12
 
 - 新增研究程序。Web、`kan program`、MCP `kan_program` 与 Python `run_program` 共用 JSON 定义。支持命名公式、事件顺序、行业与范围对照、基准指数和多个后续观察窗口。
@@ -899,7 +906,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.1...HEAD
+[0.1.2.1]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.2.1
 [0.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.2
 [0.1.1.4]: https://github.com/piklen/manmankan/pull/319
 [0.1.1.3]: https://github.com/piklen/manmankan/pull/318
