@@ -76,7 +76,8 @@ export function StudyChart({
   const ceiling = high + range * 0.12,
     floor = low - range * 0.12;
   const inset = 18,
-    right = width < 500 ? 43 : 56,
+    // 右侧留出千位分隔符和小数的空间，窄屏同样保留完整价格。
+    right = Math.max(46, (number(ceiling, 0).length + 3) * 7 + 12),
     plotWidth = width - inset - right;
   const step = plotWidth / Math.max(1, bars.length);
   const x = (index: number) => inset + (index + 0.5) * step;
@@ -91,8 +92,9 @@ export function StudyChart({
   const axisIndexes = [
     ...new Set([
       0,
-      Math.floor(bars.length / 3),
-      Math.floor((bars.length * 2) / 3),
+      ...(plotWidth < 300
+        ? [Math.floor(bars.length / 2)]
+        : [Math.floor(bars.length / 3), Math.floor((bars.length * 2) / 3)]),
       bars.length - 1,
     ]),
   ];
@@ -285,7 +287,7 @@ export function StudyChart({
               y2={y(price)}
               className="chart-grid"
             />
-            <text x={width - right + 8} y={y(price) + 4} className="chart-axis">
+            <text x={width - 6} textAnchor="end" y={y(price) + 4} className="chart-axis">
               {number(price)}
             </text>
           </g>
