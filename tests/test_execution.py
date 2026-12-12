@@ -31,6 +31,27 @@ def _simulator():
     return ExecutionSimulator(ExecutionOptions(**ASSUMPTIONS), [1, 2, 5], DAYS, facts)
 
 
+def test_share_roundoff_neither_blocks_exact_capacity_nor_creates_a_positive_return():
+    sim = _simulator()
+    options = ExecutionOptions(**{
+        key: value if key in {"shares", "max_participation_pct"} else 0
+        for key, value in ASSUMPTIONS.items()
+    })
+    sim = ExecutionSimulator(options, sim.windows, sim.points, sim.facts)
+    sim.facts.opening[0, 1] = 11
+    sim.facts.closing[0, 2] = 10
+    sim.facts.factor[0, 1:3] = [1.2, 1.32]
+    sim.facts.volume[0, 2] = 110
+    paths = sim.paths(0, 0)
+    assert paths[1].status == "complete"
+    assert paths[1].gross_pct == paths[1].net_pct == 0
+    stats = sim.accumulator()
+    stats.add(paths)
+    assert stats.summaries()[1].positive_ratio_pct == 0
+    sim.facts.volume[0, 2] = 109.99
+    assert sim.paths(0, 0)[1].reason == "exit_participation"
+
+
 def test_costs_use_unadjusted_prices_and_adjusted_equivalent_units():
     sim = _simulator()
     # 中途一拆二，模拟名义金额从 1000 到 1100，未变化的末日股数会造成错误净值。

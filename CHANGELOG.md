@@ -9,18 +9,25 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
-## [0.1.2.3] - 主线构建
+## [0.1.3] - 2026-12-12
+
+- 在「我的研究」按历史时点还原股票范围，或锁定一批成员反复比较条件。可按行业与市场环境分组，在指定日期之前和之后分别验证参数。
+- 同一份程序可以核对财报披露、资金净额、已完成周月线和盘中区间。成交模拟单列受限、未到期和资料不足的事件。追踪原名单可使用指数或 ETF 基准。
+- 修复临界涨跌幅和成交量上限的浮点尾差、缺失公告日期时的计算错误及包含分隔符的行业名称导入，明确不同订单规模的资金净额口径。
+- 本次公开版包含以下三次主线构建。升级后重启本机网页与 MCP 服务以加载新版本。
+
+### [0.1.2.3] - 主线构建
 
 - 研究程序按每日上市、退市、简称和行业还原股票范围，可导入有效期名册。支持全市场涨跌分布、成交额与多个指数或 ETF 的条件。
 - 增加参数组合、相邻参数敏感性及按日期分割的验证样本。跨界事件单列，未到期与缺失分别统计。
 - 支持财报公告、估值、资金、已完成周月线与分钟区间输入。扩展研究使用信号日原价判断绝对门槛，按事件日基准核对价格路径。
 - 增加可配置的历史成交约束和费用模拟，展示阻断、缺口和单次费用。可在网页表单、CLI、MCP 与 Python 使用同一份定义。
 
-## [0.1.2.2] - 主线构建
+### [0.1.2.2] - 主线构建
 
 - 研究程序新增固定范围。网页、CLI、MCP 与 Python 可将截止日和事件筛选前的完整成员、简称、行业保存为可重跑的程序。比较公式时沿用相同成员，补齐行情不再改变固定范围。
 
-## [0.1.2.1] - 主线构建
+### [0.1.2.1] - 主线构建
 
 - 研究公式增加 15 个函数，涵盖条件排名、范围与行业参与度、事件发生时取值、滚动统计和 ETF 对照。函数签名、类型、回看长度和计算集中定义。
 - 支持独立条件比较、同一批事件按数值或日期分组、共同完整样本、指定日期采样与逐股核查。预检可在运行前显示所需资料和缺失日期。
@@ -917,10 +924,11 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.3...HEAD
-[0.1.2.3]: https://github.com/piklen/manmankan/compare/v0.1.2.2...v0.1.2.3
-[0.1.2.2]: https://github.com/piklen/manmankan/compare/v0.1.2.1...v0.1.2.2
-[0.1.2.1]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.2.1
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.3
+[0.1.2.3]: https://github.com/piklen/manmankan/pull/323
+[0.1.2.2]: https://github.com/piklen/manmankan/pull/322
+[0.1.2.1]: https://github.com/piklen/manmankan/pull/321
 [0.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.2
 [0.1.1.4]: https://github.com/piklen/manmankan/pull/319
 [0.1.1.3]: https://github.com/piklen/manmankan/pull/318

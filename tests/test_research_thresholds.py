@@ -6,8 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from kan.core.event_samples import group_key
+from kan.core.formulas import compile_program, evaluate_program
 from kan.data import market_context, minute_history, research_inputs
-from kan.domain.programs import MarketInput
+from kan.domain.programs import MarketInput, ProgramBuckets
 from kan.domain.research_inputs import MinuteInput, PeriodInput
 
 
@@ -35,6 +37,29 @@ def test_same_move_in_index_week_and_minutes_hits_the_same_threshold(end, expect
     minute = MinuteInput(kind="minute", start="09:30", end="09:35", field="return_pct")
     frame = pd.DataFrame([{"date": days[-1], "minute": 575, "open": 100, "close": end}])
     assert minute_history._aggregate(frame, minute, days)[-1] == expected
+
+
+def test_decimal_threshold_agrees_with_group_and_crossing():
+    day = date(2026, 2, 2)
+    minute = MinuteInput(kind="minute", start="09:30", end="09:35", field="return_pct")
+    bars = pd.DataFrame([{"date": day, "minute": 575, "open": 10, "close": 10.1}])
+    pct = minute_history._aggregate(bars, minute, [day])[0]
+    x = np.array([[0.99, pct, 1.000001, np.nan]])
+    rules = {f"r{i}": f"x {op} 1" for i, op in enumerate([">=", "<", "==", "!=", "<=", ">"])}
+    rules["cross"] = "cross_above(x, 1)"
+    plan = compile_program(["x"], rules, "0 < x <= 1", None)
+    values, matches, _ = evaluate_program(plan, {"close": np.ones_like(x), "x": x}, [None], None)
+    assert [values[name][0, 1] for name in rules] == [1, 0, 1, 0, 1, 0, 0]
+    assert values["cross"][0, 2] == 1 and np.isnan(values["r3"][0, 3])
+    assert matches[0, 1] == 1 and matches[0, 2] == 0
+    assert group_key(ProgramBuckets(metric="x", cuts=[1]), day, None, values, 0, 1)[0] == 1
+
+
+@pytest.mark.parametrize("missing", ["ann_date", "end_date"])
+def test_absent_report_dates_remain_unknown(missing):
+    report = {"end_date": "2025-12-31", "ann_date": "2026-02-01", "roe": 5}
+    report[missing] = None
+    assert np.isnan(research_inputs._financial_series(pd.DataFrame([report]), "roe", [date(2026, 2, 2)])).all()
 
 
 def test_market_windows_include_gaps_and_keep_exact_thresholds():

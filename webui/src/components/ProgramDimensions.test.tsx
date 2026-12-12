@@ -37,6 +37,7 @@ it("通过表单设置市场、跨周期、财务与资金变量，保留明确�
   edit("研究变量 1 字段", "or_yoy");
   edit("研究变量 2 字段", "pb");
   edit("研究变量 3 字段", "buy_lg_amount");
+  expect(screen.getByLabelText("研究变量 3 字段")).toHaveDisplayValue("大单净流入额（万元）");
   edit("研究变量 4 周期", "month");
   edit("研究变量 4 周期数", "3");
   edit("研究变量 5 开始", "09:30");

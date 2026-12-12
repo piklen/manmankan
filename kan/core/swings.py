@@ -8,10 +8,12 @@ from typing import Literal
 
 import numpy as np
 
+RELATIVE_TOLERANCE = 1e-12
+
 
 def price_relation(left: float, right: float) -> int:
     """只消除复权乘除的浮点尾差；相对 1e-12 容差不是额外价格阈值。"""
-    if isclose(left, right, rel_tol=1e-12, abs_tol=0):
+    if isclose(left, right, rel_tol=RELATIVE_TOLERANCE, abs_tol=0):
         return 0
     return 1 if left > right else -1
 

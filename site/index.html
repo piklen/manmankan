@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>慢慢看 · 发现行业趋势与相对强弱</title>
+    <title>慢慢看 · 在本机筛选和复查 A 股</title>
     <meta
       name="description"
-      content="慢慢看是本机运行的 A 股市场变化研究工具。把日线加工为市场广度、行业分布、两期变化与成员证据，从整体观察走到可核对的研究。"
+      content="在本机比较 A 股筛选条件，按历史时点还原股票与行业，核对财报、分钟走势和成交费用。网页、命令行和 AI 共用一份研究程序。"
     />
     <meta name="theme-color" content="#f7f8f5" />
     <link rel="canonical" href="https://piklen.github.io/manmankan/" />
     <link rel="sitemap" type="application/xml" href="/manmankan/sitemap.xml" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="慢慢看 · manmankan" />
-    <meta property="og:title" content="慢慢看 · 发现行业趋势与相对强弱" />
+    <meta property="og:title" content="慢慢看 · 在本机筛选和复查 A 股" />
     <meta
       property="og:description"
-      content="整体分布 → 行业变化 → 成员证据。把行情变成可理解、可核对的观察。"
+      content="用同一份研究程序对照多组条件，核对历史样本，追踪原名单。"
     />
     <meta property="og:url" content="https://piklen.github.io/manmankan/" />
     <meta
@@ -30,7 +30,7 @@
       content="慢慢看：市场整体、行业剖面、成员证据"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="慢慢看 · 发现行业趋势与相对强弱" />
+    <meta name="twitter:title" content="慢慢看 · 在本机筛选和复查 A 股" />
     <meta
       name="twitter:description"
       content="从分散的行情，到可核对的市场变化。"
@@ -46,7 +46,7 @@
         "@type": "SoftwareApplication",
         "name": "manmankan",
         "alternateName": "慢慢看",
-        "description": "本机运行的 A 股市场变化研究工具",
+        "description": "本机运行的 A 股筛选与历史研究工具",
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "macOS, Linux, Windows",
         "softwareRequirements": "Python 3.11+",
@@ -74,7 +74,7 @@
       <section class="hero">
         <h1>改一个条件，还剩哪些股票？</h1>
         <p class="hero-copy">
-          从市场与行业找到问题，在同一批股票里对照几组条件。<br />点开每条结果核对数值，下一次再看发生了什么变化。
+          从市场和行业里找线索，在同一批股票上对照几组条件。<br />查它们过去何时出现过，再追踪当时那份名单。
         </p>
         <div class="hero-actions">
           <a class="button" href="example.html">打开交互历史样本 <span>→</span></a
@@ -182,14 +182,18 @@
           href="https://github.com/piklen/manmankan/blob/main/docs/china-quickstart.md"
           >完整安装与数据连接指引 ↗</a
         >
-        <p class="release-note">稳定包可运行 <code>uv tool upgrade manmankan</code> 更新。在「我的研究」打开示例，试着修改一条公式。<a href="https://github.com/piklen/manmankan/blob/main/docs/programs.md">研究程序手册 ↗</a></p>
+        <p class="release-note">已安装可运行 <code>uv tool upgrade manmankan</code> 更新，重启本机网页和 MCP 后生效。<a href="https://github.com/piklen/manmankan/blob/main/docs/programs.md">研究程序手册 ↗</a></p>
         <p id="copy-status" role="status" aria-live="polite"></p>
       </section>
       <section class="interfaces">
         <div>
-          <h2>同一份事实，按你的方式使用。</h2>
+          <h2>换个条件，结果还成立吗？</h2>
           <p>
-            用网页编辑研究程序，也可以让本机 AI 写好公式再导入。核对哪些股票符合、过去发生过几次、之后不同窗口怎样变化。网页、命令行、Python 与 MCP 共用同一套计算。
+            在「我的研究」打开研究程序，试着更改均量天数和市场上涨占比。对照每组多了哪些事件、多少样本已有完整行情，再单独检查验证期的变化。
+          </p>
+          <p>
+            也可以让 AI 写好程序，导入网页核对每个条件。网页、命令行、Python 与 MCP 使用同一套计算。
+            <a href="https://github.com/piklen/manmankan/blob/main/docs/parameter-research.md">查看参数实验示例 ↗</a>
           </p>
         </div>
         <div class="interface-commands">
@@ -197,7 +201,8 @@
           <code>kan 600519</code><span>直达个股日线</span>
           <code>kan ai</code><span>查看自动化命令</span>
           <code>kan program -</code><span>运行研究程序</span>
-          <code>kan experiment -</code><span>从标准输入对照多组条件</span>
+          <code>kan program - --plan</code><span>检查本机数据缺口</span>
+          <code>kan follow result.json</code><span>追踪原名单</span>
           <code>kan mcp install</code
           ><span>连接支持 MCP 的客户端</span>
         </div>
@@ -228,9 +233,22 @@
           </p>
         </details>
         <details>
+          <summary>可以用当时的股票名单做研究吗？</summary>
+          <p>
+            可以。在研究程序中选择「按历史时点还原成员与行业」，逐日核对上市、退市、简称和行业。也可以导入自己的名册。来源缺失和事后修订仍会影响结果。
+            <a href="https://github.com/piklen/manmankan/blob/main/docs/historical-scope.md">了解历史范围 ↗</a>
+          </p>
+        </details>
+        <details>
+          <summary>可以同时看财报、分钟走势和交易费用吗？</summary>
+          <p>
+            可以。把公告后可见的财务数据、已结束的周月线及盘中区间放进同一份研究程序。填写成交假设后，可逐笔核对费用与受阻原因。模拟按独立事件计算，无法证明真实成交。
+          </p>
+        </details>
+        <details>
           <summary>怎样理解这些观察？</summary>
           <p>
-            它们是已经发生的价格与群体结构变化。当前上市范围和行业归属用于回溯，不代表历史时点完整市场；历史价格不预示未来，不提供买卖建议、目标价或收益承诺。
+            市场观察默认按当前成员与行业回看。研究程序可另选历史范围。历史价格不预示未来，样本数量、缺失数据和选择条件都会影响统计。
           </p>
         </details>
       </section>

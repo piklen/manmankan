@@ -58,6 +58,16 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
         cwd=state, env=env, stdout=subprocess.PIPE, check=True,
     )
     assert json.loads(checked.stdout)["program"]["event"] == json.loads(example)["event"]
+    # 发布包要能读取本版新增的输入与参数模板。校验阶段无需本地行情。
+    grid = subprocess.check_output(
+        [str(command), "program", "--example", "regime", "--event", "close > open"], cwd=state, env=env,
+    )
+    validated = subprocess.run(
+        [str(command), "program", "-", "--check"], input=grid, cwd=state, env=env,
+        stdout=subprocess.PIPE, check=True,
+    )
+    program = json.loads(validated.stdout)["program"]
+    assert program["historical_scope"] is not None and program["market"] and program["sweep"]["axes"]
     planned = subprocess.run(
         [str(command), "find", "--codes", "600519,000858", "--format", "json", "--dry-run"],
         cwd=state, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,

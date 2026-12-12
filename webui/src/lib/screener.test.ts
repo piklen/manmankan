@@ -7,6 +7,16 @@ import {
 } from "./screener";
 import { conditionLabel, metricKey, windowError } from "./study";
 
+it("完整保留行业内标点，仍能追加普通行业并拦截缺少右引号的输入", () => {
+  const industries = ["农、林、牧、渔业", "行业，分类", '示例"组', "A,B"];
+  const draft = screenQueryToDraft({ ...base, industries });
+  expect(screenDraftToQuery(draft).industries).toEqual(industries);
+  draft.industries += "、银行，银行";
+  expect(screenDraftToQuery(draft).industries).toEqual([...industries, "银行"]);
+  draft.industries += ',"未写完';
+  expect(screenInputError(draft)).toContain("双引号");
+});
+
 const base: TrendSearchQuery = {
   universe: "all",
   exclude_st: false,

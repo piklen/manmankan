@@ -168,7 +168,7 @@ kan program peers.json --from-result result.json --summary
 
 ### 组合公式
 
-`rules` 可产生数值或条件，最终 `event` 必须是条件。可用有限数字、括号、`+ - * /`、`> >= < <= == !=` 和 `and or not`。例如 `0 < 均额比 < 1` 是条件，`均额比 - 1` 是数值。只允许目录内的函数，不执行任意 Python 代码。
+`rules` 可产生数值或条件，最终 `event` 必须是条件。可用有限数字、括号、`+ - * /`、`> >= < <= == !=` 和 `and or not`。例如 `0 < 均额比 < 1` 是条件，`均额比 - 1` 是数值。只允许目录内的函数，不执行任意 Python 代码。比较、跨越和数值分组使用相对容差 `1e-12` 消除浮点尾差，缺失值保持未知。
 
 下表中 `x`、`y` 为数值，`a`、`b` 为条件，`n` 必须是 1–360 的整数常量。`stdev`、`corr`、`percentile` 至少需要 2 日。除特别说明外，最近 n 日都含当天。
 
@@ -253,7 +253,7 @@ kan program peers.json --from-result result.json --summary
 |---|---|
 | `total`、`excluded_st` | 截止日实际范围与另列的排除数。`total = 0` 时先检查范围 |
 | `evaluated`、`matched`、`missing` | `total = evaluated + missing`。只有 `evaluated − matched` 是明确不符合的数量 |
-| `historical_total`、`historical_evaluated`、`historical_matched` | 历史总数等于范围内股票数乘以允许入样的交易日数。后两项分别为其中的可判断数、采样前成立数 |
+| `historical_total`、`historical_evaluated`、`historical_matched` | 历史总数为每个允许入样交易日的范围成员数之和。只有成员不变时才等于成员数乘交易日数。后两项分别为其中的可判断数、采样前成立数 |
 | `events` | 采样后的事件总数。明细按日期从新到旧，同日按代码升序。`detail_offset` 默认跳过 0 条，`detail_limit` 默认返回 200 条，可设 1–5,000。`truncated` 为真表示本页未包含全部明细，汇总仍用全部事件 |
 
 例如共 100 只股票，80 只可判断，匹配 0 只，结论是 80 只明确未匹配，另有 20 只未知。若 0 只可判断，应先检查日历、行情覆盖、指标窗口及所需指数或行业资料。
