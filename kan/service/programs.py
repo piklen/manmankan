@@ -10,7 +10,12 @@ import numpy as np
 
 from kan.core.event_paths import PathOptions
 from kan.core.event_samples import sample_mask
-from kan.core.formulas import BARS, FUNCTIONS, Plan, compile_program, evaluate_program
+from kan.core.execution import build_execution
+from kan.core.formulas import BARS, FUNCTIONS, Plan, evaluate_program
+from kan.core.trials import sensitivity
+from kan.data.historical_scope import plan_historical_scope, resolve_historical_scope
+from kan.data.market_context import load_market, market_history, market_plan
+from kan.data.research_inputs import input_history, input_plan, load_inputs
 from kan.domain.market_study import StudyColumn
 from kan.domain.programs import (
     FrozenScope,
@@ -25,6 +30,7 @@ from kan.domain.programs import (
     ResearchProgram,
     SourcePlan,
 )
+from kan.domain.research_inputs import PeriodInput
 from kan.service import market_study as study
 from kan.service.program_report import ProgramPanel
 from kan.service.trend_search import _trend_scope
@@ -72,6 +78,40 @@ def program_examples() -> list[ProgramExample]:
                 event="", paths=PathOptions(windows=[1, 5]),
             ),
         ),
+        ProgramExample(
+            id="regime", title="市场环境与参数实验",
+            description="在逐日还原的范围中，比较两个均量窗口。用放量和上涨占比写事件条件。",
+            program=ProgramTemplate.model_validate({
+                "title": "市场环境与参数实验", "historical_scope": {}, "lookback_days": 30,
+                "market": {"上涨占比": {"field": "advance_pct"},
+                           "指数位置": {"field": "ma_gap_pct", "benchmark": "000300.SH", "window": 20}},
+                "sweep": {"axes": {"天数": [5, 10]}},
+                "rules": {"放量": "volume > mean(volume, 天数)"},
+                "event": "", "analysis": {"breakdown": {"metric": "指数位置", "cuts": [0]}},
+                "paths": {"windows": [3, 5]},
+            }),
+        ),
+        ProgramExample(
+            id="disclosure", title="财报、估值与资金",
+            description="选择研究代码，用公告后可见的净利同比、市盈率与资金净额，对照当日量价。",
+            program=ProgramTemplate.model_validate({
+                "title": "财报、估值与资金", "lookback_days": 10, "universe": "codes", "codes": ["000001"],
+                "inputs": {"净利同比": {"kind": "finance", "field": "netprofit_yoy"},
+                           "市盈率": {"kind": "valuation", "field": "pe_ttm"},
+                           "资金净额": {"kind": "moneyflow", "field": "net_amount"}},
+                "event": "", "paths": {"windows": [3, 5]},
+            }),
+        ),
+        ProgramExample(
+            id="intraday", title="开盘半小时与上周表现",
+            description="用完整的 5 分钟柱核对开盘半小时的变化，再与日线和已结束的上周比较。",
+            program=ProgramTemplate.model_validate({
+                "title": "开盘半小时与上周表现", "lookback_days": 5, "universe": "codes", "codes": ["000001"],
+                "inputs": {"早盘变化": {"kind": "minute", "field": "return_pct", "start": "09:30", "end": "10:00"},
+                           "上周涨幅": {"kind": "period", "period": "week", "field": "return_pct"}},
+                "sample_policy": "every", "event": "", "paths": {"windows": [2, 3]},
+            }),
+        ),
     ]
 
 
@@ -81,6 +121,13 @@ def program_catalog() -> dict[str, Any]:
         "bars": sorted(BARS),
         "functions": FUNCTIONS,
         "operators": ["+", "-", "*", "/", ">", ">=", "<", "<=", "==", "!=", "and", "or", "not"],
+        "research": {
+            "historical_scope": "传 {} 逐日还原上市、退市、简称和申万行业；periods 可导入完整名册。与 frozen_scope 互斥。",
+            "market": "命名全市场 advance_pct、decline_pct、median_pct、amount_yi、valid_count，或配 benchmark 和 window 取 return_pct、ma_gap_pct、drawdown_pct、volatility_pct。",
+            "inputs": "命名 finance、valuation、moneyflow、period（week/month）、minute 输入。财报从公告日后可见，分钟按结束时刻对齐，事件在收盘后判断。",
+            "sweep": "axes 指定参数名和数值列表，可用于公式阈值或窗口，最多 64 个组合。validation_start 用交易日，跨界路径不计入前后期。第一组对应主结果。",
+            "execution": "需 paths.windows 与 shares、max_participation_pct、commission_bps、min_commission、stamp_tax_bps、slippage_bps。transfer_bps 可选。次开到期末收盘，阻断、未到期与缺口单列。",
+        },
         "notes": [
             "示例的 event 留空。按明确问题填写事件条件后再校验或运行。",
             "指标定义见 kan schema --section metrics，形态距离仅用于形态搜索。",
@@ -113,20 +160,39 @@ def program_output(
 
 def _load_panel(
     program: ResearchProgram, members: list[tuple[str, str]], days: list[dt.date], points: list[dt.date],
-) -> dict[str, np.ndarray]:
+) -> tuple[dict[str, np.ndarray], np.ndarray | None]:
     columns = list(program.metrics.values())
     codes = [code for code, _ in members]
+    factors = None
+    if program.daily_factors:
+        from kan.data.ohlc_history import CachedDailyHistory
+
+        history = CachedDailyHistory(codes, days, daily_factors=True)
+        factors = np.full((len(codes), len(points)), np.nan)
+
+        def read_historical(code: str):
+            frame = history.get(code)
+            if frame is None:
+                raise study.CachedHistoryUnavailableError("历史范围缺少该股日线截面")
+            return study.prepare_history(frame, days, through_cutoff=True)
+
+        read: Callable[[str], Any] = read_historical
+    else:
+        read = study.cached_history_reader(codes, days)
     reader = study.with_market_metrics(
-        study.cached_history_reader(codes, days), [(c.field, c.window) for c in columns], days, points,
+        read, [(c.field, c.window) for c in columns], days, points,
     )
     panel = {key: np.full((len(codes), len(points)), np.nan) for key in [*BARS, *program.metrics]}
     for i, (symbol, name) in enumerate(members):
-        if program.exclude_st and (not name.strip() or name == symbol):
+        if not program.historical_scope and program.exclude_st and (not name.strip() or name == symbol):
             continue
         try:
             frame = reader(symbol)
         except study.CachedHistoryUnavailableError:
             continue
+        if factors is not None:
+            factor = frame["adj_factor"].to_numpy(dtype=float)[-len(points):]
+            factors[i, -len(factor):] = np.where(np.isfinite(factor) & (factor > 0), factor, np.nan)
         for key in BARS:
             vector = frame[key].to_numpy(dtype=float)[-len(points):]
             panel[key][i, -len(vector):] = vector
@@ -139,12 +205,26 @@ def _load_panel(
                 data = metrics[col.key].to_numpy(dtype=float)[-len(points):]
                 known = exact[col.key].to_numpy(dtype=bool)[-len(points):]
                 panel[alias][i, -len(data):] = np.where(known, data, np.nan)
-    return panel
+    return panel, factors
+
+
+def _signal_prices(program: ResearchProgram, values: dict[str, np.ndarray], factors: np.ndarray) -> None:
+    """绝对价格条件按当天能见的原价判断；周月和均线先作同尺度运算再换回当天价格。"""
+    prices = {"open", "high", "low", "close"}
+    columns = prices | {name for name, col in program.metrics.items() if col.field == "ma_close"}
+    columns.update(
+        name for name, item in program.inputs.items()
+        if isinstance(item, PeriodInput) and item.field in prices | {"ma_close"}
+    )
+    for key in columns:
+        values[key] = np.round(values[key] / factors, 10)
 
 
 @dataclass(frozen=True)
 class _Schedule:
-    plan: Plan
+    trials: list[tuple[dict[str, int | float], Plan]]
+    formula_history: int
+    size: int
     points: list[dt.date]
     days: list[dt.date]
     eligible: np.ndarray
@@ -158,28 +238,39 @@ class _Schedule:
 
 def _schedule(program: ResearchProgram, *, sync: bool) -> _Schedule:
     """预检和执行共享交易日切片，公式预热发生在指标窗口之后。"""
-    plan = compile_program(program.metrics, program.rules, program.event, program.benchmark)
+    trials = program.compiled_trials()
+    plan = trials[0][1]
+    history = max(trial.history for _, trial in trials)
     calendar, cutoff = study.resolve_market_calendar(program.as_of, cache_only=not sync)
     sessions = [day for day in calendar if day <= cutoff]
     columns = list(program.metrics.values())
     bars = max((c.history_bars for c in columns), default=1)
     if any(c.field.endswith("_days") and c.window is None for c in columns):
         bars = max(bars, 180)
-    points = sessions[-(program.lookback_days + plan.history + int(program.sample_policy == "first")):]
+    size = program.lookback_days + history + int(program.sample_policy == "first")
+    warmup = max(input_history(program), market_history(program.market))
+    points = sessions[-(size + warmup):]
     eligible = sample_mask(program, points)
+    split = program.sweep.validation_start if program.sweep else None
+    if split and (split not in points or split <= points[np.flatnonzero(eligible)[0]]
+                  or split > points[np.flatnonzero(eligible)[-1]]):
+        raise ValueError("验证起点必须为研究范围内的交易日，且前后都要有可入样日")
     days = sessions[-(len(points) + bars - 1):]
     # 只用于路径的基准无需股票公式的预热期，也不为未到期窗口请求数据。
-    wanted = np.full(len(points), plan.uses_index, dtype=bool)
+    wanted = np.zeros(len(points), dtype=bool)
+    wanted[-size:] = plan.uses_index
     if program.benchmark and program.paths and not plan.uses_index:
         for i in np.flatnonzero(eligible):
             span = max((n for n in program.paths.windows if i + n < len(points)), default=0)
             if span:
                 wanted[i:i + span + 1] = True
-    return _Schedule(plan, points, days, eligible, bars, np.flatnonzero(wanted).tolist())
+    return _Schedule(trials, history, size, points, days, eligible, bars, np.flatnonzero(wanted).tolist())
 
 
 def freeze_program_scope(program: ResearchProgram) -> ResearchProgram:
     """仅在明确请求时把本机成员资料写进程序，不读取或保存行情。"""
+    if program.historical_scope:
+        raise ValueError("历史名册逐日变化，不能同时固定范围")
     if program.frozen_scope:
         raise ValueError("股票范围已固定，请先解除固定再重新生成")
     schedule = _schedule(program, sync=False)
@@ -232,11 +323,24 @@ def plan_program(program: ResearchProgram) -> ProgramPlan:
             add(f"{api}/{program.benchmark.removeprefix('ETF:')}", benchmark_days, [
                 benchmark_days[i] for i in np.flatnonzero(~np.isfinite(prices))
             ])
+    codes = None
+    if program.historical_scope:
+        scope_plan = plan_historical_scope(program, points)
+        sources.extend(scope_plan)
+        if program.inputs and not any(s.missing_dates for s in scope_plan):
+            codes = resolve_historical_scope(program, points, sync=False).codes
+    if program.execution:
+        from kan.data.execution import execution_plan
+        sources.extend(execution_plan(program, points))
+    sources.extend(market_plan(program.market, points, schedule.size))
+    inputs, notes = input_plan(program, points, days, history=schedule.formula_history, codes=codes)
+    sources.extend(inputs)
     return ProgramPlan(
         as_of=points[-1], first_date=points[np.flatnonzero(schedule.eligible)[0]],
-        sample_days=int(schedule.eligible.sum()), formula_history=schedule.plan.history, metric_bars=schedule.bars,
-        sources=sources, notes=[
+        sample_days=int(schedule.eligible.sum()), formula_history=schedule.formula_history, metric_bars=schedule.bars,
+        combinations=len(schedule.trials), sources=sources, notes=[*notes,
             "仅预检本机截面。日线与事件按文件检查，换手与市值核查所需列，基准逐日核查所需序列。逐股数据有效性以运行覆盖为准。",
+            "跨期研究需要每日原始行情截面与同日因子，个股历史文件无法替代。" if program.daily_factors else
             "缺少全市场日线截面时仍可能有单股缓存。同步会按需补缺，名单与行业归属另行核对。",
         ],
     )
@@ -250,42 +354,86 @@ def run_program(
     from kan.data.ohlc_history import fetch_missing_facts
 
     schedule = _schedule(program, sync=sync)
-    plan, points, days = schedule.plan, schedule.points, schedule.days
+    plan, points, days = schedule.trials[0][1], schedule.points, schedule.days
     columns = list(program.metrics.values())
     if sync:
         fetch_missing_facts(days)
         study.sync_market_metrics([(c.field, c.window) for c in columns], days, points)
-    if frozen := program.frozen_scope:
+    history = None
+    if program.historical_scope:
+        history = resolve_historical_scope(program, points, sync=sync)
+        members = [(code, str(history.names[i, -1])) for i, code in enumerate(history.codes)]
+        industries = history.industries[:, -1].tolist()
+        excluded = history.excluded_st
+        basis = "逐日核对历史范围及行业，退出范围不会截断已入样的价格路径"
+    elif frozen := program.frozen_scope:
         members = sorted((code, entry[0]) for code, entry in frozen.members.items())
         industries = [frozen.members[code][1] for code, _ in members]
         excluded = frozen.excluded_st
-        basis = "按固定范围中的股票、名称及行业回看历史，行情和事件仍取本次资料"
+        basis = "按固定范围中的股票、名称及行业回看历史，行情和事件仍取本次资料，存在存续偏差"
     else:
         if sync and (program.universe == "all" or program.exclude_st or program.industries or plan.uses_industry):
             study.refresh_market_directory()
         members, mapping, _, excluded = _trend_scope(program)
         members.sort()
         industries = [mapping.get(code) for code, _ in members]
-        basis = "按当前股票范围、名称及行业回看历史"
+        basis = "按当前股票范围、名称及行业回看历史，存在存续偏差"
     index = None
     if program.benchmark and schedule.benchmark_positions:
         index = np.full(len(points), np.nan)
         index[schedule.benchmark_positions] = benchmark_closes(program.benchmark, schedule.benchmark_days, sync=sync)
-    values, matches, counts = evaluate_program(plan, _load_panel(program, members, days, points), industries, index)
-    warnings = [f"{basis}，存在存续偏差。统计仅供研究，不构成投资建议。"]
+    codes = [code for code, _ in members]
+    raw, factors = _load_panel(program, members, days, points)
+    inputs, notes = load_inputs(program, codes, points, days, raw, sync=sync, history=schedule.formula_history)
+    raw.update(inputs)
+    paths = None
+    if factors is not None:
+        paths = {k: raw[k] for k in ("open", "high", "low", "close")}
+        _signal_prices(program, raw, factors)
+        notes.append("公式中的日线开高低收按当日原价，直接跨日运算包含除权缺口。复权涨幅请用 return_pct 指标。路径按事件日复权。")
+    market, context = load_market(program.market, points, schedule.size, len(codes), sync=sync)
+    raw.update(market)
+    warnings = [f"{basis}。统计仅供研究，不构成投资建议。", *notes]
+    if history:
+        warnings.extend(history.warnings)
+    if any(None in row.values.values() for row in context):
+        warnings.append("部分市场环境值未知，请核对指数窗口或市场日线截面。")
+    simulator = build_execution(program, codes, points, raw, sync=sync) if program.execution else None
+    if simulator:
+        warnings.append("模拟使用下一交易日开盘和窗口末日收盘，按给定费用独立计算每次事件，未考虑资金占用或排队成交。")
     if not members:
         warnings.append("所选范围没有成员，请核对股票池和行业。")
     if index is not None and not np.isfinite(index[schedule.benchmark_positions]).all():
         warnings.append("基准行情不完整，请启用同步并核对基准代码与数据权限。")
-    if program.exclude_st and any(not name.strip() or name == code for code, name in members):
+    if not history and program.exclude_st and any(not name.strip() or name == code for code, name in members):
         warnings.append("缺少当前上市简称的股票无法核对 ST 或退市标记，按未知处理。")
-    if plan.uses_industry and not all(industries):
+    if not history and plan.uses_industry and not all(industries):
         warnings.append("缺少行业归属的股票不参与行业对照。")
     if any(c.field.endswith("_days") and c.window is None for c in columns):
         warnings.append("仅能确定下界的连续段按未知处理。")
-    panel = ProgramPanel(
-        program=program, members=members, industries=industries, excluded=excluded, points=points,
-        eligible=schedule.eligible, values=values, booleans={k for k, v in plan.rules.items() if v.boolean},
-        counts=counts, index=index,
-    )
-    return panel.report(matches, warnings, on_event)
+    def evaluate(compiled: Plan) -> tuple[ProgramPanel, np.ndarray]:
+        values, matches, counts = evaluate_program(
+            compiled, raw, history.industries if history else industries, index,
+            active=history.active if history else None,
+        )
+        panel = ProgramPanel(
+            program=program, members=members, industries=industries, excluded=excluded, points=points,
+            eligible=schedule.eligible, values=values, booleans={k for k, v in compiled.rules.items() if v.boolean},
+            counts=counts, index=index, history=history, simulator=simulator, path_prices=paths, factors=factors,
+        )
+        return panel, matches
+
+    main, matches = evaluate(plan)
+    if program.sweep:
+        warnings.append("第一组参数对应主结果。比较多组会带来选择偏差，验证区间也不能反复用于调参。")
+        first, baseline, sampled = main.trial(matches, None, schedule.trials[0][0], main=True, on_event=on_event)
+        result = main.report(matches, warnings, on_event, sampled=sampled)
+        trials = [first]
+        for params, compiled in schedule.trials[1:]:
+            panel, other_matches = evaluate(compiled)
+            trials.append(panel.trial(other_matches, baseline, params)[0])
+        result.sweep = sensitivity(program.sweep, trials)
+    else:
+        result = main.report(matches, warnings, on_event)
+    result.market = context[-program.lookback_days:]
+    return result

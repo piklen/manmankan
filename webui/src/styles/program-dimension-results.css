@@ -1,0 +1,37 @@
+.program-results .program-baseline {
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: #294987;
+  background: #f1f6ff;
+  overflow-wrap: anywhere;
+}
+.program-results .program-report .table-scroll { max-width: 100%; }
+.program-results .program-trials td:first-child {
+  width: clamp(116px, 16vw, 215px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.program-results .program-trials td:first-child small {
+  max-width: min(175px, 30vw);
+  line-height: 1.55;
+}
+.program-results .program-execution td small { line-height: 1.55; }
+.program-results .program-market th small,
+.program-results th.program-results-alias small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.program-results .program-market th:not(:first-child),
+.program-results .program-results-alias {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 125px;
+  max-width: 220px;
+}
+.program-results .program-proof .program-execution {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.program-results .program-proof .program-execution .table-scroll { margin-top: 9px; }

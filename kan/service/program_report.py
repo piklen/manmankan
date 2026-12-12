@@ -10,6 +10,10 @@ import pandas as pd
 
 from kan.core.event_paths import EventPath, PathAccumulator, PathOptions, PathSummary, event_path
 from kan.core.event_samples import detail_positions, group_key, select_events
+from kan.core.execution import ExecutionSimulator
+from kan.core.trials import TrialStats
+from kan.data.historical_scope import HistoricalScope
+from kan.domain.execution import ExecutionPath, ExecutionSummary
 from kan.domain.programs import (
     GroupReport,
     ProgramCheck,
@@ -19,16 +23,23 @@ from kan.domain.programs import (
     ResearchReport,
     RuleReport,
 )
+from kan.domain.trials import Trial
 
 
 class _Sample:
     """同一条路径可以汇入多个分组；无路径的查询也保留入样数。"""
 
-    def __init__(self, options: PathOptions | None):
+    def __init__(self, options: PathOptions | None, simulator: ExecutionSimulator | None):
+        self.simulation = simulator.accumulator() if simulator else None
         self.events = 0
         self.stats = PathAccumulator(options) if options else None
 
-    def add(self, paths: list[EventPath]) -> None:
+    def executions(self) -> list[ExecutionSummary]:
+        return self.simulation.summaries() if self.simulation else []
+
+    def add(self, paths: list[EventPath], execution: list[ExecutionPath]) -> None:
+        if self.simulation:
+            self.simulation.add(execution)
         self.events += 1
         if self.stats:
             self.stats.add(paths)
@@ -57,18 +68,30 @@ class ProgramPanel:
     booleans: set[str]
     counts: dict[str, np.ndarray]
     index: np.ndarray | None
+    history: HistoricalScope | None = None
+    simulator: ExecutionSimulator | None = None
+    path_prices: dict[str, np.ndarray] | None = None
+    factors: np.ndarray | None = None
+
+    @property
+    def active(self) -> np.ndarray | None:
+        return self.history.active if self.history else None
+
+    def _industry(self, i: int, j: int) -> str | None:
+        return self.history.industries[i, j] if self.history else self.industries[i]
 
     def _values(self, i: int, j: int) -> dict[str, float | bool | None]:
         data: dict[str, float | bool | None] = {}
-        for name in [*self.program.metrics, *self.program.rules]:
+        for name in [*self.program.metrics, *self.program.inputs, *self.program.market, *self.program.rules]:
             x = self.values[name][i, j]
             data[name] = None if not np.isfinite(x) else bool(x) if name in self.booleans else float(x)
         return data
 
-    def _row(self, i: int, j: int, paths: list[EventPath]) -> ProgramRow:
+    def _row(self, i: int, j: int, paths: list[EventPath], execution: list[ExecutionPath] | None = None) -> ProgramRow:
         symbol, name = self.members[i]
         return ProgramRow(
-            symbol=symbol, name=name, industry=self.industries[i], date=self.points[j],
+            symbol=symbol, name=self.history.names[i, j] if self.history else name,
+            industry=self._industry(i, j), date=self.points[j], execution=execution or [],
             close=self.values["close"][i, j], values=self._values(i, j), paths=paths,
             peer_counts={key: int(sizes[i, j]) for key, sizes in self.counts.items()},
         )
@@ -78,7 +101,7 @@ class ProgramPanel:
         checks = []
         for symbol in codes:
             i = by_code.get(symbol)
-            if i is None:
+            if i is None or (self.history is not None and not self.history.active[i, -1]):
                 checks.append(ProgramCheck(
                     symbol=symbol, name=None, industry=None, close=None, values={},
                     in_scope=False, matched=None, reason="不在本次研究范围内",
@@ -110,14 +133,14 @@ class ProgramPanel:
 
     def _aggregate(
         self, matches: np.ndarray, selected: np.ndarray, *, main: bool = False,
-        on_event: Callable[[ProgramRow], None] | None = None,
+        on_event: Callable[[ProgramRow], None] | None = None, trial: TrialStats | None = None,
     ) -> _Results:
         options = self.program.paths
         analysis = self.program.analysis if main else None
         group = analysis.breakdown if analysis else None
-        result = _Results(total=_Sample(options))
+        result = _Results(total=_Sample(options, self.simulator))
         if analysis and analysis.common_windows:
-            result.common = _Sample(options)
+            result.common = _Sample(options, self.simulator)
         page = detail_positions(selected, self.program.detail_offset, self.program.detail_limit) if main else set()
         if not options and not group and not on_event:
             result.rows = [self._row(i, j, []) for i, j in page]
@@ -127,22 +150,28 @@ class ProgramPanel:
                 continue
             if options:
                 frame = pd.DataFrame(
-                    {k: self.values[k][i] for k in ("open", "high", "low", "close")}, index=self.points,
+                    {k: (self.path_prices or self.values)[k][i] for k in ("open", "high", "low", "close")}, index=self.points,
                 )
                 frame["valid"] = np.isfinite(self.values["close"][i])
                 flags = [None if np.isnan(x) else bool(x) for x in matches[i]]
             for j in np.flatnonzero(selected[i]).tolist():
-                paths = event_path(frame, j, options, flags, benchmark=self.index) if options else []
-                result.total.add(paths)
+                paths = event_path(
+                    frame, j, options, flags, benchmark=self.index,
+                    price_divisor=float(self.factors[i, j]) if self.factors is not None else 1.0,
+                ) if options else []
+                execution = self.simulator.paths(i, j) if self.simulator else []
+                result.total.add(paths, execution)
+                if trial:
+                    trial.add(j, paths, execution)
                 if result.common and all(path.status == "complete" for path in paths):
-                    result.common.add(paths)
+                    result.common.add(paths, execution)
                 if group:
-                    key = group_key(group, self.points[j], self.industries[i], self.values, i, j)
+                    key = group_key(group, self.points[j], self._industry(i, j), self.values, i, j)
                     if key not in result.groups:
-                        result.groups[key] = _Sample(options)
-                    result.groups[key].add(paths)
+                        result.groups[key] = _Sample(options, self.simulator)
+                    result.groups[key].add(paths, execution)
                 if on_event or (i, j) in page:
-                    row = self._row(i, j, paths)
+                    row = self._row(i, j, paths, execution)
                     if on_event:
                         on_event(row)
                     if (i, j) in page:
@@ -151,26 +180,43 @@ class ProgramPanel:
 
     def _compare(self, name: str, main: np.ndarray) -> RuleReport:
         matches = self.values[name]
-        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded)
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
         current = matches[:, -1] == 1
+        total = self._aggregate(matches, selected).total
         return RuleReport(
             name=name, coverage=coverage, overlap=int((current & (main[:, -1] == 1)).sum()),
             matched_codes=[self.members[i][0] for i in np.flatnonzero(current)],
-            summaries=self._aggregate(matches, selected).total.summaries(),
+            summaries=total.summaries(), execution=total.executions(),
         )
+
+    def trial(
+        self, matches: np.ndarray, baseline: np.ndarray | None, parameters: dict[str, int | float],
+        *, main: bool = False, on_event: Callable[[ProgramRow], None] | None = None,
+    ) -> tuple[Trial, np.ndarray, _Results]:
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
+        split = self.program.sweep.validation_start if self.program.sweep else None
+        stats = TrialStats(self.points.index(split) if split else None)
+        result = self._aggregate(matches, selected, main=main, on_event=on_event, trial=stats)
+        return Trial(
+            parameters=parameters, evaluated=coverage.evaluated, matched=coverage.matched, events=coverage.events,
+            added_events=int((selected & ~baseline).sum()) if baseline is not None else 0,
+            removed_events=int((baseline & ~selected).sum()) if baseline is not None else 0,
+            windows=[stats.window(s) for s in result.total.summaries()],
+        ), selected, result
 
     def report(
         self, matches: np.ndarray, warnings: list[str], on_event: Callable[[ProgramRow], None] | None,
+        *, sampled: _Results | None = None,
     ) -> ProgramResult:
-        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded)
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
         current = [self._row(int(i), -1, []) for i in np.flatnonzero(matches[:, -1] == 1)]
-        result = self._aggregate(matches, selected, main=True, on_event=on_event)
+        result = sampled or self._aggregate(matches, selected, main=True, on_event=on_event)
         result.rows.sort(key=lambda item: (-item.date.toordinal(), item.symbol))
         report = None
         if analysis := self.program.analysis:
             report = ResearchReport(
                 comparisons=[self._compare(name, matches) for name in analysis.compare],
-                groups=[GroupReport(name=label, events=group.events, summaries=group.summaries())
+                groups=[GroupReport(name=label, events=group.events, summaries=group.summaries(), execution=group.executions())
                         for (_, label), group in sorted(result.groups.items())],
                 common_summaries=result.common.summaries() if result.common else [],
                 explanations=self._explain(analysis.explain, matches),
@@ -182,7 +228,10 @@ class ProgramPanel:
                             f"列出 {len(result.rows)} 条事件，统计覆盖全部 {coverage.events} 条。")
         return ProgramResult(
             program=self.program, as_of=self.points[-1], first_date=self.points[np.flatnonzero(self.eligible)[0]],
-            scope_codes=[code for code, _ in self.members], coverage=coverage, current=current, events=result.rows,
+            scope_codes=[code for i, (code, _) in enumerate(self.members) if self.history is None or self.history.active[i, -1]],
+            scope_daily={self.points[j].isoformat(): int(self.history.active[:, j].sum())
+                         for j in range(max(len(self.points)-self.program.lookback_days, 0), len(self.points))} if self.history else {},
+            coverage=coverage, current=current, events=result.rows, execution=result.total.executions(),
             summaries=result.total.summaries(), analysis=report, truncated=coverage.events > len(result.rows),
             warnings=warnings,
         )

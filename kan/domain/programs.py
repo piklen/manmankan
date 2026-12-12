@@ -7,13 +7,41 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, Field, model_validator
 
 from kan.core.event_paths import EventPath, PathOptions, PathSummary
-from kan.core.formulas import BARS, compile_program
+from kan.core.formulas import BARS, Plan, compile_program
+from kan.domain.execution import ExecutionOptions, ExecutionPath, ExecutionSummary
+from kan.domain.historical_scope import HistoricalScopeOptions
 from kan.domain.market_study import MemberSelection, StudyColumn, StudyModel, TrendScope
+from kan.domain.research_inputs import ResearchInput
+from kan.domain.trials import Sweep, SweepResult
 
 BenchmarkCode = Annotated[str, Field(
     pattern=r"^(?:[0-9]{6}\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\.(?:SH|SZ))$",
     description="指数如 000300.SH，场内基金使用 ETF:510300.SH。两者不可混作同一序列。",
 )]
+
+
+class MarketInput(StudyModel):
+    field: Literal["advance_pct", "decline_pct", "median_pct", "amount_yi", "valid_count",
+                   "return_pct", "ma_gap_pct", "drawdown_pct", "volatility_pct"]
+    benchmark: BenchmarkCode | None = Field(default=None, description="指数或 ETF 代码，独立于后续路径基准")
+    window: int = Field(default=1, ge=1, le=360, strict=True)
+
+    @model_validator(mode="after")
+    def validate_source(self) -> MarketInput:
+        indexed = self.field in {"return_pct", "ma_gap_pct", "drawdown_pct", "volatility_pct"}
+        if indexed != bool(self.benchmark):
+            raise ValueError("指数与 ETF 指标需选 benchmark，全市场涨跌分布和成交额不接受 benchmark")
+        if not indexed and self.window != 1:
+            raise ValueError("市场分布取当日值，移动窗口请在公式中使用 mean 等函数")
+        if self.field == "volatility_pct" and self.window < 2:
+            raise ValueError("波动率至少需要两个日变化")
+        return self
+
+
+class MarketPoint(StudyModel):
+    date: dt.date
+    values: dict[str, float | None]
+    valid_stocks: int | None
 
 
 class ProgramBuckets(StudyModel):
@@ -82,6 +110,11 @@ class ProgramTemplate(TrendScope):
     lookback_days: int = Field(default=60, ge=1, le=252, description="含截止日的市场交易日数")
     sample_policy: Literal["first", "every", "non_overlapping"] = "first"
     metrics: dict[str, StudyColumn] = Field(default_factory=dict, max_length=32)
+    inputs: dict[str, ResearchInput] = Field(default_factory=dict, max_length=24, description="公告财务、估值、资金、已结束周月和分钟区间")
+    market: dict[str, MarketInput] = Field(default_factory=dict, max_length=12, description="全市场情绪与指定指数或 ETF 环境变量")
+    historical_scope: HistoricalScopeOptions | None = None
+    sweep: Sweep | None = None
+    execution: ExecutionOptions | None = None
     rules: dict[str, str] = Field(default_factory=dict, max_length=32)
     event: str = Field(max_length=1024)
     benchmark: BenchmarkCode | None = None
@@ -95,11 +128,29 @@ class ProgramTemplate(TrendScope):
 class ResearchProgram(ProgramTemplate):
     event: str = Field(min_length=1, max_length=1024)
 
+    @property
+    def daily_factors(self) -> bool:
+        return bool(self.historical_scope or self.sweep or self.inputs or self.execution or self.market)
+
     def member_selection(self) -> MemberSelection:
         return MemberSelection.model_validate({k: getattr(self, k) for k in MemberSelection.model_fields})
 
+    def compiled_trials(self) -> list[tuple[dict[str, int | float], Plan]]:
+        axes = self.sweep.combinations() if self.sweep else [{}]
+        variables = [*self.metrics, *self.inputs, *self.market]
+        return [(args, compile_program(variables, self.rules, self.event, self.benchmark, args)) for args in axes]
+
     @model_validator(mode="after")
     def validate_program(self) -> ResearchProgram:
+        if self.historical_scope and (self.frozen_scope or self.universe == "personal"):
+            raise ValueError("历史范围不与固定范围或当前个人池混用，请选全市场或明确代码池")
+        if self.execution and not self.paths:
+            raise ValueError("成交模拟需要指定 paths.windows")
+        if self.sweep:
+            if not self.paths:
+                raise ValueError("参数实验需要指定 paths.windows")
+            if self.as_of and self.sweep.validation_start and self.sweep.validation_start > self.as_of:
+                raise ValueError("验证起点不能晚于截止日")
         if self.frozen_scope:
             if self.as_of is None:
                 raise ValueError("固定范围需要明确截止日")
@@ -111,7 +162,7 @@ class ResearchProgram(ProgramTemplate):
             raise ValueError("形态距离需要指定参照，请在形态搜索中使用")
         if self.sample_policy == "non_overlapping" and self.paths is None:
             raise ValueError("不重叠取样需要指定 paths.windows")
-        plan = compile_program(self.metrics, self.rules, self.event, self.benchmark)
+        plan = self.compiled_trials()[0][1]
         if self.analysis:
             options = self.analysis
             if options.common_windows and not self.paths:
@@ -121,7 +172,7 @@ class ResearchProgram(ProgramTemplate):
                     raise ValueError(f"独立对照必须引用已定义的布尔步骤 · {name}")
             if isinstance(options.breakdown, ProgramBuckets):
                 name = options.breakdown.metric
-                if name not in BARS and name not in self.metrics and (
+                if name not in BARS and name not in self.metrics and name not in self.inputs and name not in self.market and (
                     name not in plan.rules or plan.rules[name].boolean
                 ):
                     raise ValueError(f"分组必须引用数值指标、日线字段或数值步骤 · {name}")
@@ -156,6 +207,7 @@ class ProgramPlan(StudyModel):
     sample_days: int
     formula_history: int
     metric_bars: int
+    combinations: int = 1
     sources: list[SourcePlan]
     notes: list[str]
 
@@ -181,6 +233,7 @@ class ProgramRow(StudyModel):
     values: dict[str, float | bool | None]
     peer_counts: dict[str, int]
     paths: list[EventPath]
+    execution: list[ExecutionPath] = Field(default_factory=list)
 
 
 class RuleReport(StudyModel):
@@ -189,12 +242,14 @@ class RuleReport(StudyModel):
     overlap: int = Field(description="截止日同时满足主事件和本条件的证券数")
     matched_codes: list[str] = Field(default_factory=list)
     summaries: list[PathSummary]
+    execution: list[ExecutionSummary] = Field(default_factory=list)
 
 
 class GroupReport(StudyModel):
     name: str
     events: int
     summaries: list[PathSummary]
+    execution: list[ExecutionSummary] = Field(default_factory=list)
 
 
 class ProgramCheck(StudyModel):
@@ -223,6 +278,8 @@ class ProgramStats(StudyModel):
     coverage: ProgramCoverage
     summaries: list[PathSummary]
     warnings: list[str]
+    sweep: SweepResult | None = None
+    execution: list[ExecutionSummary] = Field(default_factory=list)
 
 
 class ProgramSummary(ProgramStats):
@@ -232,6 +289,8 @@ class ProgramSummary(ProgramStats):
 class ProgramResult(ProgramStats):
     program: ResearchProgram
     scope_codes: list[str]
+    market: list[MarketPoint] = Field(default_factory=list)
+    scope_daily: dict[str, int] = Field(default_factory=dict, description="历史范围每日实际成员数")
     current: list[ProgramRow]
     events: list[ProgramRow]
     truncated: bool

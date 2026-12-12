@@ -57,7 +57,18 @@ def _traded(day: date, sync: bool) -> pd.DataFrame | None:
     return traded
 
 
-def _snapshot(frame: pd.DataFrame, api: str, td: str) -> pd.DataFrame:
+def _snapshot(frame: pd.DataFrame, api: str, td: str, *, require_down: bool = False) -> pd.DataFrame:
+    if api == "suspend_d":
+        if not {"trade_date", "ts_code", "suspend_type"} <= set(frame.columns):
+            raise ValueError("停复牌截面缺少日期、代码或类型")
+        # 没有停牌记录也应能区分已取数与缺失；空截面必须保留请求日期。
+        if not frame.empty:
+            _check_day(frame, td)
+        elif frame.attrs.get("trade_date") != td:
+            raise ValueError("空停牌截面缺少对应交易日")
+        if len(frame) >= 5000 or not frame.suspend_type.isin(("S", "R")).all():
+            raise ValueError("停复牌截面达到上限或类型无效")
+        return frame[["trade_date", "ts_code", "suspend_type"]]
     _check_day(frame, td)
     if api in _LIST_CAPS:
         # 必须先核对原始行数再去重，避免同一证券多种原因或席位遮住截断。
@@ -70,14 +81,20 @@ def _snapshot(frame: pd.DataFrame, api: str, td: str) -> pd.DataFrame:
     limits["up_limit"] = pd.to_numeric(limits.up_limit, errors="coerce")
     if not (np.isfinite(limits.up_limit) & limits.up_limit.gt(0)).any():
         raise ValueError("截面没有有效涨停价")
+    if require_down:
+        if "down_limit" not in frame:
+            raise ValueError("成交约束还需要跌停价")
+        limits["down_limit"] = pd.to_numeric(frame.down_limit, errors="coerce")
+        if not (np.isfinite(limits.down_limit) & limits.down_limit.gt(0)).any():
+            raise ValueError("截面没有有效跌停价")
     return limits
 
 
-def _read_or_sync(api: str, td: str, sync: bool) -> pd.DataFrame | None:
+def _read_or_sync(api: str, td: str, sync: bool, *, require_down: bool = False) -> pd.DataFrame | None:
     path = _path(api, td)
     if path.is_file():
         try:
-            return _snapshot(pd.read_parquet(path), api, td)
+            return _snapshot(pd.read_parquet(path), api, td, require_down=require_down)
         except (OSError, ValueError, TypeError):
             # 损坏或错日的文件不能证明未上榜；成功核验新资料后才替换。
             if not sync:
@@ -88,7 +105,11 @@ def _read_or_sync(api: str, td: str, sync: bool) -> pd.DataFrame | None:
     token, endpoint = tushare._resolve_config()
     if not token:
         raise ValueError("请先配置可用的行情来源")
-    fields = "trade_date,ts_code" + (",up_limit" if api == "stk_limit" else "")
+    fields = "trade_date,ts_code"
+    if api == "stk_limit":
+        fields += ",up_limit,down_limit" if require_down else ",up_limit"
+    elif api == "suspend_d":
+        fields += ",suspend_type"
     data, error = tushare._post_tushare_api(
         endpoint=endpoint,
         token=token,
@@ -100,12 +121,17 @@ def _read_or_sync(api: str, td: str, sync: bool) -> pd.DataFrame | None:
     if data is None:
         raise ValueError(error.msg if error else "数据源未返回资料")
     items = data.get("items") or []
-    if api in _LIST_CAPS and (
+    if api == "suspend_d" and not isinstance(data.get("items"), list):
+        raise ValueError("停复牌截面缺少明细")
+    if (api in _LIST_CAPS or api == "suspend_d") and (
         data.get("has_more") not in (None, False, "false", "0")
         or any(int(data.get(key) or 0) > len(items) for key in ("count", "total"))
     ):
         raise ValueError("榜单可能被截断，无法确认完整性")
-    frame = _snapshot(pd.DataFrame(items, columns=data.get("fields") or []), api, td)
+    raw = pd.DataFrame(items, columns=data.get("fields") or [])
+    if api == "suspend_d":
+        raw.attrs["trade_date"] = td
+    frame = _snapshot(raw, api, td, require_down=require_down)
     atomic_write_parquet(frame, path)
     return frame
 

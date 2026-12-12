@@ -435,7 +435,7 @@ TOOLS = {
     ),
     "kan_program": ToolSpec(
         name="kan_program",
-        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
+        description="按明确条件组合指标、时序、历史事件，支持 historical_scope、market、inputs（财报、估值、资金、周月及分钟）、sweep 参数实验和 execution 成交成本。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
         input_schema=_ProgramToolInput.model_json_schema(),
         handler=_kan_program,
         output_schema=DEFAULT_OUTPUT_SCHEMA,

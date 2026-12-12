@@ -31,6 +31,18 @@ kan follow result.json --windows 1,3,5 --benchmark 000300.SH --summary
 - 只有显式声明的对照步骤或实验组可以用 `--from-group` 指定。复筛用 `kan trend --from-result` 或 `kan program --from-result`，原名单的事后核对用 `kan follow`。不要重新在今天的范围内筛一遍来代替原名单。
 - MCP `kan_program` 支持 `plan: true`。MCP `kan_follow` 接收 `event_date` 和 `codes`，不接收本机文件路径。ETF 基准的格式为 `ETF:510300.SH`，须有基金日线和同日复权因子。ETF 用作基准，不加入 A 股股票池。
 
+## 用一个程序组合多种研究条件
+
+按安装版本查询 `kan schema --section program --format json --compact` 的 `research`。模板 `regime`、`disclosure` 和 `intraday` 分别包含[市场与参数](parameter-research.md)、[财务和分钟](research-inputs.md)示例。使用 `historical_scope: {}` 前先检查[历史名册](historical-scope.md)的覆盖和缺口。要在给定假设下核对[成交约束](execution.md)，显式填写 `execution` 和窗口。单个事件的原价、费用与阻断原因见完整结果 `events[].execution`。
+
+```bash
+kan program --example regime --event "放量 and 上涨占比 > 50" > grid.json
+kan program grid.json --plan
+kan program grid.json --counts-only
+```
+
+在 MCP 的 `kan_program` 和 Python 的 `ResearchProgram` 中使用同一 JSON。参数实验的主名单、导出事件和分组属于第一组。逐组检查 `sweep.trials`，核对未到期、跨界、验证样本与净变化分母。仅有一段样本时不能据此判断稳定性。
+
 ## 从单个指标开始
 
 先执行 `kan schema --section metrics --format json --compact` 或 MCP `kan_schema(section="metrics", compact=true)`。字段的 `window` 为真时填窗口，带 `secondary` 说明的字段还须填写第二参数。省略 `--compact` 可以读取完整定义。以下为语法示例，窗口与阈值均需按本次问题指定。

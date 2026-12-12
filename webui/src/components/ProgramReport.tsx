@@ -3,6 +3,7 @@ import type { ProgramResult } from "../api/client";
 import { percent } from "../lib/format";
 import { groupingLabels } from "../lib/program";
 import { points, ProgramPaths } from "./ProgramPaths";
+import { ExecutionReport } from "./ProgramExecution";
 
 type Report = NonNullable<ProgramResult["analysis"]>;
 type Summary = ProgramResult["summaries"][number];
@@ -149,6 +150,7 @@ export function ProgramReport({ result, report }: { result: ProgramResult; repor
                 summaries={activeRule.summaries}
                 title="对照步骤的后续路径"
               />
+              <ExecutionReport rows={activeRule.execution} options={program.execution} />
             </section>
           )}
         </section>
@@ -206,6 +208,7 @@ export function ProgramReport({ result, report }: { result: ProgramResult; repor
                 summaries={activeGroup.summaries}
                 title={`${activeGroup.name} · 后续路径`}
               />
+              <ExecutionReport rows={activeGroup.execution} options={program.execution} />
             </div>
           )}
         </section>

@@ -37,6 +37,8 @@ kan program study.json --counts-only
 
 以下功能已进入主线。用 `kan ai` 确认当前安装包含 `follow`。可通过 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"` 体验主线。
 
+- 需要当时的股票范围和行业，展开「市场、财务与研究实验」，选择[按历史时点还原](docs/historical-scope.md)。可同时加入[财报、估值、资金流与跨周期变量](docs/research-inputs.md)。
+- 想检验改动是否稳定，可用[市场环境与参数实验](docs/parameter-research.md)设置多组数值与验证期，再按自己的[成交和成本假设](docs/execution.md)核对每个窗口。
 - 想比较改一条公式前后的差异，在第一次计算前点「固定范围」并下载程序。也可用 [`kan program study.json --freeze-scope`](docs/programs.md#固定研究范围) 保留成员、简称和行业。
 - 想知道同样的条件在不同行业、月份或换手率区间如何变化，在「研究程序」展开「对照、分组与逐股核查」。
 - 想比较 5 日和 20 日，勾选「共同完整样本」，用同时走满两个窗口的事件重新计算。

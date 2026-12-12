@@ -1192,6 +1192,135 @@ export interface components {
              */
             repeat_known: boolean;
         };
+        /** ExecutionOptions */
+        ExecutionOptions: {
+            /**
+             * Shares
+             * @description 单次独立样本的初始股数
+             */
+            shares: number;
+            /**
+             * Max Participation Pct
+             * @description 单边最多占当日成交股数的百分比
+             */
+            max_participation_pct: number;
+            /**
+             * Commission Bps
+             * @description 单边佣金，基点
+             */
+            commission_bps: number;
+            /**
+             * Min Commission
+             * @description 每笔最低佣金，元
+             */
+            min_commission: number;
+            /**
+             * Stamp Tax Bps
+             * @description 仅期末一侧的印花税，基点
+             */
+            stamp_tax_bps: number;
+            /**
+             * Slippage Bps
+             * @description 每侧滑点，按成交额折算的费用基点
+             */
+            slippage_bps: number;
+            /**
+             * Transfer Bps
+             * @description 每侧过户费，基点
+             * @default 0
+             */
+            transfer_bps: number;
+        };
+        /** ExecutionPath */
+        ExecutionPath: {
+            /** Window */
+            window: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "blocked" | "pending" | "missing";
+            /** Reason */
+            reason?: string | null;
+            /** Entry Date */
+            entry_date?: string | null;
+            /** Exit Date */
+            exit_date?: string | null;
+            /**
+             * Entry Open
+             * @description 次日开盘原价
+             */
+            entry_open?: number | null;
+            /**
+             * Exit Close
+             * @description 窗口末收盘原价
+             */
+            exit_close?: number | null;
+            /**
+             * Equivalent Exit Shares
+             * @description 按复权因子比率折算的期末等价股数
+             */
+            equivalent_exit_shares?: number | null;
+            /** Entry Commission */
+            entry_commission?: number | null;
+            /** Exit Commission */
+            exit_commission?: number | null;
+            /** Transfer Fee */
+            transfer_fee?: number | null;
+            /** Stamp Tax */
+            stamp_tax?: number | null;
+            /** Slippage */
+            slippage?: number | null;
+            /**
+             * Gross Pct
+             * @description 次日开盘到窗口末收盘的复权变化（%）
+             */
+            gross_pct?: number | null;
+            /**
+             * Net Pct
+             * @description 相对含费用初始金额的净变化（%）
+             */
+            net_pct?: number | null;
+            /**
+             * Cost Pct
+             * @description 毛变化减净变化（百分点）
+             */
+            cost_pct?: number | null;
+        };
+        /** ExecutionSummary */
+        ExecutionSummary: {
+            /** Window */
+            window: number;
+            /** Total */
+            total: number;
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /** Blocked */
+            blocked: number;
+            /** Blocked Reasons */
+            blocked_reasons: {
+                [key: string]: number;
+            };
+            /** Missing Reasons */
+            missing_reasons: {
+                [key: string]: number;
+            };
+            /** Mean Gross Pct */
+            mean_gross_pct: number | null;
+            /** Mean Net Pct */
+            mean_net_pct: number | null;
+            /** Mean Cost Pct */
+            mean_cost_pct: number | null;
+            /**
+             * Positive Ratio Pct
+             * @description 净变化为正的样本占完整模拟样本的百分比
+             */
+            positive_ratio_pct: number | null;
+        };
         /** ExperimentOutcome */
         ExperimentOutcome: {
             /** Name */
@@ -1293,6 +1422,41 @@ export interface components {
             /** Near Miss */
             near_miss: number;
             comparison: components["schemas"]["TrendComparisonCoverage"] | null;
+        };
+        /** FinanceInput */
+        FinanceInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "finance";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "roe" | "netprofit_yoy" | "or_yoy";
+            /**
+             * Rows
+             * @description 可选自带披露记录，单位 %，从公告日之后的交易日可见。提供后不读取本机或网络财报。
+             */
+            rows?: components["schemas"]["FinanceRow"][] | null;
+        };
+        /** FinanceRow */
+        FinanceRow: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Ann Date
+             * Format: date
+             */
+            ann_date: string;
+            /** Value */
+            value: number | null;
         };
         /** FocusAddRequest */
         FocusAddRequest: {
@@ -1487,6 +1651,8 @@ export interface components {
             events: number;
             /** Summaries */
             summaries: components["schemas"]["PathSummary"][];
+            /** Execution */
+            execution?: components["schemas"]["ExecutionSummary"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1507,6 +1673,14 @@ export interface components {
              * @constant
              */
             api_version: "v1";
+        };
+        /** HistoricalScopeOptions */
+        HistoricalScopeOptions: {
+            /**
+             * Periods
+             * @description 不传则按数据源历史记录还原。传入完整名册时，所有区间含起止两日，结束日留空表示持续有效。
+             */
+            periods?: components["schemas"]["MemberPeriod"][] | null;
         };
         /** IntervalReturn */
         IntervalReturn: {
@@ -1530,6 +1704,38 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "succeeded" | "partial" | "failed" | "interrupted";
+        /** MarketInput */
+        MarketInput: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "advance_pct" | "decline_pct" | "median_pct" | "amount_yi" | "valid_count" | "return_pct" | "ma_gap_pct" | "drawdown_pct" | "volatility_pct";
+            /**
+             * Benchmark
+             * @description 指数或 ETF 代码，独立于后续路径基准
+             */
+            benchmark?: string | null;
+            /**
+             * Window
+             * @default 1
+             */
+            window: number;
+        };
+        /** MarketPoint */
+        MarketPoint: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Values */
+            values: {
+                [key: string]: number | null;
+            };
+            /** Valid Stocks */
+            valid_stocks: number | null;
+        };
         /** MatchedSource */
         MatchedSource: {
             /**
@@ -1539,6 +1745,22 @@ export interface components {
             event_date: string;
             /** Codes */
             codes: string[];
+        };
+        /** MemberPeriod */
+        MemberPeriod: {
+            /** Code */
+            code: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** End */
+            end?: string | null;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry?: string | null;
         };
         /**
          * MemberSelection
@@ -1566,6 +1788,79 @@ export interface components {
              * @default false
              */
             exclude_st: boolean;
+        };
+        /** MinuteInput */
+        MinuteInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "minute";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "open" | "high" | "low" | "close" | "volume" | "amount" | "return_pct" | "amplitude_pct" | "vwap";
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /**
+             * Freq
+             * @default 5
+             * @enum {integer}
+             */
+            freq: 1 | 5 | 15 | 30 | 60;
+            /**
+             * Provider
+             * @description 1 分钟默认 TuShare，其余默认 BaoStock，不自动切换来源。
+             */
+            provider?: ("baostock" | "tushare") | null;
+            /**
+             * Rows
+             * @description 自带原始分钟柱，量为股、额为元，提供后不再取其他来源。
+             */
+            rows?: components["schemas"]["MinuteRow"][] | null;
+        };
+        /** MinuteRow */
+        MinuteRow: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Time
+             * @description 北京时间的柱结束时刻，HH:MM
+             */
+            time: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+            /** Volume */
+            volume?: number | null;
+            /** Amount */
+            amount?: number | null;
+        };
+        /** MoneyflowInput */
+        MoneyflowInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "moneyflow";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "net_amount" | "buy_elg_amount" | "buy_lg_amount" | "buy_md_amount" | "buy_sm_amount";
         };
         /** ObservationEditRequest */
         ObservationEditRequest: {
@@ -1831,6 +2126,30 @@ export interface components {
             recovery: components["schemas"]["PathRate"];
             /** @description 以完整且首次重现可判断的样本为分母 */
             repeat: components["schemas"]["PathRate"];
+        };
+        /** PeriodInput */
+        PeriodInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "period";
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "week" | "month";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "open" | "high" | "low" | "close" | "volume" | "return_pct" | "ma_close";
+            /**
+             * Window
+             * @description 只用当日所在自然周或月之前已结束的周期
+             * @default 1
+             */
+            window: number;
         };
         /** PortfolioAccountResponse */
         PortfolioAccountResponse: {
@@ -2133,6 +2452,11 @@ export interface components {
             formula_history: number;
             /** Metric Bars */
             metric_bars: number;
+            /**
+             * Combinations
+             * @default 1
+             */
+            combinations: number;
             /** Sources */
             sources: components["schemas"]["SourcePlan"][];
             /** Notes */
@@ -2165,9 +2489,21 @@ export interface components {
             summaries: components["schemas"]["PathSummary"][];
             /** Warnings */
             warnings: string[];
+            sweep?: components["schemas"]["SweepResult"] | null;
+            /** Execution */
+            execution?: components["schemas"]["ExecutionSummary"][];
             program: components["schemas"]["ResearchProgram"];
             /** Scope Codes */
             scope_codes: string[];
+            /** Market */
+            market?: components["schemas"]["MarketPoint"][];
+            /**
+             * Scope Daily
+             * @description 历史范围每日实际成员数
+             */
+            scope_daily?: {
+                [key: string]: number;
+            };
             /** Current */
             current: components["schemas"]["ProgramRow"][];
             /** Events */
@@ -2200,6 +2536,8 @@ export interface components {
             };
             /** Paths */
             paths: components["schemas"]["EventPath"][];
+            /** Execution */
+            execution?: components["schemas"]["ExecutionPath"][];
         };
         /**
          * ProgramTemplate
@@ -2257,6 +2595,23 @@ export interface components {
             metrics?: {
                 [key: string]: components["schemas"]["StudyColumn"];
             };
+            /**
+             * Inputs
+             * @description 公告财务、估值、资金、已结束周月和分钟区间
+             */
+            inputs?: {
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"];
+            };
+            /**
+             * Market
+             * @description 全市场情绪与指定指数或 ETF 环境变量
+             */
+            market?: {
+                [key: string]: components["schemas"]["MarketInput"];
+            };
+            historical_scope?: components["schemas"]["HistoricalScopeOptions"] | null;
+            sweep?: components["schemas"]["Sweep"] | null;
+            execution?: components["schemas"]["ExecutionOptions"] | null;
             /** Rules */
             rules?: {
                 [key: string]: string;
@@ -2335,6 +2690,23 @@ export interface components {
             metrics?: {
                 [key: string]: components["schemas"]["StudyColumn"];
             };
+            /**
+             * Inputs
+             * @description 公告财务、估值、资金、已结束周月和分钟区间
+             */
+            inputs?: {
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"];
+            };
+            /**
+             * Market
+             * @description 全市场情绪与指定指数或 ETF 环境变量
+             */
+            market?: {
+                [key: string]: components["schemas"]["MarketInput"];
+            };
+            historical_scope?: components["schemas"]["HistoricalScopeOptions"] | null;
+            sweep?: components["schemas"]["Sweep"] | null;
+            execution?: components["schemas"]["ExecutionOptions"] | null;
             /** Rules */
             rules?: {
                 [key: string]: string;
@@ -2385,6 +2757,8 @@ export interface components {
             matched_codes?: string[];
             /** Summaries */
             summaries: components["schemas"]["PathSummary"][];
+            /** Execution */
+            execution?: components["schemas"]["ExecutionSummary"][];
         };
         /** SaveTrendSearchRequest */
         SaveTrendSearchRequest: {
@@ -2408,6 +2782,23 @@ export interface components {
             query: components["schemas"]["TrendSearchQuery"];
             /** Id */
             id: string;
+        };
+        /** Sensitivity */
+        Sensitivity: {
+            /** Parameter */
+            parameter: string;
+            /** Window */
+            window: number;
+            /** Pairs */
+            pairs: number;
+            /** Mean Abs Change Pp */
+            mean_abs_change_pp: number | null;
+            /** Max Abs Change Pp */
+            max_abs_change_pp: number | null;
+            /** Validation Pairs */
+            validation_pairs: number;
+            /** Validation Mean Abs Change Pp */
+            validation_mean_abs_change_pp: number | null;
         };
         /** SettingsFactsResponse */
         SettingsFactsResponse: {
@@ -2933,6 +3324,30 @@ export interface components {
             /** Event Count */
             event_count: number;
         };
+        /** Sweep */
+        Sweep: {
+            /**
+             * Axes
+             * @description 每个名称对应一组数值，按输入顺序取笛卡尔积。第一组为主程序。
+             */
+            axes: {
+                [key: string]: (number)[];
+            };
+            /**
+             * Validation Start
+             * @description 从此交易日开始单列验证样本，跨界价格路径剔除
+             */
+            validation_start?: string | null;
+        };
+        /** SweepResult */
+        SweepResult: {
+            /** Validation Start */
+            validation_start: string | null;
+            /** Trials */
+            trials: components["schemas"]["Trial"][];
+            /** Sensitivity */
+            sensitivity: components["schemas"]["Sensitivity"][];
+        };
         /** SwingEvidence */
         SwingEvidence: {
             /** Window */
@@ -3395,6 +3810,65 @@ export interface components {
             /** Existing */
             existing: number;
         };
+        /** Trial */
+        Trial: {
+            /** Parameters */
+            parameters: {
+                [key: string]: number;
+            };
+            /** Evaluated */
+            evaluated: number;
+            /** Matched */
+            matched: number;
+            /** Events */
+            events: number;
+            /** Added Events */
+            added_events: number;
+            /** Removed Events */
+            removed_events: number;
+            /** Windows */
+            windows: components["schemas"]["TrialWindow"][];
+        };
+        /** TrialWindow */
+        TrialWindow: {
+            /** Window */
+            window: number;
+            /** Complete */
+            complete: number;
+            /** Missing */
+            missing: number;
+            /** Pending */
+            pending: number;
+            /** Mean Return Pct */
+            mean_return_pct: number | null;
+            /** Positive Ratio Pct */
+            positive_ratio_pct: number | null;
+            /** Train Count */
+            train_count: number;
+            /** Train Mean Pct */
+            train_mean_pct: number | null;
+            /** Validation Count */
+            validation_count: number;
+            /** Validation Mean Pct */
+            validation_mean_pct: number | null;
+            /**
+             * Crossing
+             * @description 完整但跨过验证起点的事件数，不计入前后两段
+             */
+            crossing: number;
+            /** Net Count */
+            net_count: number;
+            /** Mean Net Pct */
+            mean_net_pct: number | null;
+            /** Train Net Count */
+            train_net_count: number;
+            /** Train Net Pct */
+            train_net_pct: number | null;
+            /** Validation Net Count */
+            validation_net_count: number;
+            /** Validation Net Pct */
+            validation_net_pct: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -3407,6 +3881,19 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ValuationInput */
+        ValuationInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "valuation";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "pe_ttm" | "pb" | "ps_ttm" | "dv_ttm" | "total_mv" | "circ_mv" | "volume_ratio";
         };
         /** WatchlistAddRequest */
         WatchlistAddRequest: {

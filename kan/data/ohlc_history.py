@@ -179,7 +179,7 @@ def adjust_history(raw: pd.DataFrame, as_of: str) -> pd.DataFrame:
 class CachedDailyHistory:
     """一次查询内按日只读一次；存数值矩阵，避免为每只股票重新读取全市场。"""
 
-    def __init__(self, symbols: list[str], sessions: list[date]):
+    def __init__(self, symbols: list[str], sessions: list[date], *, daily_factors: bool = False):
         self.cutoff = sessions[-1]
         self.indices = pd.Index(symbols)
         self.days = np.asarray(sessions, dtype=object)
@@ -187,7 +187,8 @@ class CachedDailyHistory:
         self.values: np.ndarray | None = None
         self.has_quote: np.ndarray | None = None
         self.loaded = np.zeros(len(sessions), dtype=bool)
-        if not symbols or not _facts_path(self.cutoff.strftime("%Y%m%d")).is_file():
+        self.factors: np.ndarray | None = None
+        if not symbols or (not daily_factors and not _facts_path(self.cutoff.strftime("%Y%m%d")).is_file()):
             return
         paths = [_facts_path(day.strftime("%Y%m%d")) for day in sessions]
         self.loaded = np.array([path.is_file() for path in paths])
@@ -196,6 +197,10 @@ class CachedDailyHistory:
         self.values = np.full((len(symbols), len(paths), len(self.columns)), np.nan)
         self.has_quote = np.zeros((len(symbols), len(paths)), dtype=bool)
         base = np.full(len(symbols), np.nan)
+        if daily_factors:
+            # 时间外检验先用不依赖截止日的累计价格计算相对变化，再按每个信号日自身的因子换算。
+            self.factors = np.full_like(self.has_quote, np.nan, dtype=float)
+            base.fill(1.0)
         fields = ["ts_code", "trade_date", "open", "high", "low", "close", "vol", "amount", "adj_factor"]
         # 截止日先读，获得该日因子分母（可以只有因子、没有成交），以后每个日期只读一次。
         filters = None
@@ -223,7 +228,9 @@ class CachedDailyHistory:
                 dtype=float, na_value=np.nan,
             )
             factor = quotes[:, -1]
-            if self.days[idx] == self.cutoff:
+            if self.factors is not None:
+                self.factors[target, idx] = factor
+            elif self.days[idx] == self.cutoff:
                 base[target] = factor
             valid = np.isfinite(factor) & (factor > 0) & np.isfinite(base[target]) & (base[target] > 0)
             self.has_quote[target, idx] = ~np.isnan(quotes[:, :5]).all(axis=1)
@@ -243,5 +250,8 @@ class CachedDailyHistory:
         frame = pd.DataFrame(self.values[index, rows], columns=self.columns)
         frame["date"] = self.days[rows]
         frame["_source"] = MARKET_BATCH_SOURCE
-        frame.attrs.update(price_basis=PRICE_BASIS, price_basis_date=self.cutoff.isoformat())
+        if self.factors is not None:
+            frame["adj_factor"] = self.factors[index, rows]
+        else:
+            frame.attrs.update(price_basis=PRICE_BASIS, price_basis_date=self.cutoff.isoformat())
         return frame
