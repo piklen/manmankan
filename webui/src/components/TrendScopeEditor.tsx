@@ -28,6 +28,7 @@ export function TrendScopeEditor({
   ref,
   defaultOpen = false,
   compareDates = true,
+  fixed = false,
 }: {
   draft: ScreenerDraft;
   onChange: (draft: ScreenerDraft) => void;
@@ -35,6 +36,7 @@ export function TrendScopeEditor({
   ref?: Ref<HTMLDetailsElement>;
   defaultOpen?: boolean;
   compareDates?: boolean;
+  fixed?: boolean;
 }) {
   const industryId = useId();
   const update = (changes: Partial<ScreenerDraft>) =>
@@ -53,6 +55,7 @@ export function TrendScopeEditor({
         <label>
           筛选范围
           <select
+            disabled={fixed}
             value={draft.universe}
             onChange={(event) =>
               update({
@@ -71,13 +74,14 @@ export function TrendScopeEditor({
           <label>
             股票代码
             <textarea
+              disabled={fixed}
               value={draft.codes}
               onChange={(event) => update({ codes: event.target.value })}
               placeholder="填写 6 位代码，用逗号分隔"
               rows={2}
             />
           </label>
-        ) : draft.universe === "personal" ? (
+        ) : draft.universe === "personal" && !fixed ? (
           <Link className="small-link" to="/watchlist?tab=personal">
             管理个人池 <ArrowRight size={13} />
           </Link>
@@ -85,6 +89,7 @@ export function TrendScopeEditor({
         <label>
           行业
           <input
+            disabled={fixed}
             list={industryId}
             aria-label="筛选行业"
             value={draft.industries}
@@ -107,7 +112,7 @@ export function TrendScopeEditor({
             value={draft.asOf}
             onChange={(event) => update({ asOf: event.target.value })}
           />
-          <small>留空使用最近完整交易日</small>
+          <small>{fixed ? "调整日期会保留固定范围" : "留空使用最近完整交易日"}</small>
         </label>
         {compareDates && <label>
           两日对比
@@ -140,6 +145,7 @@ export function TrendScopeEditor({
           <span>上市板块</span>
           <button
             type="button"
+            disabled={fixed}
             aria-pressed={!draft.boards.length}
             onClick={() => update({ boards: [] })}
           >
@@ -151,6 +157,7 @@ export function TrendScopeEditor({
               <button
                 type="button"
                 key={board}
+                disabled={fixed}
                 aria-pressed={active}
                 onClick={() =>
                   update({
@@ -168,6 +175,7 @@ export function TrendScopeEditor({
         <label className="trend-exclude-st">
           <input
             type="checkbox"
+            disabled={fixed}
             checked={Boolean(draft.excludeSt)}
             onChange={(event) => update({ excludeSt: event.target.checked })}
           />

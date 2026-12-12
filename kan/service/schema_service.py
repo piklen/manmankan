@@ -162,7 +162,8 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             "success_keys": ["as_of", "first_date", "coverage", "summaries", "warnings"],
             "examples": ["kan program --examples", "kan program --example pullback --event 'then(breakout, pullback, 5)' | kan program - --check",
                          "kan program study.json --counts-only", "kan program study.json --summary",
-                         "kan program study.json --plan", "kan program study.json --events-jsonl events.jsonl --summary"],
+                         "kan program study.json --plan", "kan program study.json --freeze-scope > fixed.json",
+                         "kan program study.json --events-jsonl events.jsonl --summary"],
             "notes": ["kan schema --section program --format json", "完整结果和摘要都包含 matched_codes。"],
         },
         {

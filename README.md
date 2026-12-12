@@ -37,6 +37,7 @@ kan program study.json --counts-only
 
 以下功能已进入主线。用 `kan ai` 确认当前安装包含 `follow`。可通过 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"` 体验主线。
 
+- 想比较改一条公式前后的差异，在第一次计算前点「固定范围」并下载程序。也可用 [`kan program study.json --freeze-scope`](docs/programs.md#固定研究范围) 保留成员、简称和行业。
 - 想知道同样的条件在不同行业、月份或换手率区间如何变化，在「研究程序」展开「对照、分组与逐股核查」。
 - 想比较 5 日和 20 日，勾选「共同完整样本」，用同时走满两个窗口的事件重新计算。
 - 想复查上一次的名单，在「我的研究 → 追踪原名单」导入当时下载的结果，选择观察截止日、窗口和可选的指数或 ETF 基准。

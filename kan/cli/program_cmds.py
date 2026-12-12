@@ -38,6 +38,7 @@ def program(
     event: Annotated[str | None, typer.Option("--event", help="导出模板时明确填写事件公式")] = None,
     schema: Annotated[bool, typer.Option("--schema", help="输出程序的 JSON Schema")] = False,
     plan: Annotated[bool, typer.Option("--plan", help="只读预检各来源所需截面及缺失日期")] = False,
+    freeze_scope: Annotated[bool, typer.Option("--freeze-scope", help="导出固定当前成员、简称和行业的可运行程序，保留截止日，不保存行情")] = False,
     events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
     check: Annotated[bool, typer.Option("--check", help="只校验结构、类型和公式，不读取行情")] = False,
     from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
@@ -47,11 +48,15 @@ def program(
     counts_only: Annotated[bool, typer.Option("--counts-only", help="只看覆盖与路径统计，不列名单")] = False,
     fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,
 ) -> None:
-    """组合指标、时序条件和横截面对照，统计事件后不同窗口的价格路径。
+    """组合指标、时序条件和横截面对照，支持固定范围后复查事件路径。
 
     kan program --example pullback --event "then(breakout, pullback, 5)" | kan program - --check
 
     kan program study.json --plan
+
+    kan program study.json --freeze-scope > frozen.json
+
+    kan program frozen.json --summary
 
     kan program study.json --summary --events-jsonl events.jsonl
 
@@ -59,6 +64,7 @@ def program(
     """
     from kan.service.programs import (
         ResearchProgram,
+        freeze_program_scope,
         plan_program,
         program_examples,
         program_output,
@@ -71,8 +77,10 @@ def program(
         _fail("--event 仅在 --example 导出模板时使用。")
     if sum([examples, example is not None, schema, file is not None]) != 1:
         _fail("请指定文件、-、--examples、--example 名称或 --schema 其中一项。")
+    mode_count = sum((check, plan, freeze_scope))
+    execution_options = sync or summary or counts_only or events_jsonl is not None
     if file is None:
-        if plan or check or sync or summary or counts_only or from_result is not None or events_jsonl is not None:
+        if mode_count or execution_options or from_result is not None:
             _fail("运行参数需配合程序文件或标准输入。")
         if schema:
             typer.echo(export.to_json(ResearchProgram.model_json_schema()))
@@ -92,8 +100,8 @@ def program(
                     return
             _fail("未找到示例，请用 kan program --examples 查看名称。")
         return
-    if (check and plan) or ((check or plan) and (sync or summary or counts_only or events_jsonl is not None)):
-        _fail("--check 和 --plan 请分别使用，不接受同步、精简或导出选项。")
+    if mode_count > 1 or (mode_count and execution_options):
+        _fail("--check、--plan 和 --freeze-scope 请分别使用，不能搭配同步、精简或逐行导出选项。")
     if events_jsonl is not None and (str(events_jsonl) == "-" or events_jsonl.exists()):
         _fail("--events-jsonl 需要一个新文件路径，不覆盖已有文件。")
     if file == from_result == "-":
@@ -104,6 +112,8 @@ def program(
         if from_result is not None:
             from kan.cli.trend_cmds import _codes_from_result
 
+            if request.frozen_scope is not None:
+                _fail("程序已固定范围，使用 --from-result 前请先移除 frozen_scope。")
             if request.universe != "all":
                 _fail("--from-result 需要程序使用默认全市场范围。")
             request = ResearchProgram.model_validate({
@@ -114,6 +124,8 @@ def program(
         if error["loc"] == ("event",) and error["type"] in {"string_too_short", "missing"}:
             _fail("请填写 event 条件，或在导出模板时用 --event 指定公式。")
         location = ".".join(map(str, error["loc"])) or "程序"
+        if error["loc"][:2] == ("frozen_scope", "members"):
+            location = "frozen_scope.members"
         _fail(f"{location} · {error['msg'].removeprefix('Value error, ')}")
     except UnicodeDecodeError:
         _fail("程序文件须为 UTF-8 编码。")
@@ -127,6 +139,9 @@ def program(
     try:
         if plan:
             typer.echo(plan_program(request).model_dump_json())
+            return
+        if freeze_scope:
+            typer.echo(freeze_program_scope(request).model_dump_json())
             return
         if events_jsonl is None:
             result = run_program(request, sync=sync)

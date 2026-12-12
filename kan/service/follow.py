@@ -12,6 +12,7 @@ from kan.core.event_paths import PathOptions, PricePath, PricePathSummary
 from kan.domain.market_study import StudyModel
 from kan.domain.programs import (
     BenchmarkCode,
+    FrozenScope,
     ProgramAnalysis,
     ProgramCoverage,
     ProgramRow,
@@ -67,6 +68,7 @@ class _OriginalScope(BaseModel):
     as_of: date | None
     event: str
     analysis: _AnalysisRequest | None = None
+    frozen_scope: FrozenScope | None = None
 
 
 class _SavedResult(_ProgramSnapshot):
@@ -112,6 +114,9 @@ def _program_codes(previous: _SavedResult | _SavedSummary, group: str | None) ->
         if (
             ("matched_codes" in previous.model_fields_set and previous.matched_codes != codes)
             or len(scope) != len(previous.scope_codes) or len(scope) != total
+            or (program.frozen_scope is not None and (
+                scope != set(program.frozen_scope.members) or program.frozen_scope.excluded_st != previous.coverage.excluded_st
+            ))
             or (program.universe == "codes" and not scope.issubset(program.codes))
             or (program.as_of is not None and program.as_of != previous.as_of)
             or any(row.date != previous.as_of for row in previous.current)

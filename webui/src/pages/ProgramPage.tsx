@@ -138,14 +138,25 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
     setWorkspace(next);
   };
   const validate = useMutation({
-    mutationFn: async (input: File | string) => {
-      if (typeof input !== "string" && input.size > 4 * 1024 * 1024)
-        throw new Error("程序文件超过 4 MiB。请导入请求 JSON，检查是否误选了结果文件。");
-      return api.validateProgram(parseProgram(typeof input === "string" ? input : await input.text()));
+    mutationFn: async (input: File | string | null) => {
+      if (input === null) return api.validateProgram(program);
+      if (typeof input !== "string") {
+        if (input.size > 4 * 1024 * 1024)
+          throw new Error("程序文件超过 4 MiB。请导入请求 JSON，检查是否误选了结果文件。");
+        return api.validateProgram(parseProgram(await input.text()));
+      }
+      const parsed = parseProgram(input);
+      // 编辑区不展开整份股票目录。只在校验本次编辑时补回，另行导入的文件独立处理。
+      if (draft.frozenScope && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if ("frozen_scope" in parsed)
+          throw new Error("要替换固定范围，请先放弃 JSON 修改并解除固定，或直接导入另一份程序。");
+        return api.validateProgram({ ...parsed, frozen_scope: draft.frozenScope });
+      }
+      return api.validateProgram(parsed);
     },
     onSuccess: (checked, input) => {
       if (json.current) json.current.open = false;
-      const imported = typeof input !== "string";
+      const imported = input !== null && typeof input !== "string";
       change({
         draft: programDraft(checked),
         raw: undefined,
@@ -154,6 +165,12 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
         notice: imported ? "程序已在本机校验并载入，尚未运行。" : "校验通过，当前程序可以运行。",
       });
       setSync(false);
+    },
+  });
+  const freeze = useMutation({
+    mutationFn: api.freezeProgram,
+    onSuccess: (fixed) => {
+      change({ draft: programDraft(fixed) });
     },
   });
   const run = useMutation({
@@ -165,9 +182,10 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
     },
   });
   const plan = useMutation({ mutationFn: api.planProgram });
-  const busy = validate.isPending || plan.isPending || run.isPending;
+  const busy = validate.isPending || freeze.isPending || plan.isPending || run.isPending;
   const reset = () => {
     validate.reset();
+    freeze.reset();
     plan.reset();
     run.reset();
   };
@@ -203,6 +221,7 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
             type="file"
             accept=".json,application/json"
             hidden
+            disabled={busy}
             aria-label="选择研究程序"
             ref={file}
             onChange={(e) => {
@@ -302,6 +321,15 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
           <ProgramEditor
             key={source ?? "custom"}
             draft={draft}
+            freezing={freeze.isPending}
+            onFreeze={
+              program && !pendingJson
+                ? () => {
+                    reset();
+                    freeze.mutate(program);
+                  }
+                : undefined
+            }
             update={(patch) => {
               reset();
               change({ draft: { ...draft, ...patch } });
@@ -310,12 +338,15 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
         </fieldset>
         <details ref={json} className="program-json">
           <summary>编辑程序 JSON</summary>
+          {draft.frozenScope && (
+            <p>此处已省略固定名单。校验、运行和下载时会保留名单。调整股票范围前请先解除固定。</p>
+          )}
           <textarea
             rows={12}
             spellCheck={false}
             aria-label="程序 JSON"
             placeholder="粘贴研究程序 JSON，校验后应用到编辑器"
-            value={raw ?? (program ? JSON.stringify(program, null, 2) : "")}
+            value={raw ?? (program ? JSON.stringify({ ...program, frozen_scope: undefined }, null, 2) : "")}
             disabled={busy}
             onChange={(e) => {
               reset();
@@ -337,6 +368,11 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
         </details>
         {notice && <Notice>{notice}</Notice>}
         {validate.error && <Notice error>{errorMessage(validate.error)}</Notice>}
+        {freeze.error && (
+          <Notice error>
+            {errorMessage(freeze.error)} <Link to="/data">检查数据来源</Link>
+          </Notice>
+        )}
         {plan.error && (
           <Notice error>
             {errorMessage(plan.error)} <Link to="/data">检查数据来源</Link>
@@ -367,7 +403,7 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
             disabled={busy || (!pendingJson && !program)}
             onClick={() => {
               reset();
-              validate.mutate(raw ?? JSON.stringify(program));
+              validate.mutate(raw ?? null);
             }}
           >
             <Check size={16} />

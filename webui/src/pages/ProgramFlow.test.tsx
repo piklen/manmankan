@@ -319,6 +319,80 @@ it("validates a local file and explicit JSON changes without running or silently
   expect(vi.mocked(api.runProgram).mock.calls[0]![0].sync).toBe(true);
 });
 
+it("keeps a fixed directory through edits, downloads, imports and replay until explicitly released", async () => {
+  const fixed: NonNullable<ResearchProgram["frozen_scope"]> = {
+    captured_at: "2026-10-29T14:00:00+08:00",
+    selection: { universe: "codes", codes: example.codes, exclude_st: false },
+    members: { "000001": ["测试甲", "测试行业"], "000002": ["测试乙", null] },
+    excluded_st: 0,
+  };
+  const freeze = vi.spyOn(api, "freezeProgram").mockImplementation(async (program) => ({
+    ...program,
+    as_of: "2026-10-28",
+    frozen_scope: fixed,
+  }));
+  mount();
+  expect(screen.getByRole("button", { name: "固定范围" })).toBeDisabled();
+  fireEvent.click(await screen.findByRole("button", { name: /看量能/ }));
+  enter("此前多少个交易日内出现突破", "7");
+  fireEvent.click(screen.getByText("范围与日期"));
+  enter("截止日期", "");
+  click("固定范围");
+  await screen.findByText("已固定 2 只");
+  expect(freeze.mock.calls[0]![0]).toMatchObject({ codes: example.codes, as_of: null });
+  expect(api.runProgram).not.toHaveBeenCalled();
+  for (const label of ["筛选范围", "股票代码", "筛选行业", /排除当前简称/]) {
+    expect(screen.getByLabelText(label)).toBeDisabled();
+  }
+  expect(screen.getByRole("button", { name: "主板" })).toBeDisabled();
+  expect(screen.getByLabelText("截止日期")).toHaveValue("2026-10-28");
+  enter("截止日期", "");
+  expect(screen.getByRole("button", { name: "运行程序" })).toBeDisabled();
+  enter("截止日期", "2026-10-29");
+  fireEvent.click(screen.getByText("编辑程序 JSON"));
+  const visible = JSON.parse((screen.getByLabelText("程序 JSON") as HTMLTextAreaElement).value);
+  expect(visible).not.toHaveProperty("frozen_scope");
+  enter("程序 JSON", JSON.stringify({ ...visible, event: "close > open" }));
+  click("校验并应用");
+  await screen.findByText(/校验通过/);
+  expect(api.validateProgram).toHaveBeenCalledWith(expect.objectContaining({ frozen_scope: fixed }));
+  click("下载程序");
+  const saved = vi.mocked(downloads.downloadJson).mock.calls[0]![0];
+  expect(saved).toMatchObject({ frozen_scope: fixed, as_of: "2026-10-29", event: "close > open" });
+  click("新建空白");
+  const file = screen.getByLabelText("选择研究程序");
+  fireEvent.change(file, { target: { files: [{ text: async () => JSON.stringify(saved) }] } });
+  await screen.findByText("已固定 2 只");
+  click("运行程序");
+  await screen.findByRole("table", { name: "截止日命中名单" });
+  expect(vi.mocked(api.runProgram).mock.calls[0]![0].program).toEqual(saved);
+  click("解除固定");
+  expect(screen.getByLabelText("股票代码")).toBeEnabled();
+  expect(screen.queryByText("已固定 2 只")).toBeNull();
+  expect(screen.getByText(/已收起上一次结果/)).toBeVisible();
+  click("下载程序");
+  expect(vi.mocked(downloads.downloadJson).mock.calls[1]![0]).toMatchObject({ frozen_scope: undefined });
+  expect(freeze).toHaveBeenCalledOnce();
+}, 15_000);
+
+it("blocks concurrent edits during a freeze and leaves the draft intact on failure", async () => {
+  let fail!: (error: Error) => void;
+  vi.spyOn(api, "freezeProgram").mockImplementation(
+    () => new Promise((_, reject) => { fail = reject; }),
+  );
+  mount();
+  enter("事件条件", "close > open");
+  click("固定范围");
+  await screen.findByRole("button", { name: "正在固定" });
+  expect(screen.getByLabelText("事件条件")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "运行程序" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "下载程序" })).toBeDisabled();
+  fail(new Error("股票范围为空，无法固定"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("股票范围为空");
+  expect(screen.getByLabelText("事件条件")).toHaveValue("close > open");
+  expect(screen.getByRole("button", { name: "固定范围" })).toBeEnabled();
+});
+
 it("lets users set sampling, groups and comparisons, validating the inputs before running", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: /看量能/ }));

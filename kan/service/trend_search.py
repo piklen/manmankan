@@ -44,8 +44,6 @@ from kan.service.market_study import (
     swing_evidence,
 )
 
-_BOARD_NAMES = {"main": "主板", "chinext": "创业板", "star": "科创板", "bse": "北交所"}
-
 
 class TrendSearchQuery(TrendScope):
     conditions: list[StudyCondition] = Field(default_factory=list, max_length=32)
@@ -214,12 +212,9 @@ def _industries() -> dict[str, str]:
 
 
 def _scope(query: TrendScope) -> tuple[list[tuple[str, str]], dict[str, str], list[TrendSearchIndustry]]:
-    from kan.core.retail_facts import market_board
-
     members = resolve_study_members(query.universe, query.codes)
     if query.boards:
-        selected = {_BOARD_NAMES[board] for board in query.boards}
-        members = [(symbol, name) for symbol, name in members if market_board(symbol) in selected]
+        members = [(symbol, name) for symbol, name in members if query.includes_board(symbol)]
     industries = _industries()
     counts: dict[str, int] = {}
     for symbol, _name in members:
@@ -243,7 +238,7 @@ def _trend_scope(
             # 自选名称可由用户自定义，风险标记仅按当前全市场上市简称核验。
             listed_names = dict(resolve_study_members("all", []))
             members = [(code, listed_names.get(code, code)) for code, _ in members]
-        kept = [(code, name) for code, name in members if "ST" not in name.upper() and "退" not in name]
+        kept = [(code, name) for code, name in members if not query.excludes_name(name)]
         excluded_st = len(members) - len(kept)
         members = kept
     return members, industries, choices, excluded_st

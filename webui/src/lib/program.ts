@@ -33,6 +33,7 @@ export function programDraft(program: ResearchProgram) {
     typeof breakdown === "string" ? breakdown : groups ? "buckets" : "none";
   return {
     title: program.title,
+    frozenScope: program.frozen_scope ?? undefined,
     scope: screenQueryToDraft({
       universe,
       codes,
@@ -141,6 +142,7 @@ function analysisError(draft: ProgramDraft, names: string[], windowCount: number
 export function programError(draft: ProgramDraft) {
   const scopeError = screenInputError(draft.scope);
   if (scopeError) return scopeError;
+  if (draft.frozenScope && !draft.scope.asOf) return "范围已固定，请在「范围与日期」填写截止日期。";
   const swingError = swingInputError(draft.metrics, draft.scope.swingReversal);
   if (swingError) return swingError;
   if (!draft.title.trim()) return "请填写程序名称。";
@@ -178,6 +180,7 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
   const windows = pathWindows(draft.windows);
   return {
     title: draft.title.trim(),
+    frozen_scope: draft.frozenScope,
     universe,
     codes,
     boards,

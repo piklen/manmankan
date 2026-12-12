@@ -11,6 +11,7 @@
 | 定义自己的事件、按条件取值或排序 | [写一份程序](#写一份程序)、[组合公式](#组合公式) |
 | 对比多种条件、按事件日分组 | [对照与分组](#对照与分组) |
 | 判断零匹配、缺口和统计分母 | [读懂结果](#读懂结果) |
+| 保持两次计算的股票池和行业归属一致 | [固定研究范围](#固定研究范围) |
 | 查原名单后来的变化 | [追踪原名单](#追踪原名单) |
 
 ## 在网页上复查一次事件
@@ -58,6 +59,20 @@ kan program program.json > result.json
 逐项查看 `sources` 中的日期范围、`sessions` 和 `missing_dates`。原始日线和事件截面按文件是否存在检查，市值与换手率检查所需列，基准逐日检查收盘，ETF 另查当日复权因子。单股停牌、个别字段缺失或文件损坏仍可能影响实际覆盖。全市场截面缺少时也可能有可用的逐股缓存。
 
 若本机缺少有效交易日历或全市场名单，先在数据页更新或显式同步。预检无法替代运行时的股票名单、行业归属和逐股有效性检查。
+
+### 固定研究范围
+
+要检验改一条公式有什么影响，先固定两次计算使用的研究范围。网页点击「固定范围」，核对数量和保存时间，再点「下载程序」。下次可导入同一文件，修改公式或指定另一天。范围变化时点「解除固定」，再重新选择。
+
+```bash
+kan program program.json --freeze-scope > fixed.json
+kan program fixed.json --summary
+```
+
+- 在运行前使用本机目录。保留范围筛选后的**全部成员**、简称、行业、排除 ST 数和当次截止日，包含不符合事件条件的股票，便于保留排名和行业统计的原始范围。公式需要的有效分母仍取决于当日资料。
+- 固定操作只读，不联网。需要更新目录时先在数据页完成。固定后的程序即使用 `--sync` 补行情也不会换成新目录。可修改公式与截止日。要调整股票池、板块、行业、ST 排除条件或通过 `--from-result` 复筛，先移除 `frozen_scope`。
+- `captured_at` 表示保存本机目录的时间。固定范围无法恢复历史当日的成分，也不会保存价量、事件或基准序列。数据修订及缺口补齐可能改变计算。请另存结果，注意程序文件中含有完整成员与简称。
+- 只跟踪当时**命中**的股票用 [追踪原名单](#追踪原名单)。仅凭一份过去的命中名单不能还原原来的研究范围。
 
 ### 导出全部主事件
 
@@ -296,18 +311,19 @@ kan follow result.json --windows 5,10 --benchmark ETF:510300.SH --counts-only
 
 ```python
 from pathlib import Path
-from kan.api import ResearchProgram, plan_program, run_program
+from kan.api import ResearchProgram, freeze_program_scope, plan_program, run_program
 
 program = ResearchProgram.model_validate_json(Path("program.json").read_text(encoding="utf-8"))
 print(plan_program(program).sources)
-result = run_program(program)
+fixed = freeze_program_scope(program)
+result = run_program(fixed)
 print(result.coverage)
 ```
 
 - Python 的 `ResearchProgram.model_validate_json` 只校验输入。`plan_program` 预检本机资料。`run_program(program, sync=True)` 显式补数，`on_event` 回调可逐条接收全部主事件。追踪使用 `kan.api.FollowRequest` 和 `run_follow`。
-- MCP `kan_program` 传 `{}` 查看目录。传 `{"program":{"event":"close > open"},"check":true}` 只校验，把 `check` 换成 `plan` 只预检。执行时可用 `counts_only` 或 `summary` 精简输出，显式传 `sync: true` 才补数。
+- MCP `kan_program` 传 `{}` 查看目录。传 `{"program":{"event":"close > open"},"check":true}` 只校验，把 `check` 换成 `plan` 只预检。单独传 `freeze_scope: true` 返回含成员与截止日的完整程序，可直接传给下一次调用。全市场程序较大，推荐用 CLI 保存到本机文件。执行时可用 `counts_only` 或 `summary` 精简输出，显式传 `sync: true` 才补数。
 - MCP `kan_follow` 直接接收原结果的 `matched_codes` 作为 `codes`、原 `as_of` 作为 `event_date`。可传 `windows`、`benchmark` 和本次的 `as_of`。本机文件路径只由 CLI 读取。
-- 已授权的本机网页使用 `GET /api/v1/programs/examples` 获取示例。`POST /api/v1/programs/validate` 和 `POST /api/v1/programs/plan` 直接接收程序。`POST /api/v1/programs/run` 接收 `program` 对象和可选的 `sync` 布尔值。
+- 已授权的本机网页使用 `GET /api/v1/programs/examples` 获取示例。`POST /api/v1/programs/validate`、`POST /api/v1/programs/freeze` 和 `POST /api/v1/programs/plan` 直接接收程序。`POST /api/v1/programs/run` 接收 `program` 对象和可选的 `sync` 布尔值。
 
 - 网页用 `POST /api/v1/programs/source` 解析 `{"result": ...,"group": ...}`，取得事件日和代码。用 `POST /api/v1/programs/follow` 传 `request` 和可选的 `sync`。Python 入口为 `kan.api.FollowRequest` 与 `kan.api.run_follow`。
 

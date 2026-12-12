@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.2.1"
+    "version": "0.1.2.2"
   },
   "paths": {
     "/api/v1/health": {
@@ -79,6 +79,47 @@
         ],
         "summary": "Validate Program",
         "operationId": "validate_program_api_v1_programs_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchProgram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchProgram"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/freeze": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Freeze Program Scope",
+        "operationId": "freeze_program_scope_api_v1_programs_freeze_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4239,6 +4280,62 @@
         ],
         "title": "FollowRow"
       },
+      "FrozenScope": {
+        "properties": {
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/MemberSelection"
+          },
+          "members": {
+            "additionalProperties": {
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "object",
+            "maxProperties": 10000,
+            "minProperties": 1,
+            "title": "Members",
+            "description": "\u516d\u4f4d\u4ee3\u7801\u6620\u5c04\u5230 [\u7b80\u79f0, \u884c\u4e1a\u6216 null]"
+          },
+          "excluded_st": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Excluded St"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "captured_at",
+          "selection",
+          "members",
+          "excluded_st"
+        ],
+        "title": "FrozenScope",
+        "description": "\u56fa\u5b9a\u7ecf\u8fc7\u8303\u56f4\u8fc7\u6ee4\u540e\u7684\u5168\u90e8\u6210\u5458\uff0c\u4fdd\u7559\u540c\u884c\u5bf9\u7167\u9700\u8981\u7684\u672a\u547d\u4e2d\u80a1\u7968\u3002"
+      },
       "GroupReport": {
         "properties": {
           "name": {
@@ -4370,6 +4467,60 @@
           "codes"
         ],
         "title": "MatchedSource"
+      },
+      "MemberSelection": {
+        "properties": {
+          "universe": {
+            "type": "string",
+            "enum": [
+              "all",
+              "personal",
+              "codes"
+            ],
+            "title": "Universe",
+            "default": "all"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Codes"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Industries"
+          },
+          "boards": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "chinext",
+                "star",
+                "bse"
+              ]
+            },
+            "type": "array",
+            "title": "Boards",
+            "description": "\u6309\u4ee3\u7801\u6bb5\u9650\u5b9a\u677f\u5757\uff0c\u591a\u4e2a\u677f\u5757\u53d6\u5e76\u96c6\uff0c\u7a7a\u6570\u7ec4\u4e0d\u9650\u3002main \u4e3b\u677f\uff0cchinext \u521b\u4e1a\u677f\uff0cstar \u79d1\u521b\u677f\uff0cbse \u5317\u4ea4\u6240"
+          },
+          "exclude_st": {
+            "type": "boolean",
+            "title": "Exclude St",
+            "description": "\u6309\u5f53\u524d\u4e0a\u5e02\u7b80\u79f0\u6392\u9664 ST\u3001*ST \u4e0e\u9000\u5e02\u6807\u8bb0",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MemberSelection",
+        "description": "\u5f71\u54cd\u6210\u5458\u96c6\u5408\u7684\u9009\u9879\u3002\u65e5\u671f\u548c\u516c\u5f0f\u53ef\u72ec\u7acb\u8c03\u6574\u3002"
       },
       "ObservationEditRequest": {
         "properties": {
@@ -6612,6 +6763,17 @@
             "title": "Detail Limit",
             "description": "\u6700\u591a\u8fd4\u56de\u591a\u5c11\u6761\u4e8b\u4ef6\u660e\u7ec6\uff0c\u6c47\u603b\u4f7f\u7528\u6240\u6709\u6837\u672c",
             "default": 200
+          },
+          "frozen_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrozenScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u56fa\u5b9a\u672c\u673a\u6210\u5458\u3001\u540d\u79f0\u548c\u884c\u4e1a\u3002\u4ec5\u4f7f\u7528\u56fa\u5b9a\u8303\u56f4\u64cd\u4f5c\u751f\u6210\u3002"
           }
         },
         "additionalProperties": false,
@@ -6800,6 +6962,17 @@
             "title": "Detail Limit",
             "description": "\u6700\u591a\u8fd4\u56de\u591a\u5c11\u6761\u4e8b\u4ef6\u660e\u7ec6\uff0c\u6c47\u603b\u4f7f\u7528\u6240\u6709\u6837\u672c",
             "default": 200
+          },
+          "frozen_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrozenScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u56fa\u5b9a\u672c\u673a\u6210\u5458\u3001\u540d\u79f0\u548c\u884c\u4e1a\u3002\u4ec5\u4f7f\u7528\u56fa\u5b9a\u8303\u56f4\u64cd\u4f5c\u751f\u6210\u3002"
           }
         },
         "additionalProperties": false,

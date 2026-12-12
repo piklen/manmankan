@@ -72,6 +72,10 @@ def test_web_cli_and_python_share_one_program_and_scope(data, tmp_path):
         filled = cli("program", "--example", example["id"], "--event", "close > open")
         checked = cli("program", "-", "--check", stdin=json.dumps(filled))
         assert checked["program"] == {**example["program"], "event": "close > open"}
+    fixed = client.post(endpoint + "/freeze", json=request).json()
+    assert fixed["as_of"] and fixed["frozen_scope"]["members"] and not data
+    assert client.post(endpoint + "/validate", json=fixed).json() == fixed
+    assert client.post(endpoint + "/freeze", json=fixed).status_code == 400
     verified = client.post(endpoint + "/validate", json=request).json()
     web = client.post(endpoint + "/run", json={"program": verified}).json()
     assert web == run_program(ResearchProgram.model_validate(request)).model_dump(mode="json")
