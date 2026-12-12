@@ -8,6 +8,7 @@ import operator
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 import numpy as np
@@ -37,14 +38,28 @@ class Plan:
     uses_industry: bool
 
 
-def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, benchmark: str | None) -> Plan:
+def compile_program(
+    metrics: Iterable[str], rules: dict[str, str], event: str, benchmark: str | None,
+    parameters: dict[str, int | float] | None = None,
+) -> Plan:
     """按依赖解析命名公式，拒绝循环、非字面量窗口、未来引用与类型混用。"""
     types = dict.fromkeys(BARS, (False, 0))
     compiled: dict[str, Formula] = {}
     active: set[str] = set()
     sources: set[str] = set()
     peers: set[str] = set()
-    for name in [*metrics, *rules]:
+    bindings = parameters or {}
+    used: set[str] = set()
+
+    class Bind(ast.NodeTransformer):
+        # 参数只替换已解析的独立名称，绝不拼接任意公式文本。
+        def visit_Name(self, node: ast.Name) -> ast.expr:
+            if node.id in bindings:
+                used.add(node.id)
+                return ast.Constant(value=bindings[node.id])
+            return node
+
+    for name in [*metrics, *rules, *bindings]:
         if (not name.isidentifier() or keyword.iskeyword(name) or name.startswith("_") or len(name) > 64
                 or unicodedata.normalize("NFKC", name) != name or name in types or name in _FUNCTIONS):
             raise ValueError(f"名称无效、保留或重复 · {name[:64]}")
@@ -55,6 +70,8 @@ def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, b
             raise ValueError(f"{label} · 公式最多 1024 个字符")
         try:
             node = ast.parse(source.strip(), mode="eval").body
+            if bindings:
+                node = Bind().visit(node)
             if sum(1 for _ in ast.walk(node)) > 128:
                 raise ValueError("公式过长，请拆分为命名步骤")
             boolean, depth = infer(node)
@@ -136,6 +153,8 @@ def compile_program(metrics: Iterable[str], rules: dict[str, str], event: str, b
     for name in rules:
         resolve(name)
     trigger = parse("event", event)
+    if missing := bindings.keys() - used:
+        raise ValueError(f"参数没有用于公式 · {sorted(missing)[0]}")
     if not trigger.boolean:
         raise ValueError("event 必须是条件表达式，例如 close > open")
     history = max([trigger.history, *(f.history for f in compiled.values())])
@@ -302,8 +321,21 @@ _FUNCTIONS.update(_group_functions("industry", "范围内同行业"))
 FUNCTIONS = {spec.signature(name): spec.description for name, spec in _FUNCTIONS.items()}
 
 
-def _relative(spec: _Function, industries: list[str | None], x: np.ndarray,
+def _relative(spec: _Function, industries: list[str | None] | np.ndarray, x: np.ndarray,
               selected: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    # 行业归属发生变化时切段，同一段内仍按矩阵计算，分母逐日剔除无效值。
+    if isinstance(industries, np.ndarray):
+        if spec.source == "industry":
+            changes = np.flatnonzero(np.any(industries[:, 1:] != industries[:, :-1], axis=0)) + 1
+            edges = [0, *changes.tolist(), x.shape[1]]
+            out, counts = np.full(x.shape, np.nan), np.zeros(x.shape, dtype=np.uint16)
+            for start, end in pairwise(edges):
+                out[:, start:end], counts[:, start:end] = _relative(
+                    spec, industries[:, start].tolist(), x[:, start:end],
+                    selected[:, start:end] if selected is not None else None,
+                )
+            return out, counts
+        industries = [None] * len(x)
     if selected is not None:
         x = np.where(selected == 1, x, np.nan)
     groups: dict[str, list[int]] = {}
@@ -321,7 +353,8 @@ def _relative(spec: _Function, industries: list[str | None], x: np.ndarray,
 
 
 def evaluate_program(
-    plan: Plan, values: dict[str, np.ndarray], industries: list[str | None], index: np.ndarray | None,
+    plan: Plan, values: dict[str, np.ndarray], industries: list[str | None] | np.ndarray, index: np.ndarray | None,
+    *, active: np.ndarray | None = None,
 ) -> tuple[dict[str, np.ndarray], np.ndarray, dict[str, np.ndarray]]:
     """输入为股票 × 日期的数值矩阵。所有偏移只向前取历史数据。"""
     env = values.copy()
@@ -369,7 +402,11 @@ def evaluate_program(
         args = node.args[:-1] if spec.params.endswith("n") else node.args
         inputs = [evaluate(arg) for arg in args]
         if spec.source in {"scope", "industry"}:
+            if active is not None:
+                inputs[0] = np.where(active, inputs[0], np.nan)
             relative, sizes = _relative(spec, industries, *inputs)
+            if active is not None:
+                relative = np.where(active, relative, np.nan)
             counts[ast.unparse(node)] = sizes
             return relative
         if spec.source in {"index", "etf"}:
@@ -388,4 +425,8 @@ def evaluate_program(
             value = evaluate(rule.tree)
             env[name] = np.where(valid & np.isfinite(value), value, np.nan)
         matches = np.where(valid, evaluate(plan.event.tree), np.nan)
+    if active is not None:
+        matches[~active] = np.nan
+        for name in plan.rules:
+            env[name][~active] = np.nan
     return env, matches, counts

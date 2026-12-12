@@ -8,10 +8,15 @@ import { barNames } from "../lib/program";
 import { conditionLabel, fieldValue, SAMPLE_LABELS } from "../lib/study";
 import { pathLabels, ProgramPaths, RowPaths } from "./ProgramPaths";
 import { ProgramReport } from "./ProgramReport";
+import { ExecutionEvidence, ExecutionReport } from "./ProgramExecution";
+import { ProgramMarket, marketLabel, marketValue } from "./ProgramMarket";
+import { inputName } from "./ProgramDimensions";
+import { ProgramTrials, parameters } from "./ProgramTrials";
+import "../styles/program-dimension-results.css";
 import { Button, Empty, Notice } from "./ui";
 
 export type ProgramView = {
-  tab: "current" | "history" | "analysis" | "checks";
+  tab: "current" | "history" | "analysis" | "checks" | "sweep" | "market" | "execution";
   search: string;
   page: number;
   selected?: string;
@@ -29,10 +34,23 @@ function metricFor(program: ResearchProgram, key: string) {
   return program.metrics && Object.hasOwn(program.metrics, key) ? program.metrics[key] : null;
 }
 
+function inputLabel(program: ResearchProgram, key: string) {
+  const market = program.market && Object.hasOwn(program.market, key) && program.market[key];
+  if (market) return marketLabel(market);
+  const input = program.inputs && Object.hasOwn(program.inputs, key) && program.inputs[key];
+  if (!input) return undefined;
+  const name = inputName(input);
+  if (input.kind === "period") return `前 ${input.window} ${input.period === "week" ? "周" : "月"} · ${name}`;
+  if (input.kind === "minute") return `${input.start}–${input.end} · ${input.freq} 分钟柱 · ${name}`;
+  return name;
+}
+
 function reading(row: Row, key: string, program: ResearchProgram) {
   const value = row.values[key];
   if (value == null) return "未知";
   if (typeof value === "boolean") return value ? "成立" : "不成立";
+  const market = program.market && Object.hasOwn(program.market, key) && program.market[key];
+  if (market) return marketValue(market, value);
   const metric = metricFor(program, key);
   return metric ? fieldValue(metric.field, value) : number(value, 4);
 }
@@ -80,7 +98,7 @@ function Details({
                 <div key={key}>
                   <dt>
                     {metric ? conditionLabel(metric) : bar ?? key}
-                    <small>{metric || bar ? key : program.rules?.[key]}</small>
+                    <small>{metric || bar ? key : inputLabel(program, key) ?? program.rules?.[key]}</small>
                   </dt>
                   <dd title={value == null ? "未知" : String(value)}>{reading(row, key, program)}</dd>
                 </div>
@@ -93,6 +111,7 @@ function Details({
         </section>
         {"paths" in row && <RowPaths row={row} program={program} />}
       </div>
+      {"execution" in row && <ExecutionEvidence rows={row.execution} />}
     </section>
   );
 }
@@ -131,6 +150,13 @@ export function ProgramResults({
   );
   const active = rows.find((row) => rowKey(row) === selected);
   const metrics = Object.entries(program.metrics ?? {}).slice(0, 3);
+  const aliases = [...Object.keys(program.inputs ?? {}), ...Object.keys(program.market ?? {})].slice(0, 3);
+  const additionalTabs: [ProgramView["tab"], string][] = [];
+  if (result.sweep) additionalTabs.push(["sweep", `参数实验 ${result.sweep.trials.length}`]);
+  if (result.market?.length || Object.keys(result.scope_daily ?? {}).length) {
+    additionalTabs.push(["market", "市场与范围"]);
+  }
+  if (result.execution?.length) additionalTabs.push(["execution", "成交模拟"]);
   const open = (key?: string) => {
     onView({ tab, page, search, selected: key });
     if (key) requestAnimationFrame(() => detail.current?.scrollIntoView?.({ block: "nearest" }));
@@ -181,6 +207,11 @@ export function ProgramResults({
           <p>{dates.join("、")}</p>
         </details>
       )}
+      {result.sweep?.trials[0] && (
+        <p className="program-baseline">
+          名单、历史事件与分组使用第 1 组参数 · {parameters(result.sweep.trials[0].parameters)}
+        </p>
+      )}
       <div role="group" aria-label="结果类型" className="program-tabs">
         <button
           type="button"
@@ -205,6 +236,14 @@ export function ProgramResults({
             对照分析
           </button>
         )}
+        {additionalTabs.map(([value, label]) => (
+          <button
+            type="button" key={value} aria-pressed={tab === value}
+            onClick={() => onView({ tab: value, page: 0, search: "" })}
+          >
+            {label}
+          </button>
+        ))}
         {checks.length > 0 && (
           <button
             type="button"
@@ -216,6 +255,16 @@ export function ProgramResults({
         )}
       </div>
       {tab === "analysis" && analysis && <ProgramReport result={result} report={analysis} />}
+      {tab === "sweep" && result.sweep && (
+        <ProgramTrials sweep={result.sweep} simulated={Boolean(program.execution)} />
+      )}
+      {tab === "market" && <ProgramMarket result={result} />}
+      {tab === "execution" && (
+        <>
+          <ExecutionReport rows={result.execution} options={program.execution} />
+          <p>在「历史事件」中点击股票，可以核对每次模拟的价格、费用和受阻原因。</p>
+        </>
+      )}
       {history && program.sample_policy === "first" && (
         <p>只采前一交易日明确未满足、当日满足的事件。截止日命中名单独立计算。</p>
       )}
@@ -269,6 +318,12 @@ export function ProgramResults({
                     {conditionLabel(metric)}
                   </th>
                 ))}
+                {aliases.map((name) => (
+                  <th key={name} className="program-results-alias">
+                    {name}
+                    <small>{inputLabel(program, name)}</small>
+                  </th>
+                ))}
                 {history &&
                   result.summaries.map(({ window }) => <th key={window}>后 {window} 日涨跌</th>)}
               </tr>
@@ -306,6 +361,7 @@ export function ProgramResults({
                     {metrics.map(([name]) => (
                       <td key={name}>{reading(row, name, program)}</td>
                     ))}
+                    {aliases.map((name) => <td key={name}>{reading(row, name, program)}</td>)}
                     {history &&
                       "paths" in row &&
                       result.summaries.map(({ window }) => {
@@ -327,7 +383,7 @@ export function ProgramResults({
           </table>
         </div>
       ) : (
-        tab !== "analysis" && (
+        (history || tab === "current" || tab === "checks") && (
           <Empty
             title={
               search

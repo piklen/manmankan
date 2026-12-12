@@ -1,0 +1,53 @@
+.program-dimensions { margin-top: 14px; }
+.program-dimensions > section {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.program-dimensions > section:first-of-type { margin-top: 9px; border-top: 1px solid var(--line); }
+.program-dimensions h3 { font-size: 14px; }
+.program-dimensions .dimension-toggle,
+.program-dimensions .dimension-date,
+.program-dimensions .dimension-actions,
+.program-dimensions .dimension-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.program-dimensions .dimension-toggle { flex-direction: row; width: fit-content; font-weight: 600; }
+.program-dimensions .dimension-toggle input { width: 16px; height: 16px; }
+.program-dimensions .dimension-date { flex-direction: row; margin-top: 12px; }
+.program-dimensions .dimension-date input { width: auto; }
+.program-dimensions .dimension-line { margin-top: 10px; }
+.program-dimensions .dimension-line + .dimension-actions,
+.program-dimensions p + .dimension-actions { margin-top: 9px; }
+.program-dimensions .dimension-line > :is(input, select) {
+  width: auto;
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.program-dimensions .dimension-line > :first-child { max-width: 210px; }
+.program-dimensions .dimension-line > :nth-child(2) { flex: 2 1 175px; }
+.program-dimensions .dimension-line .icon-button { margin-left: auto; }
+.program-dimensions .dimension-costs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.program-dimensions .dimension-costs label { min-width: 0; }
+.program-dimensions .dimension-costs input { width: 100%; }
+@media (max-width: 640px) {
+  .program-dimensions .dimension-line {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 8px;
+    background: var(--bg, #f6f8fd);
+    border-radius: 7px;
+    padding: 10px;
+  }
+  .program-dimensions .dimension-line > :is(input, select) { width: 100%; max-width: none; }
+  .program-dimensions .dimension-line .icon-button { grid-column: 2; grid-row: 1; }
+  .program-dimensions .dimension-line > :nth-child(2) { grid-column: 1 / -1; }
+}

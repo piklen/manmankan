@@ -9,6 +9,13 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.2.3] - 主线构建
+
+- 研究程序按每日上市、退市、简称和行业还原股票范围，可导入有效期名册。支持全市场涨跌分布、成交额与多个指数或 ETF 的条件。
+- 增加参数组合、相邻参数敏感性及按日期分割的验证样本。跨界事件单列，未到期与缺失分别统计。
+- 支持财报公告、估值、资金、已完成周月线与分钟区间输入。扩展研究使用信号日原价判断绝对门槛，按事件日基准核对价格路径。
+- 增加可配置的历史成交约束和费用模拟，展示阻断、缺口和单次费用。可在网页表单、CLI、MCP 与 Python 使用同一份定义。
+
 ## [0.1.2.2] - 主线构建
 
 - 研究程序新增固定范围。网页、CLI、MCP 与 Python 可将截止日和事件筛选前的完整成员、简称、行业保存为可重跑的程序。比较公式时沿用相同成员，补齐行情不再改变固定范围。
@@ -910,7 +917,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.2...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.3...HEAD
+[0.1.2.3]: https://github.com/piklen/manmankan/compare/v0.1.2.2...v0.1.2.3
 [0.1.2.2]: https://github.com/piklen/manmankan/compare/v0.1.2.1...v0.1.2.2
 [0.1.2.1]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.2.1
 [0.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.2

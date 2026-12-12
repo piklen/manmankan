@@ -46,6 +46,8 @@ class _ProgramSnapshot(StudyModel):
     summaries: list[dict[str, Any]]
     warnings: list[str]
     analysis: _Analysis | None = None
+    execution: list[dict[str, Any]] = Field(default_factory=list)
+    sweep: dict[str, Any] | None = None
 
 
 class _SavedSummary(_ProgramSnapshot):
@@ -75,6 +77,8 @@ class _SavedResult(_ProgramSnapshot):
     current: list[_CurrentMatch]
     program: _OriginalScope
     scope_codes: list[_Code]
+    market: list[dict[str, Any]] = Field(default_factory=list)
+    scope_daily: dict[str, int] = Field(default_factory=dict)
     events: list[dict[str, Any]]
     truncated: bool
     matched_codes: list[_Code] | None = None
@@ -114,6 +118,7 @@ def _program_codes(previous: _SavedResult | _SavedSummary, group: str | None) ->
         if (
             ("matched_codes" in previous.model_fields_set and previous.matched_codes != codes)
             or len(scope) != len(previous.scope_codes) or len(scope) != total
+            or (previous.scope_daily and previous.scope_daily.get(previous.as_of.isoformat()) != total)
             or (program.frozen_scope is not None and (
                 scope != set(program.frozen_scope.members) or program.frozen_scope.excluded_st != previous.coverage.excluded_st
             ))

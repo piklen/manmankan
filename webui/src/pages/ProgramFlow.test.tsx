@@ -445,6 +445,7 @@ it("checks only local data on request, shows missing sessions and clears stale c
     sample_days: 12,
     metric_bars: 6,
     formula_history: 2,
+    combinations: 1,
     sources: [
       {
         source: "daily+adj_factor",

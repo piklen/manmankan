@@ -135,7 +135,7 @@ class PathSummary(PricePathSummary):
 
 def event_path(
     frame: pd.DataFrame, index: int, options: PathOptions, matches: Sequence[bool | None],
-    *, benchmark: np.ndarray | None = None,
+    *, benchmark: np.ndarray | None = None, price_divisor: float = 1.0,
 ) -> list[EventPath]:
     """事件收盘为第 0 日。各窗口共用一次向前扫描，等高、等低均保留首次。
 
@@ -147,6 +147,9 @@ def event_path(
         raise ValueError("事件位置和逐日条件必须与交易日序列对齐")
     if benchmark is not None and benchmark.shape != (len(frame),):
         raise ValueError("基准收盘必须与事件交易日序列逐日对齐")
+    # 内部累计价格的比例计算不依赖基准日。展示时以事件日的因子换回可比较的价格。
+    if not isfinite(price_divisor) or price_divisor <= 0:
+        raise ValueError("事件日复权因子无效")
     dates = frame.index
     closes = frame["close"].to_numpy()
     highs = frame["high"].to_numpy()
@@ -167,7 +170,7 @@ def event_path(
     def extreme(day: int, price: float) -> PathExtreme:
         pos = index + day
         return PathExtreme(
-            day=day, date=dates[pos], price=price, close=closes[pos],
+            day=day, date=dates[pos], price=price / price_divisor, close=closes[pos] / price_divisor,
             return_pct=change_pct(price, base),
         )
 
@@ -207,9 +210,9 @@ def event_path(
             if (options.drawdown_pct is not None and drawdown is None
                     and price_relation(-drop, options.drawdown_pct) >= 0):
                 drawdown = PathDrawdown(
-                    day=day, date=dates[pos], close=close, return_pct=change,
+                    day=day, date=dates[pos], close=close / price_divisor, return_pct=change,
                     drawdown_pct=drop, peak_day=peak_day, peak_date=dates[index + peak_day],
-                    peak_close=peak,
+                    peak_close=peak / price_divisor,
                 )
             # 同一日可同时满足多个收盘条件。日内高低价不参与首次触发判断。
             up = rise is None and options.rise_pct is not None and price_relation(change, options.rise_pct) >= 0
@@ -222,7 +225,7 @@ def event_path(
                 unknown_match = match is None
                 again = bool(match)
             if up or down or breach or recovered or again:
-                point = PathPoint(day=day, date=dates[pos], close=close, return_pct=change)
+                point = PathPoint(day=day, date=dates[pos], close=close / price_divisor, return_pct=change)
                 if up:
                     rise = point
                 if down:

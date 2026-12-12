@@ -48,11 +48,11 @@ def program(
     counts_only: Annotated[bool, typer.Option("--counts-only", help="只看覆盖与路径统计，不列名单")] = False,
     fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,
 ) -> None:
-    """组合指标、时序条件和横截面对照，支持固定范围后复查事件路径。
+    """组合日线、财报、分钟和市场条件，支持历史范围、参数实验与成交模拟。
 
     kan program --example pullback --event "then(breakout, pullback, 5)" | kan program - --check
 
-    kan program study.json --plan
+    kan program --example regime --event "放量 and 上涨占比 > 50" | kan program - --plan
 
     kan program study.json --freeze-scope > frozen.json
 

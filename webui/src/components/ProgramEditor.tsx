@@ -11,6 +11,7 @@ import {
 import { FIELDS, MAX_METRICS, SAMPLE_LABELS, SWING_FIELDS } from "../lib/study";
 import { SwingSettings } from "./SwingSettings";
 import { MetricWindows } from "./MetricWindows";
+import { ProgramDimensions } from "./ProgramDimensions";
 import { TrendScopeEditor } from "./TrendScopeEditor";
 
 type Props = { draft: ProgramDraft; update: (patch: Partial<ProgramDraft>) => void };
@@ -169,6 +170,8 @@ function AnalysisOptions({ draft, update }: Props) {
   const { compare, grouping } = draft;
   const names = draft.rules.map(({ name }) => name.trim()).filter(Boolean);
   const inputs = new Map(Object.entries(barNames));
+  for (const name of Object.keys(draft.dimensions.inputs ?? {})) inputs.set(name, "研究输入");
+  for (const name of Object.keys(draft.dimensions.market ?? {})) inputs.set(name, "市场环境");
   for (const metric of draft.metrics) {
     if (metric.name.trim()) inputs.set(metric.name.trim(), metricTitle(metric));
   }
@@ -302,6 +305,8 @@ export function ProgramEditor({
             <LockKeyholeOpen size={15} />
             解除固定
           </button>
+        ) : draft.dimensions.historical_scope ? (
+          <span className="small-link">逐日还原</span>
         ) : (
           <button
             type="button"
@@ -411,6 +416,11 @@ export function ProgramEditor({
         </div>
         <p>历史明细按日期从近到远排列。修改后需重新运行，跳过的明细仍计入汇总。</p>
       </details>
+      <ProgramDimensions
+        value={draft.dimensions}
+        locked={Boolean(frozen)}
+        onChange={(dimensions) => update({ dimensions })}
+      />
       <div className="formula-heading">
         <h2>事件定义</h2>
         <button

@@ -157,7 +157,7 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
         },
         {
             "name": "program",
-            "purpose": "运行命名公式、时序条件、同日对照与多窗口事件路径，默认仅用本机数据。",
+            "purpose": "运行日线、财报、市场环境、跨周期与分钟条件，逐日还原范围，对照参数和模拟成本，默认只读本机。",
             "formats": ["json"],
             "success_keys": ["as_of", "first_date", "coverage", "summaries", "warnings"],
             "examples": ["kan program --examples", "kan program --example pullback --event 'then(breakout, pullback, 5)' | kan program - --check",

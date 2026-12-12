@@ -1,4 +1,5 @@
 import type { ResearchProgram } from "../api/client";
+import { dimensionsError, type Dimensions } from "../components/ProgramDimensions";
 import { screenDraftToQuery, screenInputError, screenQueryToDraft, type ColumnDraft } from "./screener";
 import {
   conditionLabel,
@@ -34,6 +35,13 @@ export function programDraft(program: ResearchProgram) {
   return {
     title: program.title,
     frozenScope: program.frozen_scope ?? undefined,
+    dimensions: {
+      market: program.market,
+      inputs: program.inputs,
+      historical_scope: program.historical_scope,
+      execution: program.execution,
+      sweep: program.sweep,
+    } as Dimensions,
     scope: screenQueryToDraft({
       universe,
       codes,
@@ -140,6 +148,12 @@ function analysisError(draft: ProgramDraft, names: string[], windowCount: number
 }
 
 export function programError(draft: ProgramDraft) {
+  const dimIssue = dimensionsError(draft.dimensions);
+  if (dimIssue) return dimIssue;
+  if (draft.dimensions.historical_scope && (draft.frozenScope || draft.scope.universe === "personal"))
+    return "历史范围请选择全市场或指定代码，并先解除固定范围。";
+  if ((draft.dimensions.sweep || draft.dimensions.execution) && !draft.windows.trim())
+    return "参数实验和成交模拟需要填写事件后观察天数。";
   const scopeError = screenInputError(draft.scope);
   if (scopeError) return scopeError;
   if (draft.frozenScope && !draft.scope.asOf) return "范围已固定，请在「范围与日期」填写截止日期。";
@@ -163,7 +177,12 @@ export function programError(draft: ProgramDraft) {
     Number(draft.fall) >= 100
   )
     return "路径阈值用正数，回撤和下跌幅度均应小于 100%。";
-  const names = [...draft.metrics, ...draft.rules].map((item) => item.name.trim());
+  const names = [
+    ...draft.metrics.map((item) => item.name.trim()),
+    ...draft.rules.map((item) => item.name.trim()),
+    ...Object.keys(draft.dimensions.inputs ?? {}),
+    ...Object.keys(draft.dimensions.market ?? {}),
+  ];
   if (names.some((name) => !name)) return "请给每个指标和计算步骤命名。";
   if (new Set(names).size !== names.length) return "指标和计算步骤的名称不能重复。";
   for (const metric of draft.metrics) {
@@ -181,6 +200,7 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
   return {
     title: draft.title.trim(),
     frozen_scope: draft.frozenScope,
+    ...draft.dimensions,
     universe,
     codes,
     boards,
