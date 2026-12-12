@@ -31,6 +31,14 @@ def _content(**args):
     return result["structuredContent"]
 
 
+def test_specialist_catalog_can_be_read_without_the_whole_program():
+    trace = _content(catalog="trace")
+    assert trace["title"] == "AuditTraceQuery"
+    assert "outcome" in trace["properties"] and "program" not in trace["properties"]
+    assert _call(catalog="trace", program=PROGRAM)["error"]
+    assert _content(catalog="timeline")["type"] == "boolean"
+
+
 def test_program_discovery_and_check_do_not_request_data(monkeypatch):
     monkeypatch.setattr(programs, "run_program", lambda *_a, **_kw: pytest.fail("unexpected run"))
     tool = next(item for item in server._tool_list() if item["name"] == "kan_program")

@@ -78,7 +78,11 @@ from kan.domain.board_review import (
     BoardReviewSection,
     BoardReviewSectionSummary,
 )
+from kan.domain.cohorts import CohortRequest, CohortResult, CohortStats, CohortSummary
+from kan.domain.condition_audit import AuditReport, AuditTraceQuery, ConditionAudit
 from kan.domain.discovery import DiscoveryQuery, DiscoveryResult
+from kan.domain.dossier import DossierEvent, DossierReport, DossierRequest
+from kan.domain.factor_study import FactorOptions, FactorReport
 from kan.domain.focus import FocusRow, FocusSnapshot
 from kan.domain.market_study import StudyColumn, StudyCondition, StudyQuery, StudyResult
 from kan.domain.observation import (
@@ -86,8 +90,18 @@ from kan.domain.observation import (
     ObservationReviewResult,
     ObservationSaveRequest,
 )
-from kan.domain.programs import ProgramAnalysis, ProgramBuckets, ProgramPlan, ProgramRow
+from kan.domain.profiles import ProfileOptions, ProfileReport
+from kan.domain.programs import (
+    ProgramAnalysis,
+    ProgramBuckets,
+    ProgramPlan,
+    ProgramRow,
+    ResearchNote,
+)
 from kan.domain.research import ResearchBundle, ResearchRequest
+from kan.domain.research_inputs import SeriesInput
+from kan.domain.segments import SegmentOptions, SegmentReport
+from kan.domain.similar import SimilarOptions, SimilarReport
 from kan.domain.workspace import CandidateList
 from kan.service.board_history_service import (
     BoardHistoryServiceError,
@@ -106,7 +120,9 @@ from kan.service.board_service import (
     query_board_pulse,
     query_board_trends,
 )
+from kan.service.cohorts import cohort_output, run_cohorts
 from kan.service.discovery import discover_market
+from kan.service.dossier import run_dossier
 from kan.service.experiments import (
     ExperimentRequest,
     ExperimentResult,
@@ -142,9 +158,13 @@ from kan.service.programs import (
     plan_program,
     program_catalog,
     program_examples,
+    program_output,
+    report_schema,
     run_program,
 )
+from kan.service.replay import read_result, replay_output, result_receipt
 from kan.service.research_service import build_research_bundle
+from kan.service.trend_audit import TrendProgramRequest, trend_program
 from kan.service.trend_search import (
     SavedTrendSearch,
     TrendSearchEvidence,
@@ -159,6 +179,8 @@ from kan.service.trend_search import (
 from kan.storage.workspace_db import list_candidate_lists
 
 __all__ = [
+    "AuditReport",
+    "AuditTraceQuery",
     "BoardDailyChange",
     "BoardDailyReview",
     "BoardDailyReviewRequest",
@@ -192,12 +214,22 @@ __all__ = [
     "BoardTrendSnapshot",
     "BoardTrendSort",
     "CandidateList",
+    "CohortRequest",
+    "CohortResult",
+    "CohortStats",
+    "CohortSummary",
+    "ConditionAudit",
     "DiscoveryQuery",
     "DiscoveryResult",
+    "DossierEvent",
+    "DossierReport",
+    "DossierRequest",
     "ExperimentRequest",
     "ExperimentResult",
     "ExperimentSummary",
     "ExperimentVariant",
+    "FactorOptions",
+    "FactorReport",
     "FocusRow",
     "FocusSnapshot",
     "FollowRequest",
@@ -210,16 +242,24 @@ __all__ = [
     "ObservationReviewResult",
     "ObservationSaveRequest",
     "PointInTimeAudit",
+    "ProfileOptions",
+    "ProfileReport",
     "ProgramAnalysis",
     "ProgramBuckets",
     "ProgramPlan",
     "ProgramResult",
     "ProgramRow",
     "ResearchBundle",
+    "ResearchNote",
     "ResearchProgram",
     "ResearchRequest",
     "ReturnDistribution",
     "SavedTrendSearch",
+    "SegmentOptions",
+    "SegmentReport",
+    "SeriesInput",
+    "SimilarOptions",
+    "SimilarReport",
     "StockSet",
     "StudyColumn",
     "StudyCondition",
@@ -227,6 +267,7 @@ __all__ = [
     "StudyResult",
     "ThemeConstituentSource",
     "ThemeSet",
+    "TrendProgramRequest",
     "TrendSearchEvidence",
     "TrendSearchQuery",
     "TrendSearchResult",
@@ -237,6 +278,7 @@ __all__ = [
     "build_research_bundle",
     "clear_user_kline_sources",
     "clear_user_theme_constituent_sources",
+    "cohort_output",
     "create_board_review",
     "delete_saved_trend",
     "discover_market",
@@ -257,12 +299,19 @@ __all__ = [
     "plan_program",
     "program_catalog",
     "program_examples",
+    "program_output",
     "query_board_pulse",
     "query_board_trends",
+    "read_result",
     "register_kline_source",
     "register_theme_constituent_source",
+    "replay_output",
+    "report_schema",
     "rerun_study",
+    "result_receipt",
     "review_observation",
+    "run_cohorts",
+    "run_dossier",
     "run_experiment",
     "run_follow",
     "run_program",
@@ -277,6 +326,7 @@ __all__ = [
     "summarize_experiment",
     "theme_constituent_chain",
     "trend",
+    "trend_program",
     "trend_search_evidence",
     "update_focus_note",
 ]

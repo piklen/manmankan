@@ -4,9 +4,7 @@
 
 This file applies to the whole `manmankan` repository.
 
-`manmankan` 是 A 股市场变化研究工具。当前主线是“观察群体现象 → 拆解行业与分布 →
-核对成员日线 → 明确条件并研究历史”。默认全范围聚合是统计观察，不是默认选股策略；
-明确条件仍由用户填写。Web、CLI、MCP 共用 Python 日线事实与聚合服务。
+`manmankan` 是优先服务 AI 的开源本地 A 股研究引擎。CLI、MCP 和 Python 用同一份研究定义核对范围、条件、反例和历史表现，按需只读相关证据。网页保留市场观察、自选、筛选与个股日线，支持导入 AI 的程序与完整结果、调整并复核。全部入口共用 Python 研究服务，事件条件由调用方明确填写。
 保留模块化单体、SQLite 与 Parquet，不为历史功能保留界面或架构。
 
 The tool stops at data facts. It must not produce buy/sell actions, ratings, price
@@ -18,6 +16,7 @@ targets, stock picks, strategy conclusions, or hosted advisory workflows.
 - For ordinary-user first-run and daily workflows, read `README.md` and `docs/china-quickstart.md`.
 - For using the CLI as an AI agent, read `skills/manmankan-skill.md` and `docs/ai-quickstart.md`.
 - For JSON contracts, read `docs/find.md`.
+- For program projections, counterexamples and reruns, read `docs/programs.md`, `docs/condition-audit.md` and `docs/replay.md`.
 - For the CLI / AI research evidence contract, read `docs/research.md`.
 - For local research state and personal records, read `docs/selection-workbench.md`.
 - For local-state migration and rollback, read `docs/workspace-migration.md`.

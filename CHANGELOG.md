@@ -9,7 +9,15 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
-## [0.1.3.1] - 主线构建
+## [0.2.0] - 主线构建
+
+- 同一份研究程序可以核对条件贡献与落选反例、走势与行业扩散、按日因子与验证期、相似案例、自定义风格和题材。各项共用程序的范围与数据，可单独读取报告。
+- 增加 `kan program --from-trend`，在原筛选范围上保留联合条件或拆开核对。跨日条件检验按信号日价格判断，后续路径采用复权变化。
+- 增加 `kan cohorts` 和 `kan dossier`，分别用于多批原池与独立分组比较、按披露日核对多季财务与事件。程序可导入注明来源和可见日的数值序列。
+- 增加研究备注、实验版本、`--save-run`、`kan replay` 和 MCP 对应工具。可以只读原结果，或固定实际截止日重新计算并核对差异。
+- 网页可将筛选转成程序，导入、调整和查看五项专项分析。载入外部完整结果时标记尚未复算。
+
+### 主线构建 0.1.3.1
 
 - 研究程序新增「逐日变化」。按交易日查看命中占比和分母，核对新增、持续、退出以及资料或范围变化。点击前后两日状态可查日线。
 - 支持直接追踪某天的一组股票，也可用 `kan follow --from-day` 和 `--from-change` 读取含逐日名单的完整结果。取原日、原名单，不重跑条件。
@@ -929,8 +937,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.3.1...HEAD
-[0.1.3.1]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.1.3.1
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.3
 [0.1.2.3]: https://github.com/piklen/manmankan/pull/323
 [0.1.2.2]: https://github.com/piklen/manmankan/pull/322

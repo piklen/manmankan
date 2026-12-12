@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from kan.domain.market_study import StudyModel
 
@@ -12,6 +12,38 @@ _Symbol = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
 _Time = Annotated[str, Field(pattern=r"^(?:09|1[0-5]):[0-5][0-9]$")]
 _Price = Annotated[float, Field(gt=0, strict=True)]
 _Size = Annotated[float, Field(ge=0, strict=True)]
+
+
+class SeriesRow(StudyModel):
+    symbol: _Symbol
+    date: dt.date = Field(description="该数值的原始观测日")
+    available_date: dt.date = Field(description="截至该交易日收盘已可见。仅在这一天匹配，盘后才收到的记录请填下一可用交易日")
+    value: Annotated[float, Field(strict=True)] | None = Field(description="有限数值或 null，缺失不补零")
+
+    @model_validator(mode="after")
+    def check_date(self) -> SeriesRow:
+        if self.available_date < self.date:
+            raise ValueError("可见日不能早于原始观测日")
+        return self
+
+
+class SeriesInput(StudyModel):
+    kind: Literal["series"]
+    source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] = Field(
+        description="序列来源或版本说明，用于复核，不据此下载数据",
+    )
+    unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)] | None = Field(
+        default=None, description="原值单位，仅记录，不做换算",
+    )
+    rows: list[SeriesRow] = Field(
+        min_length=1, max_length=100_000, description="按股票代码和可见日精确匹配，每个股票日最多一条。不向前或向后填充。",
+    )
+
+    @model_validator(mode="after")
+    def unique_rows(self) -> SeriesInput:
+        if len({(row.symbol, row.available_date) for row in self.rows}) != len(self.rows):
+            raise ValueError("自带序列中同一股票的可见日不能重复")
+        return self
 
 
 class FinanceRow(StudyModel):
@@ -125,6 +157,6 @@ class MinuteInput(StudyModel):
 
 
 ResearchInput = Annotated[
-    FinanceInput | ValuationInput | MoneyflowInput | PeriodInput | MinuteInput,
+    FinanceInput | ValuationInput | MoneyflowInput | PeriodInput | MinuteInput | SeriesInput,
     Field(discriminator="kind"),
 ]

@@ -24,6 +24,8 @@
 .program-examples button:hover { border-color: #99b2eb; }
 .program-examples button[aria-pressed=true] { border-color: var(--blue); background: #edf3ff; }
 .program-examples button[aria-pressed=true] strong { color: var(--blue); }
+.program-page .program-more { display: block; margin: -4px 0 14px auto; }
+.program-results, .program-sheet label, .program-proof dt, .program-proof dd { overflow-wrap: anywhere; }
 .program-sheet {
   background: white; padding: var(--program-pad); min-width: 0;
   border-radius: 12px; border: 1px solid var(--line);
@@ -147,6 +149,26 @@
 .program-tabs button { font-size: 15px; border: 0; border-bottom: 2px solid transparent; padding: 12px 3px; background: none; }
 .program-tabs button[aria-pressed=true] { color: var(--blue); border-color: var(--blue); font-weight: 600; }
 .program-tabs b { padding-left: 4px; }
+.program-research .formula-heading span { color: var(--muted); font-size: 12px; }
+.program-research .formula-heading { margin-bottom: 10px; }
+.research-choices { display: grid; gap: 8px; grid-template-columns: repeat(5,minmax(0,1fr)); }
+.research-choices button {
+  background: transparent; border: 1px solid var(--line); text-align: left; color: inherit;
+  border-radius: 8px; padding: 10px 12px; font-size: 14px; cursor: pointer;
+}
+.research-choices button[aria-pressed=true], .research-choices button:hover { color: var(--blue); border-color: var(--blue); }
+.research-choices strong { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.research-choices svg { color: var(--blue); flex-shrink: 0; }
+.research-choices small { display: block; margin-top: 3px; }
+.research-options, .similar-results { margin-top: 16px; }
+.research-options .program-settings { margin-block: 12px; }
+.similar-results .table-scroll { margin-top: 12px; }
+@media (max-width: 950px) {
+  .research-choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .research-choices button:last-child { grid-column: 1 / -1; }
+  .research-choices button { padding: 9px; }
+  .program-research .formula-heading { flex-wrap: wrap; }
+}
 .program-report, .program-dates { overflow-wrap: anywhere; }
 .program-report > section, .program-report > label { margin-top: 18px; }
 .program-report > label { flex-direction: row; align-items: center; font-size: 13px; }
@@ -209,6 +231,7 @@
   .program-page { padding-block: 18px; }
   .program-output { scroll-margin-top: 10px; }
   .program-page .page-heading { align-items: start; flex-direction: column; gap: 12px; }
+  .program-page .page-heading > .button-row { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .program-examples { grid-template-columns: 1fr; gap: 6px; }
   .program-examples button { padding: 10px 14px; }
   .program-examples button:not([aria-pressed=true]) span { display: none; }

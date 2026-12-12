@@ -1,5 +1,6 @@
 import type { ResearchProgram } from "../api/client";
 import { dimensionsError, type Dimensions } from "../components/ProgramDimensions";
+import { auditError } from "../components/ProgramAudit";
 import { screenDraftToQuery, screenInputError, screenQueryToDraft, type ColumnDraft } from "./screener";
 import {
   conditionLabel,
@@ -34,6 +35,7 @@ export function programDraft(program: ResearchProgram) {
     typeof breakdown === "string" ? breakdown : groups ? "buckets" : "none";
   return {
     title: program.title,
+    note: program.note,
     frozenScope: program.frozen_scope ?? undefined,
     dimensions: {
       market: program.market,
@@ -56,6 +58,12 @@ export function programDraft(program: ResearchProgram) {
     limit: String(program.detail_limit ?? 200),
     offset: String(program.detail_offset ?? 0),
     hasAnalysisObject: analysis != null,
+    only: Boolean(analysis?.only),
+    audit: analysis?.audit,
+    profiles: analysis?.profiles,
+    factors: analysis?.factors,
+    similar: analysis?.similar,
+    segments: analysis?.segments,
     timeline: Boolean(analysis?.timeline),
     compare: analysis?.compare ?? [],
     grouping,
@@ -98,7 +106,7 @@ export function pathWindowsError(windows: number[]) {
   return null;
 }
 
-export function hasAnalysis(draft: ProgramDraft) {
+export function hasStandardAnalysis(draft: ProgramDraft) {
   return Boolean(
     draft.timeline ||
       draft.compare.length ||
@@ -107,6 +115,67 @@ export function hasAnalysis(draft: ProgramDraft) {
       draft.explain.trim() ||
       draft.sampleDates.trim(),
   );
+}
+
+export function researchFields(draft: ProgramDraft) {
+  const rules = draft.rules.map(r => r.name.trim());
+  const inputs = Object.entries(draft.dimensions.inputs ?? {});
+  const fields = new Set([
+    ...Object.keys(barNames), ...draft.metrics.map(m => m.name.trim()), ...rules,
+    ...inputs.map(([name]) => name), ...Object.keys(draft.dimensions.market ?? {}),
+  ]);
+  const capFields = draft.metrics.filter(m => m.field === "market_cap_yi").map(m => m.name.trim());
+  for (const [name, input] of inputs) {
+    if (input.kind === "valuation" && ["total_mv", "circ_mv"].includes(input.field)) capFields.push(name);
+  }
+  return { rules, fields: [...fields].filter(Boolean), capFields };
+}
+
+function researchError(draft: ProgramDraft, windows: number[]) {
+  const { audit, profiles, factors, similar, segments, dimensions } = draft;
+  if (draft.only) {
+    if (!audit && !profiles && !factors && !similar && !segments && !draft.timeline && !draft.explain.trim())
+      return "仅做专项分析时，请先启用一项分析、逐日变化或逐股核查。";
+    if (draft.compare.length || draft.grouping !== "none" || draft.commonWindows || dimensions.sweep || dimensions.execution)
+      return "独立对照、分组、共同样本、参数实验或成交模拟需要取消「仅做专项分析」。";
+    if (draft.rise || draft.fall || draft.drawdown) return "设置了路径阈值，请取消「仅做专项分析」。";
+  }
+  const { rules, fields, capFields } = researchFields(draft);
+  const valid = (n: number, low: number, high: number) => Number.isInteger(n) && n >= low && n <= high;
+  const issue = auditError(audit, rules, windows);
+  if (issue) return issue;
+  if (segments) {
+    if (!valid(segments.window, 1, 120)) return "风格与题材的滚动窗口请填 1–120。";
+    if (!valid(Object.keys(segments.groups).length, 1, 32)) return "请为风格与题材指定 1 至 32 组。";
+    if (Object.values(segments.groups).some(g => g.rule && !rules.includes(g.rule)))
+      return "风格与题材的分组步骤已更名或移除，请重新选择。";
+  }
+  if (profiles) {
+    if (profiles.windows && (!valid(profiles.windows.length, 1, 8) || profiles.windows.some(n => !valid(n, 1, 252))))
+      return "走势对比请设置 1 至 8 个窗口，分别填写 1–252 个交易日。";
+    if (profiles.columns?.some(f => !fields.includes(f))) return "走势对比列已更名或移除，请重新选择。";
+    if (profiles.codes?.some(code => !/^\d{6}$/.test(code)) || (profiles.reference && !/^\d{6}$/.test(profiles.reference)))
+      return "走势对比请使用六位股票代码。";
+    if (!valid(profiles.limit, 1, 200) || !valid(profiles.offset, 0, 10000)) return "走势对比的每页条数或跳过条数有误。";
+  }
+  if (factors) {
+    if (!windows.length) return "因子验证需要填写事件后观察天数。";
+    if (!valid(factors.fields.length, 1, 32) || factors.fields.some(f => !fields.includes(f)))
+      return "请为因子验证选择 1 至 32 个已定义的数值变量。";
+    if (factors.size_field && !capFields.includes(factors.size_field)) return "请重新选择用作控制变量的市值字段。";
+    if (!valid(factors.buckets, 2, 10) || !valid(factors.min_members, 3, 10000))
+      return "因子分组数请填 2–10，最少成员数请填 3–10000。";
+  }
+  if (similar) {
+    if (!/^\d{6}$/.test(similar.reference)) return "相似案例需要一个六位参照代码。";
+    if (!valid(similar.window, 2, 120) || !valid(similar.limit, 1, 200))
+      return "相似案例的窗口请填 2–120，案例数请填 1–200。";
+    const extra = Object.entries(similar.fields ?? {});
+    if (extra.length > 12 || extra.some(([f]) => !fields.includes(f))) return "相似案例最多使用 12 个已定义的附加变量。";
+    if ([similar.price_scale, similar.volume_scale, similar.max_distance, ...extra.map(([,v]) => v)]
+        .some(v => v != null && !(v > 0 && v <= 1e12))) return "相似性尺度和距离上限请填写正数。";
+  }
+  return null;
 }
 
 function analysisError(draft: ProgramDraft, names: string[], windowCount: number) {
@@ -162,6 +231,8 @@ export function programError(draft: ProgramDraft) {
   const swingError = swingInputError(draft.metrics, draft.scope.swingReversal);
   if (swingError) return swingError;
   if (!draft.title.trim()) return "请填写程序名称。";
+  if (draft.note && (!draft.note.question.trim() || !draft.note.revision.trim()))
+    return "请填写研究问题和实验版本，或移除研究备注。";
   const between = (value: number, min: number, max: number) =>
     Number.isInteger(value) && value >= min && value <= max;
   if (!between(Number(draft.lookback), 1, 252)) return "历史范围请填写 1–252 个交易日。";
@@ -193,7 +264,7 @@ export function programError(draft: ProgramDraft) {
   }
   if (draft.rules.some((rule) => !rule.expression.trim())) return "请填写每个计算步骤的公式。";
   if (!draft.event.trim()) return "请填写事件条件。";
-  return analysisError(draft, names, windows.length);
+  return analysisError(draft, names, windows.length) ?? researchError(draft, windows);
 }
 
 export function compileProgram(draft: ProgramDraft): ResearchProgram {
@@ -201,6 +272,7 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
   const windows = pathWindows(draft.windows);
   return {
     title: draft.title.trim(),
+    note: draft.note,
     frozen_scope: draft.frozenScope,
     ...draft.dimensions,
     universe,
@@ -215,8 +287,14 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
     detail_limit: Number(draft.limit),
     detail_offset: Number(draft.offset),
     analysis:
-      draft.hasAnalysisObject || hasAnalysis(draft)
+      draft.hasAnalysisObject || hasStandardAnalysis(draft) || draft.audit || draft.factors || draft.profiles || draft.similar || draft.segments || draft.only
         ? {
+            only: draft.only,
+            audit: draft.audit,
+            profiles: draft.profiles,
+            factors: draft.factors,
+            similar: draft.similar,
+            segments: draft.segments,
             timeline: draft.timeline,
             compare: draft.compare,
             breakdown:

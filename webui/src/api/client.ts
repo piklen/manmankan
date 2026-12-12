@@ -109,8 +109,12 @@ const encode = encodeURIComponent;
 
 export const api = {
   programExamples: () => request<ProgramExample[]>("/api/v1/programs/examples"),
+  trendProgram: (requestBody: components["schemas"]["TrendProgramRequest"]) =>
+    request<ResearchProgram>("/api/v1/programs/from-trend", { method: "POST", body: body(requestBody) }),
   validateProgram: (value: unknown) =>
     request<ResearchProgram>("/api/v1/programs/validate", { method: "POST", body: body(value) }),
+  replayProgram: (value: unknown) =>
+    request<ProgramResult>("/api/v1/programs/replay", { method: "POST", body: body(value) }),
   freezeProgram: (program: ResearchProgram) =>
     request<ResearchProgram>("/api/v1/programs/freeze", { method: "POST", body: body(program) }),
   planProgram: (program: ResearchProgram) =>

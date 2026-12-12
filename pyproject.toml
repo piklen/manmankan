@@ -1,7 +1,7 @@
 [project]
 name = "manmankan"
-version = "0.1.3.1"
-description = "可编程 A 股研究引擎 · 本机网页、日线筛选、事件研究与 AI 接口"
+version = "0.2.0"
+description = "AI 原生 A 股研究引擎 · 条件验证、候选比较、历史实验与本机网页"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [

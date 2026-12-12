@@ -8,14 +8,17 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from kan import __version__
 from kan.core.event_paths import EventPath, PathAccumulator, PathOptions, PathSummary, event_path
 from kan.core.event_samples import daily_timeline, detail_positions, group_key, select_events
 from kan.core.execution import ExecutionSimulator
+from kan.core.forward_panel import ForwardPanel, forward_panel
 from kan.core.trials import TrialStats
 from kan.data.historical_scope import HistoricalScope
 from kan.domain.execution import ExecutionPath, ExecutionSummary
 from kan.domain.programs import (
     GroupReport,
+    MarketPoint,
     ProgramCheck,
     ProgramResult,
     ProgramRow,
@@ -72,6 +75,13 @@ class ProgramPanel:
     simulator: ExecutionSimulator | None = None
     path_prices: dict[str, np.ndarray] | None = None
     factors: np.ndarray | None = None
+    market_context: list[MarketPoint] = field(default_factory=list)
+    _forward: dict[int, ForwardPanel] = field(default_factory=dict, init=False, repr=False)
+
+    def forward(self, window: int) -> ForwardPanel:
+        if window not in self._forward:
+            self._forward[window] = forward_panel(self, window)
+        return self._forward[window]
 
     @property
     def active(self) -> np.ndarray | None:
@@ -210,7 +220,10 @@ class ProgramPanel:
     ) -> ProgramResult:
         selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
         current = [self._row(int(i), -1, []) for i in np.flatnonzero(matches[:, -1] == 1)]
-        result = sampled or self._aggregate(matches, selected, main=True, on_event=on_event)
+        if self.program.analysis_only:
+            result = _Results(total=_Sample(None, None))
+        else:
+            result = sampled or self._aggregate(matches, selected, main=True, on_event=on_event)
         result.rows.sort(key=lambda item: (-item.date.toordinal(), item.symbol))
         report = None
         if analysis := self.program.analysis:
@@ -228,12 +241,35 @@ class ProgramPanel:
                 common_summaries=result.common.summaries() if result.common else [],
                 explanations=self._explain(analysis.explain, matches),
             )
+            if analysis.audit:
+                from kan.core.condition_audit import audit_conditions
+
+                report.audit = audit_conditions(self, matches, analysis.audit, selected=selected)
+            if analysis.profiles:
+                from kan.core.profiles import build_profiles
+
+                report.profiles = build_profiles(self, matches, analysis.profiles)
+            if analysis.factors:
+                from kan.core.factor_study import study_factors
+
+                report.factors = study_factors(self, matches, analysis.factors, selected=selected)
+            if analysis.similar:
+                from kan.core.similar import similar_cases
+
+                report.similar = similar_cases(self, matches, selected, analysis.similar)
+            if analysis.segments:
+                from kan.core.segments import study_segments
+
+                report.segments = study_segments(self, matches, analysis.segments)
         if coverage.historical_evaluated < coverage.historical_total:
             warnings.append("部分股票日条件未知，可能缺少行情、完整窗口或可用的对照数据。未知不计入未匹配。")
-        if coverage.events > len(result.rows):
+        if self.program.analysis_only:
+            warnings.append("本次仅做专项分析，主事件仍按原规则采样，未生成主事件路径与明细。")
+        elif coverage.events > len(result.rows):
             warnings.append(f"本页跳过 {min(coverage.events, self.program.detail_offset)} 条，"
                             f"列出 {len(result.rows)} 条事件，统计覆盖全部 {coverage.events} 条。")
         return ProgramResult(
+            engine_version=__version__,
             program=self.program, as_of=self.points[-1], first_date=self.points[np.flatnonzero(self.eligible)[0]],
             scope_codes=[code for i, (code, _) in enumerate(self.members) if self.history is None or self.history.active[i, -1]],
             scope_daily={self.points[j].isoformat(): int(self.history.active[:, j].sum())

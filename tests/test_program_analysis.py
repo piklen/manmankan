@@ -132,7 +132,9 @@ def test_timeline_flag_preserves_other_analysis_options(market):
     cli = CliRunner().invoke(app, ["program", "-", "--timeline"], input=json.dumps(CASE))
     assert cli.exit_code == 0
     result = json.loads(cli.stdout)
-    assert result["program"]["analysis"] == {**CASE["analysis"], "timeline": True, "sample_dates": []}
+    assert result["program"]["analysis"] == {
+        **programs.ResearchProgram.model_validate(CASE).analysis.model_dump(mode="json"), "timeline": True,
+    }
     assert len(result["analysis"]["timeline"]) == 4
     assert result["analysis"]["comparisons"][0]["name"] == "上界"
 

@@ -14,6 +14,8 @@ from pydantic import ValidationError
 
 from kan.app import app
 from kan.infra.log import redact_text
+from kan.service.programs import ProgramSection
+from kan.service.trend_audit import TrendMode
 from kan.storage import export
 
 
@@ -38,10 +40,19 @@ def program(
     event: Annotated[str | None, typer.Option("--event", help="导出模板时明确填写事件公式")] = None,
     schema: Annotated[bool, typer.Option("--schema", help="输出程序的 JSON Schema")] = False,
     timeline: Annotated[bool, typer.Option("--timeline", help="为输入程序开启逐日变化，完整结果含各日名单")] = False,
+    report: Annotated[ProgramSection | None, typer.Option(
+        "--report", help="仅返回指定分析与覆盖，省去完整股票池和逐日代码。逐股反例选 trace",
+    )] = None,
     plan: Annotated[bool, typer.Option("--plan", help="只读预检各来源所需截面及缺失日期")] = False,
     freeze_scope: Annotated[bool, typer.Option("--freeze-scope", help="导出固定当前成员、简称和行业的可运行程序，保留截止日，不保存行情")] = False,
     events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
+    save_run: Annotated[Path | None, typer.Option("--save-run", help="另存完整结果到新文件，供 kan replay 和网页导入")] = None,
     check: Annotated[bool, typer.Option("--check", help="只校验结构、类型和公式，不读取行情")] = False,
+    from_trend: Annotated[TrendMode | None, typer.Option(
+        "--from-trend", help="将趋势查询或结果转成研究程序，screen 保留联合条件，audit 核对条件贡献",
+    )] = None,
+    lookback: Annotated[int | None, typer.Option("--lookback", min=1, max=252, help="转换时的历史交易日数")] = None,
+    windows: Annotated[str | None, typer.Option("--windows", help="转换时的观察窗口，逗号分隔")] = None,
     from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
     from_result: Annotated[str | None, typer.Option("--from-result", help="用上次 trend、program 或 experiment 的命中名单限定范围")] = None,
     sync: Annotated[bool, typer.Option("--sync", help="先从已配置的数据源补齐所需行情和指数")] = False,
@@ -63,17 +74,26 @@ def program(
 
     kan program study.json --timeline > days.json
 
+    kan program study.json --report audit --save-run run.json
+
     kan schema --section program --format json 查看函数，改用 --section metrics 查看字段。
     """
     from kan.service.programs import (
         ResearchProgram,
+        check_section,
         freeze_program_scope,
         plan_program,
         program_examples,
         program_output,
+        report_schema,
         run_program,
     )
 
+    if from_trend and (not file or check or plan or freeze_scope or timeline or sync or summary
+                       or counts_only or report or events_jsonl or from_result or save_run):
+        _fail("--from-trend 只转换文件或标准输入。可加 --lookback 和 --windows，运行请将输出交给 kan program -。")
+    if (lookback is not None or windows is not None) and not from_trend:
+        _fail("--lookback 和 --windows 仅在 --from-trend 转换时使用。")
     if from_group and from_result is None:
         _fail("--from-group 需要配合 --from-result")
     if event is not None and example is None:
@@ -81,12 +101,14 @@ def program(
     if sum([examples, example is not None, schema, file is not None]) != 1:
         _fail("请指定文件、-、--examples、--example 名称或 --schema 其中一项。")
     mode_count = sum((check, plan, freeze_scope))
-    execution_options = sync or summary or counts_only or events_jsonl is not None
+    execution_options = sync or summary or counts_only or (report and not schema) or events_jsonl is not None or save_run is not None
+    if report and summary:
+        _fail("--report 和 --summary 请分别使用，单项报告不含截止日完整名单。")
     if file is None:
         if mode_count or execution_options or timeline or from_result is not None:
             _fail("运行参数需配合程序文件或标准输入。")
         if schema:
-            typer.echo(export.to_json(ResearchProgram.model_json_schema()))
+            typer.echo(export.to_json(report_schema(report) if report else ResearchProgram.model_json_schema()))
         elif examples:
             typer.echo(json.dumps([e.model_dump(exclude={"program"}) for e in program_examples()], ensure_ascii=False))
         else:
@@ -107,10 +129,35 @@ def program(
         _fail("--check、--plan 和 --freeze-scope 请分别使用，不能搭配同步、精简或逐行导出选项。")
     if events_jsonl is not None and (str(events_jsonl) == "-" or events_jsonl.exists()):
         _fail("--events-jsonl 需要一个新文件路径，不覆盖已有文件。")
+    if save_run is not None:
+        if str(save_run) == "-" or save_run.exists() or not save_run.parent.is_dir():
+            _fail("--save-run 需要已有目录下的新文件路径，不覆盖已有文件。")
+        if events_jsonl and save_run.resolve() == events_jsonl.resolve():
+            _fail("--save-run 和 --events-jsonl 需要不同的文件路径。")
     if file == from_result == "-":
         _fail("程序和上次结果不能同时从标准输入读取。")
     try:
         raw = sys.stdin.buffer.read() if file == "-" else Path(file).read_bytes()
+        if from_trend:
+            from kan.service.trend_audit import TrendProgramRequest
+
+            try:
+                lengths = [int(n) for n in windows.split(",")] if windows is not None else None
+            except ValueError:
+                _fail("--windows 请填写逗号分隔的整数")
+            try:
+                source = json.loads(raw.decode("utf-8-sig"))
+            except json.JSONDecodeError:
+                _fail("请检查趋势筛选 JSON 格式")
+            conversion = TrendProgramRequest.model_validate({
+                "source": source, "mode": from_trend, "lookback_days": lookback or 1, "windows": lengths,
+            })
+            try:
+                converted = conversion.to_program()
+            except ValueError as exc:
+                _fail(str(exc))
+            typer.echo(converted.model_dump_json(exclude_defaults=True, indent=2))
+            return
         request = ResearchProgram.model_validate_json(raw.decode("utf-8-sig"))
         if timeline:
             from kan.domain.programs import ProgramAnalysis
@@ -141,6 +188,10 @@ def program(
         _fail("无法读取程序文件，请检查路径和权限。")
     except ValueError as exc:
         _fail(str(exc))
+    try:
+        check_section(request, report, counts_only)
+    except ValueError as exc:
+        _fail(str(exc))
     if check:
         typer.echo(export.to_json({"valid": True, "program": request.model_dump(mode="json")}))
         return
@@ -166,6 +217,56 @@ def program(
                     result = run_program(request, sync=sync, on_event=write_event)
                 tmp.chmod(0o600)
                 os.link(tmp, events_jsonl)
-        typer.echo(json.dumps(program_output(result, summary=summary, counts_only=counts_only), ensure_ascii=False, separators=(",", ":")))
+        if save_run is not None:
+            with TemporaryDirectory(dir=save_run.parent) as folder:
+                tmp = Path(folder) / "result"
+                tmp.write_text(result.model_dump_json(), encoding="utf-8")
+                tmp.chmod(0o600)
+                os.link(tmp, save_run)
+        output = program_output(result, summary=summary, counts_only=counts_only, report=report)
+        typer.echo(json.dumps(output, ensure_ascii=False, separators=(",", ":")))
     except (OSError, ValueError, RuntimeError) as exc:
         _fail(str(exc), invalid=False)
+
+
+@app.command()
+def replay(
+    file: Annotated[str, typer.Argument(help="研究程序的完整结果 JSON，- 表示标准输入")],
+    verify: Annotated[bool, typer.Option("--verify", help="用本机资料按原截止日复算，列出发生变化的部分")] = False,
+    definition: Annotated[bool, typer.Option("--program", help="导出带实际截止日的研究程序")] = False,
+    report: Annotated[ProgramSection | None, typer.Option("--report", help="只读取指定报告，不重新运行")] = None,
+    summary: Annotated[bool, typer.Option("--summary", help="提取摘要，保留当前命中代码")] = False,
+    counts_only: Annotated[bool, typer.Option("--counts-only", help="只看统计和覆盖，不列代码名单")] = False,
+    fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,
+) -> None:
+    """重读已保存的程序结果，默认只看日期、覆盖与摘要标识。
+
+    kan replay run.json --report trace
+
+    kan replay run.json --program | kan program - --plan
+
+    kan replay run.json --verify
+    """
+    from kan.service.replay import replay_output
+
+    try:
+        raw = sys.stdin.buffer.read() if file == "-" else Path(file).read_bytes()
+        record = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(record, dict):
+            raise ValueError("请提供完整研究结果对象")
+        output = replay_output(
+            record, verify=verify, definition=definition, report=report, summary=summary, counts_only=counts_only,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        message = "请提供 UTF-8 编码的完整研究结果 JSON"
+    except (OSError, ValueError, RuntimeError) as exc:
+        message = redact_text(str(exc))
+    else:
+        typer.echo(export.to_json(output))
+        if verify and not output["identical"]:
+            raise typer.Exit(1)
+        return
+    typer.echo(export.to_json(export.error_payload(
+        "replay", code="replay_failed", message=message, hint="kan replay --help",
+    )))
+    raise typer.Exit(2)

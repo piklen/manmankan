@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.3.1"
+    "version": "0.2.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -65,6 +65,90 @@
                   },
                   "type": "array",
                   "title": "Response Program Examples Api V1 Programs Examples Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/from-trend": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Convert Trend",
+        "operationId": "convert_trend_api_v1_programs_from_trend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrendProgramRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchProgram"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/replay": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Replay Program",
+        "operationId": "replay_program_api_v1_programs_replay_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2303,6 +2387,549 @@
         ],
         "title": "ApiMeta"
       },
+      "AuditComparison": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "\u8fd9\u4e00\u6b65\u7684\u5168\u90e8\u80a1\u7968\u65e5\uff0c\u7b49\u4e8e kept + removed + unknown"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/AuditWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "kept",
+          "removed",
+          "unknown",
+          "windows"
+        ],
+        "title": "AuditComparison"
+      },
+      "AuditReport": {
+        "properties": {
+          "overall": {
+            "$ref": "#/components/schemas/AuditComparison",
+            "description": "\u5728\u5df2\u5165\u6837\u7684\u4e3b\u4e8b\u4ef6\u4e0a\u5408\u53d6\u5168\u90e8\u5ba1\u67e5\u6761\u4ef6\uff0c\u6709\u4efb\u4e00\u672a\u77e5\u65f6\u5355\u5217"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleAudit"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOverlap"
+            },
+            "type": "array",
+            "title": "Pairs"
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditTracePage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "overall",
+          "rules",
+          "pairs"
+        ],
+        "title": "AuditReport"
+      },
+      "AuditStats": {
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct"
+          },
+          "mean_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return Pct"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "complete",
+          "pending",
+          "missing",
+          "positive",
+          "positive_ratio_pct",
+          "mean_return_pct",
+          "median_return_pct"
+        ],
+        "title": "AuditStats"
+      },
+      "AuditTracePage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AuditTraceRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "offset",
+          "truncated",
+          "rows"
+        ],
+        "title": "AuditTracePage"
+      },
+      "AuditTraceQuery": {
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Codes",
+            "description": "\u9010\u80a1\u6392\u67e5\uff0c\u53ef\u5305\u62ec\u8303\u56f4\u5916\u6216\u672a\u5165\u6837\u7684\u4ee3\u7801\u3002\u7559\u7a7a\u53ea\u67e5\u5df2\u5165\u6837\u7684\u4e3b\u4e8b\u4ef6"
+          },
+          "dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 252,
+            "title": "Dates",
+            "description": "\u7814\u7a76\u533a\u95f4\u5185\u7684\u5e02\u573a\u4ea4\u6613\u65e5\uff0c\u7559\u7a7a\u5305\u62ec\u6574\u4e2a\u533a\u95f4"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "\u53ea\u770b\u4e00\u9879\u6761\u4ef6\u3002\u7559\u7a7a\u770b\u6240\u6709\u5ba1\u67e5\u6761\u4ef6\u5408\u53d6"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "standalone",
+              "funnel",
+              "marginal"
+            ],
+            "title": "Mode",
+            "description": "\u5355\u72ec\u52a0\u5165\u3001\u4f9d\u6b21\u52a0\u5165\u6216\u5176\u4f59\u90fd\u901a\u8fc7\u540e\u52a0\u5165\u3002\u540e\u4e24\u79cd\u9700\u6307\u5b9a rule",
+            "default": "standalone"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "kept",
+              "removed",
+              "unknown",
+              "unselected"
+            ],
+            "title": "Status",
+            "description": "\u5f53\u524d\u89c6\u89d2\u4e0b\u7684\u4fdd\u7559\u3001\u5254\u9664\u3001\u672a\u77e5\uff0c\u6216\u4e3b\u4e8b\u4ef6\u672a\u5165\u6837\uff08\u9700 codes\uff09",
+            "default": "all"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 120.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window",
+            "description": "\u9009\u62e9 paths.windows \u5185\u7684\u4e00\u4e2a\u7a97\u53e3"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "positive",
+                  "flat",
+                  "negative",
+                  "pending",
+                  "missing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "\u6309\u7a97\u53e3\u7ed3\u679c\u590d\u67e5\u53cd\u4f8b\uff0c\u4e0d\u5f71\u54cd\u4efb\u4f55\u7edf\u8ba1\u3002\u9700 window"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2520000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 25
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AuditTraceQuery"
+      },
+      "AuditTraceRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "in_scope": {
+            "type": "boolean",
+            "title": "In Scope"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched",
+            "description": "\u57fa\u7840\u4e8b\u4ef6\u662f\u5426\u6210\u7acb\uff0c\u672a\u77e5\u6216\u8303\u56f4\u5916\u4e3a\u7a7a"
+          },
+          "sampled": {
+            "type": "boolean",
+            "title": "Sampled",
+            "description": "\u662f\u5426\u8fdb\u5165\u57fa\u7840\u6837\u672c\uff0c\u72ec\u7acb\u4e8e\u9644\u52a0\u6761\u4ef6"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "kept",
+              "removed",
+              "unknown",
+              "unselected",
+              "unreached"
+            ],
+            "title": "Status",
+            "description": "\u6307\u5b9a\u89c6\u89d2\u7684\u5206\u7ec4\u3002unselected \u8868\u793a\u57fa\u7840\u672a\u5165\u6837\u3002unreached \u8868\u793a\u672a\u8fdb\u5165\u8be5\u6b65\u5bf9\u7167\u6c60"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed",
+            "description": "\u6240\u6709\u660e\u786e\u4e0d\u6ee1\u8db3\u7684\u5ba1\u67e5\u6761\u4ef6\uff0c\u6309\u58f0\u660e\u987a\u5e8f"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unknown",
+            "description": "\u6240\u6709\u65e0\u6cd5\u5224\u65ad\u7684\u5ba1\u67e5\u6761\u4ef6\uff0c\u6309\u58f0\u660e\u987a\u5e8f"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "peer_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Peer Counts"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/AuditTraceWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "date",
+          "name",
+          "industry",
+          "in_scope",
+          "eligible",
+          "matched",
+          "sampled",
+          "status",
+          "reason",
+          "failed",
+          "unknown",
+          "values",
+          "peer_counts",
+          "windows"
+        ],
+        "title": "AuditTraceRow"
+      },
+      "AuditTraceWindow": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "pending",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "status",
+          "return_pct"
+        ],
+        "title": "AuditTraceWindow"
+      },
+      "AuditWindow": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "known": {
+            "$ref": "#/components/schemas/AuditStats",
+            "description": "\u5f53\u524d\u5bf9\u7167\u6c60\u4e2d\u53ef\u5224\u5b9a\u7684\u4fdd\u7559\u4e0e\u5254\u9664\u4e24\u7ec4\u4e4b\u548c"
+          },
+          "kept": {
+            "$ref": "#/components/schemas/AuditStats"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/AuditStats"
+          },
+          "unknown": {
+            "$ref": "#/components/schemas/AuditStats",
+            "description": "\u7b5b\u9009\u6761\u4ef6\u672a\u77e5\uff0c\u5355\u5217\u8def\u5f84\u4e14\u4e0d\u53c2\u4e0e\u5dee\u503c"
+          },
+          "positive_delta_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Delta Pp",
+            "description": "\u4fdd\u7559\u7ec4\u51cf\u53bb\u53ef\u5224\u65ad\u539f\u6c60\u7684\u4e0a\u6da8\u5360\u6bd4\u5dee\uff0c\u767e\u5206\u70b9"
+          },
+          "mean_delta_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Delta Pp",
+            "description": "\u4fdd\u7559\u7ec4\u51cf\u53bb\u53ef\u5224\u65ad\u539f\u6c60\u7684\u5e73\u5747\u6da8\u8dcc\u5e45\u5dee\uff0c\u767e\u5206\u70b9"
+          },
+          "median_delta_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Delta Pp",
+            "description": "\u4fdd\u7559\u7ec4\u51cf\u53bb\u53ef\u5224\u65ad\u539f\u6c60\u7684\u6da8\u8dcc\u5e45\u4e2d\u4f4d\u6570\u5dee\uff0c\u767e\u5206\u70b9"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "known",
+          "kept",
+          "removed",
+          "unknown",
+          "positive_delta_pp",
+          "mean_delta_pp",
+          "median_delta_pp"
+        ],
+        "title": "AuditWindow"
+      },
       "Candidate": {
         "properties": {
           "list_id": {
@@ -2462,6 +3089,55 @@
           "cash"
         ],
         "title": "CashUpdateRequest"
+      },
+      "ConditionAudit": {
+        "properties": {
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Rules",
+            "description": "\u9644\u52a0\u5ba1\u67e5\u6761\u4ef6\uff0c\u6309\u987a\u5e8f\u5f15\u7528\u547d\u540d\u5e03\u5c14\u6b65\u9aa4\u3002\u4e3b\u4e8b\u4ef6\u5e94\u4e3a\u52a0\u6761\u4ef6\u524d\u7684\u57fa\u7840\u8303\u56f4"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "all",
+              "standalone",
+              "funnel",
+              "marginal",
+              "counts"
+            ],
+            "title": "Detail",
+            "description": "\u54ea\u4e9b\u9010\u9879\u89c6\u89d2\u9700\u8981\u7a97\u53e3\u660e\u7ec6\u3002counts \u4ec5\u7559\u5404\u9879\u8ba1\u6570\uff0c\u6574\u4f53\u7a97\u53e3\u4e0d\u53d8",
+            "default": "all"
+          },
+          "pairs": {
+            "type": "boolean",
+            "title": "Pairs",
+            "description": "\u53e6\u5217\u6bcf\u4e24\u6761\u6761\u4ef6\u5728\u5171\u540c\u53ef\u5224\u65ad\u6837\u672c\u4e2d\u7684\u91cd\u590d\u5254\u9664\u60c5\u51b5",
+            "default": false
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditTraceQuery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "title": "ConditionAudit"
       },
       "DayChanges": {
         "properties": {
@@ -4321,6 +4997,645 @@
         ],
         "title": "ExperimentVariantSummary"
       },
+      "FactorBucket": {
+        "properties": {
+          "bucket": {
+            "type": "integer",
+            "title": "Bucket",
+            "description": "\u4e8b\u4ef6\u65e5\u56e0\u5b50\u503c\u7531\u4f4e\u5230\u9ad8\uff0c\u6700\u4f4e\u7ec4\u4e3a 1"
+          },
+          "assigned": {
+            "type": "integer",
+            "title": "Assigned",
+            "description": "\u6309\u4e8b\u4ef6\u65e5\u53ef\u89c1\u8d44\u6599\u5206\u7ec4\uff0c\u542b\u7b49\u5f85\u548c\u7f3a\u53e3"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "\u5f53\u7ec4\u81f3\u5c11\u6709\u4e00\u6761\u5b8c\u6574\u8def\u5f84\u7684\u4ea4\u6613\u65e5\u6570"
+          },
+          "mean_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return Pct",
+            "description": "\u5148\u6309\u5f53\u65e5\u5b8c\u6574\u6210\u5458\u5e73\u5747\uff0c\u518d\u5bf9\u6709\u6548\u4ea4\u6613\u65e5\u7b49\u6743\u5e73\u5747"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct",
+            "description": "\u6309\u65e5\u8ba1\u7b97\u5b8c\u6574\u6210\u5458\u4e2d\u4e0a\u6da8\u5360\u6bd4\uff0c\u518d\u5bf9\u6709\u6548\u4ea4\u6613\u65e5\u7b49\u6743\u5e73\u5747"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bucket",
+          "assigned",
+          "complete",
+          "pending",
+          "missing",
+          "days",
+          "mean_return_pct",
+          "positive_ratio_pct"
+        ],
+        "title": "FactorBucket"
+      },
+      "FactorDay": {
+        "properties": {
+          "events": {
+            "type": "integer",
+            "title": "Events",
+            "description": "\u5165\u6837\u4e3b\u4e8b\u4ef6\u6570\uff0c\u7b49\u4e8e missing_factor + missing_control + singleton + usable"
+          },
+          "missing_factor": {
+            "type": "integer",
+            "title": "Missing Factor"
+          },
+          "missing_control": {
+            "type": "integer",
+            "title": "Missing Control",
+            "description": "\u56e0\u5b50\u53ef\u7528\u4f46\u7f3a\u5c11\u6307\u5b9a\u884c\u4e1a\u6216\u6b63\u5e02\u503c\u7684\u4e8b\u4ef6\u6570"
+          },
+          "singleton": {
+            "type": "integer",
+            "title": "Singleton",
+            "description": "\u6309\u884c\u4e1a\u53bb\u5747\u503c\u65f6\uff0c\u884c\u4e1a\u5185\u5f53\u65e5\u53ea\u6709\u81ea\u8eab\u4e00\u540d\u6709\u6548\u6210\u5458\u7684\u4e8b\u4ef6\u6570"
+          },
+          "usable": {
+            "type": "integer",
+            "title": "Usable",
+            "description": "\u56e0\u5b50\u548c\u63a7\u5236\u9879\u53ef\u7528\u7684\u6837\u672c\uff0c\u7b49\u4e8e complete + pending + missing"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "all",
+              "train",
+              "crossing",
+              "validation"
+            ],
+            "title": "Period"
+          },
+          "ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ic"
+          },
+          "rank_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank Ic"
+          },
+          "assigned": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Assigned",
+            "description": "\u5404\u5206\u7ec4\u7684\u4e8b\u4ef6\u65e5\u4eba\u6570\uff0c\u6309\u56e0\u5b50\u4ece\u4f4e\u5230\u9ad8\u6392\u5217"
+          },
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Counts",
+            "description": "\u5404\u5206\u7ec4\u7684\u5b8c\u6574\u8def\u5f84\u6570"
+          },
+          "means_pct": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Means Pct",
+            "description": "\u5404\u5206\u7ec4\u5728\u8be5\u65e5\u7684\u5b8c\u6574\u8def\u5f84\u6da8\u8dcc\u5e45\u5747\u503c"
+          },
+          "spread_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Pp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "events",
+          "missing_factor",
+          "missing_control",
+          "singleton",
+          "usable",
+          "complete",
+          "pending",
+          "missing",
+          "date",
+          "field",
+          "window",
+          "period",
+          "ic",
+          "rank_ic",
+          "assigned",
+          "counts",
+          "means_pct",
+          "spread_pp"
+        ],
+        "title": "FactorDay"
+      },
+      "FactorDistribution": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "\u53ef\u8ba1\u7b97\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u5404\u65e5\u7b49\u6743"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std",
+            "description": "\u65e5\u503c\u7684\u6837\u672c\u6807\u51c6\u5dee"
+          },
+          "ir": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ir",
+            "description": "\u65e5\u5747\u503c\u9664\u4ee5\u65e5\u503c\u6837\u672c\u6807\u51c6\u5dee\uff0c\u672a\u5e74\u5316"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct",
+            "description": "\u4e25\u683c\u4e3a\u6b63\u7684\u65e5\u503c\u5360\u53ef\u8ba1\u7b97\u4ea4\u6613\u65e5\u7684\u767e\u5206\u6bd4"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days",
+          "mean",
+          "std",
+          "ir",
+          "positive_ratio_pct"
+        ],
+        "title": "FactorDistribution"
+      },
+      "FactorOptions": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Fields",
+            "description": "\u65e5\u7ebf\u5b57\u6bb5\u3001\u547d\u540d\u6307\u6807\u3001\u7814\u7a76\u8f93\u5165\u6216\u6570\u503c\u6b65\u9aa4"
+          },
+          "buckets": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 2.0,
+            "title": "Buckets",
+            "description": "\u6309\u4e8b\u4ef6\u65e5\u56e0\u5b50\u503c\u7531\u4f4e\u5230\u9ad8\u5206\u7ec4\uff0c\u5e76\u5217\u4e0d\u62c6\u5206",
+            "default": 5
+          },
+          "min_members": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 3.0,
+            "title": "Min Members",
+            "description": "\u6bcf\u65e5\u5206\u7ec4\u3001\u76f8\u5173\u7cfb\u6570\u5404\u81ea\u6240\u9700\u7684\u6700\u5c11\u6709\u6548\u6210\u5458\u6570",
+            "default": 3
+          },
+          "industry_neutral": {
+            "type": "boolean",
+            "title": "Industry Neutral",
+            "description": "\u6309\u4e8b\u4ef6\u65e5\u884c\u4e1a\u53bb\u5747\u503c\uff0c\u5355\u6210\u5458\u884c\u4e1a\u5355\u5217",
+            "default": false
+          },
+          "size_field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Field",
+            "description": "\u5f15\u7528\u6b63\u5e02\u503c\u6307\u6807\u7684\u522b\u540d\uff0c\u79fb\u9664\u540c\u65e5\u5bf9\u6570\u5e02\u503c\u7684\u7ebf\u6027\u5f71\u54cd"
+          },
+          "validation_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Start",
+            "description": "\u4ece\u6b64\u4ea4\u6613\u65e5\u8d77\u5355\u5217\u9a8c\u8bc1\u6837\u672c\uff0c\u8de8\u754c\u7a97\u53e3\u4ec5\u8ba1\u5165\u5168\u671f"
+          },
+          "pairs": {
+            "type": "boolean",
+            "title": "Pairs",
+            "description": "\u53e6\u7b97\u6bcf\u5bf9\u56e0\u5b50\u5728\u540c\u65e5\u5171\u540c\u6837\u672c\u4e0a\u7684\u6570\u503c\u53ca\u79e9\u76f8\u5173",
+            "default": false
+          },
+          "daily": {
+            "type": "boolean",
+            "title": "Daily",
+            "description": "\u5217\u51fa\u9010\u65e5 IC\u3001\u5404\u7ec4\u5b8c\u6574\u6570\u548c\u5747\u503c\u3002\u7cbe\u7b80\u8f93\u51fa\u7701\u7565\u6b64\u8868",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "FactorOptions"
+      },
+      "FactorPair": {
+        "properties": {
+          "left": {
+            "type": "string",
+            "title": "Left"
+          },
+          "right": {
+            "type": "string",
+            "title": "Right"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "all",
+              "train",
+              "validation"
+            ],
+            "title": "Period"
+          },
+          "dates": {
+            "type": "integer",
+            "title": "Dates"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched",
+            "description": "\u4e24\u56e0\u5b50\u540c\u65e5\u5747\u53ef\u7528\u7684\u4e8b\u4ef6\u6570\uff0c\u65e0\u9700\u540e\u7eed\u884c\u60c5"
+          },
+          "pearson": {
+            "$ref": "#/components/schemas/FactorDistribution"
+          },
+          "spearman": {
+            "$ref": "#/components/schemas/FactorDistribution"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "period",
+          "dates",
+          "events",
+          "matched",
+          "pearson",
+          "spearman"
+        ],
+        "title": "FactorPair"
+      },
+      "FactorReport": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "windows": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "buckets": {
+            "type": "integer",
+            "title": "Buckets"
+          },
+          "min_members": {
+            "type": "integer",
+            "title": "Min Members"
+          },
+          "industry_neutral": {
+            "type": "boolean",
+            "title": "Industry Neutral"
+          },
+          "size_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Field"
+          },
+          "validation_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Start"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/FactorResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "correlations": {
+            "items": {
+              "$ref": "#/components/schemas/FactorPair"
+            },
+            "type": "array",
+            "title": "Correlations"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/FactorDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fields",
+          "windows",
+          "buckets",
+          "min_members",
+          "industry_neutral",
+          "size_field",
+          "validation_start",
+          "results",
+          "correlations",
+          "notes"
+        ],
+        "title": "FactorReport"
+      },
+      "FactorResult": {
+        "properties": {
+          "events": {
+            "type": "integer",
+            "title": "Events",
+            "description": "\u5165\u6837\u4e3b\u4e8b\u4ef6\u6570\uff0c\u7b49\u4e8e missing_factor + missing_control + singleton + usable"
+          },
+          "missing_factor": {
+            "type": "integer",
+            "title": "Missing Factor"
+          },
+          "missing_control": {
+            "type": "integer",
+            "title": "Missing Control",
+            "description": "\u56e0\u5b50\u53ef\u7528\u4f46\u7f3a\u5c11\u6307\u5b9a\u884c\u4e1a\u6216\u6b63\u5e02\u503c\u7684\u4e8b\u4ef6\u6570"
+          },
+          "singleton": {
+            "type": "integer",
+            "title": "Singleton",
+            "description": "\u6309\u884c\u4e1a\u53bb\u5747\u503c\u65f6\uff0c\u884c\u4e1a\u5185\u5f53\u65e5\u53ea\u6709\u81ea\u8eab\u4e00\u540d\u6709\u6548\u6210\u5458\u7684\u4e8b\u4ef6\u6570"
+          },
+          "usable": {
+            "type": "integer",
+            "title": "Usable",
+            "description": "\u56e0\u5b50\u548c\u63a7\u5236\u9879\u53ef\u7528\u7684\u6837\u672c\uff0c\u7b49\u4e8e complete + pending + missing"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "all",
+              "train",
+              "validation"
+            ],
+            "title": "Period"
+          },
+          "dates": {
+            "type": "integer",
+            "title": "Dates",
+            "description": "\u8be5\u65f6\u6bb5\u5141\u8bb8\u5165\u6837\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u542b\u65e0\u4e8b\u4ef6\u65e5"
+          },
+          "crossing": {
+            "type": "integer",
+            "title": "Crossing",
+            "description": "\u53ef\u7528\u6837\u672c\u4e2d\u6309\u7a97\u53e3\u957f\u5ea6\u8de8\u9a8c\u8bc1\u8d77\u70b9\u7684\u4e8b\u4ef6\u6570\uff0c\u4ec5\u5168\u671f\u6709\u503c"
+          },
+          "crossing_complete": {
+            "type": "integer",
+            "title": "Crossing Complete"
+          },
+          "too_few": {
+            "type": "integer",
+            "title": "Too Few",
+            "description": "\u5f53\u65e5\u53ef\u7528\u6210\u5458\u4e0d\u8db3\uff0c\u672a\u5206\u7ec4\u7684\u53ef\u7528\u4e8b\u4ef6\u6570"
+          },
+          "constant": {
+            "type": "integer",
+            "title": "Constant",
+            "description": "\u5f53\u65e5\u4eba\u6570\u8fbe\u6807\u4f46\u56e0\u5b50\u65e0\u6a2a\u622a\u9762\u5dee\u5f02\uff0c\u672a\u5206\u7ec4\u7684\u53ef\u7528\u4e8b\u4ef6\u6570"
+          },
+          "ic": {
+            "$ref": "#/components/schemas/FactorDistribution"
+          },
+          "rank_ic": {
+            "$ref": "#/components/schemas/FactorDistribution"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/FactorBucket"
+            },
+            "type": "array",
+            "title": "Buckets"
+          },
+          "spread_pp": {
+            "$ref": "#/components/schemas/FactorDistribution",
+            "description": "\u5f53\u65e5\u6700\u9ad8\u7ec4\u4e0e\u6700\u4f4e\u7ec4\u5747\u6709\u5b8c\u6574\u8def\u5f84\u65f6\u7684\u5747\u503c\u5dee\uff0c\u5355\u4f4d\u767e\u5206\u70b9"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "events",
+          "missing_factor",
+          "missing_control",
+          "singleton",
+          "usable",
+          "complete",
+          "pending",
+          "missing",
+          "field",
+          "window",
+          "period",
+          "dates",
+          "crossing",
+          "crossing_complete",
+          "too_few",
+          "constant",
+          "ic",
+          "rank_ic",
+          "buckets",
+          "spread_pp"
+        ],
+        "title": "FactorResult"
+      },
       "FinanceInput": {
         "properties": {
           "kind": {
@@ -5131,6 +6446,92 @@
           "valid_stocks"
         ],
         "title": "MarketPoint"
+      },
+      "MatchEvidence": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Fields"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "date",
+          "start_date",
+          "fields"
+        ],
+        "title": "MatchEvidence"
+      },
+      "MatchOutcome": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "status",
+          "return_pct"
+        ],
+        "title": "MatchOutcome"
       },
       "MatchedSource": {
         "properties": {
@@ -7059,8 +8460,1112 @@
         ],
         "title": "PricePathSummary"
       },
+      "ProfileBreadth": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Pct"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          },
+          "relative_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Pp",
+            "description": "\u884c\u4e1a\u6da8\u8dcc\u5e45\u4e2d\u4f4d\u6570\u51cf\u539f\u8303\u56f4\u4e2d\u4f4d\u6570\uff0c\u767e\u5206\u70b9"
+          },
+          "max_gain_share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Gain Share Pct",
+            "description": "\u6700\u5927\u5355\u80a1\u6b63\u6da8\u5e45\u5360\u540c\u7ec4\u6240\u6709\u6b63\u6da8\u5e45\u4e4b\u548c\u7684\u767e\u5206\u6bd4\uff0c\u4e0d\u662f\u6307\u6570\u6743\u91cd"
+          },
+          "paired": {
+            "type": "integer",
+            "title": "Paired",
+            "description": "\u524d\u540e\u4e24\u6bb5\u5747\u5b8c\u6574\u4e14\u4e24\u6bb5\u671f\u672b\u5747\u5728\u7ec4\u5185\u7684\u6210\u5458\u6570"
+          },
+          "previous_positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Positive Pct"
+          },
+          "current_positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Positive Pct"
+          },
+          "breadth_delta_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breadth Delta Pp"
+          },
+          "became_positive": {
+            "type": "integer",
+            "title": "Became Positive"
+          },
+          "ceased_positive": {
+            "type": "integer",
+            "title": "Ceased Positive"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "available",
+          "positive",
+          "positive_pct",
+          "median_return_pct",
+          "relative_pp",
+          "max_gain_share_pct",
+          "paired",
+          "previous_positive_pct",
+          "current_positive_pct",
+          "breadth_delta_pp",
+          "became_positive",
+          "ceased_positive"
+        ],
+        "title": "ProfileBreadth"
+      },
+      "ProfileColumn": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "reference_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Delta"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ProfilePosition"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "reference_delta",
+          "scope",
+          "industry"
+        ],
+        "title": "ProfileColumn"
+      },
+      "ProfileGroup": {
+        "properties": {
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "evaluated": {
+            "type": "integer",
+            "title": "Evaluated"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileBreadth"
+            },
+            "type": "array",
+            "title": "Windows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "industry",
+          "total",
+          "evaluated",
+          "matched",
+          "windows"
+        ],
+        "title": "ProfileGroup"
+      },
+      "ProfileLeg": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At",
+            "description": "\u7ed3\u675f\u8f6c\u6298\u70b9\u7684\u786e\u8ba4\u65e5\uff0c\u672a\u5b8c\u6210\u6bb5\u4e3a\u7a7a"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "days",
+          "return_pct",
+          "confirmed_at"
+        ],
+        "title": "ProfileLeg"
+      },
+      "ProfileOptions": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Columns",
+            "description": "\u989d\u5916\u5bf9\u6bd4\u7684\u65e5\u7ebf\u5b57\u6bb5\u3001\u5df2\u547d\u540d\u7684\u6307\u6807\u6216\u6570\u503c\u6b65\u9aa4"
+          },
+          "codes": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Codes",
+            "description": "\u4ec5\u6539\u53d8\u5c55\u793a\u5bf9\u8c61\uff0c\u9ed8\u8ba4\u5c55\u793a\u622a\u6b62\u65e5\u547d\u4e2d\u3002\u53ef\u67e5\u672a\u547d\u4e2d\u548c\u8303\u56f4\u5916\u4ee3\u7801"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference",
+            "description": "\u5355\u72ec\u5bf9\u7167\u7684\u80a1\u7968\uff0c\u4e0d\u53d7\u5206\u9875\u9650\u5236\u3002\u8303\u56f4\u5916\u4e0d\u8ba1\u7b97\u5dee\u503c"
+          },
+          "windows": {
+            "items": {
+              "type": "integer",
+              "maximum": 252.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Windows",
+            "description": "\u6bcf\u9879\u4e3a N \u6b21\u6536\u76d8\u53d8\u5316\uff0c\u5b8c\u6574\u524d\u540e\u4e24\u6bb5\u9700\u8981 2N+1 \u4e2a\u8fde\u7eed\u6536\u76d8"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "\u53ea\u9650\u5236\u9010\u80a1\u7ed3\u679c\uff0c\u540c\u884c\u5206\u6bcd\u4fdd\u6301\u4e0d\u53d8",
+            "default": 20
+          },
+          "details": {
+            "type": "boolean",
+            "title": "Details",
+            "description": "\u9010\u80a1\u5c55\u5f00\u52a8\u80fd\u6765\u6e90\u3001\u56de\u64a4\u4fee\u590d\u53ca\u91cf\u4ef7\u8bc1\u636e",
+            "default": true
+          },
+          "swings": {
+            "type": "boolean",
+            "title": "Swings",
+            "description": "\u6309\u7a0b\u5e8f swing_reversal_pct \u62c6\u5206\u5df2\u786e\u8ba4\u6ce2\u6bb5\u548c\u672a\u5b8c\u6210\u6bb5",
+            "default": false
+          },
+          "industries": {
+            "type": "boolean",
+            "title": "Industries",
+            "description": "\u53e6\u5217\u5404\u884c\u4e1a\u53c2\u4e0e\u53d8\u5316\u4e0e\u96c6\u4e2d\u5ea6\uff0c\u672a\u5f00\u542f\u4ecd\u63d0\u4f9b\u4e2a\u80a1\u540c\u884c\u5bf9\u7167",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileOptions"
+      },
+      "ProfilePath": {
+        "properties": {
+          "up_days": {
+            "type": "integer",
+            "title": "Up Days"
+          },
+          "down_days": {
+            "type": "integer",
+            "title": "Down Days"
+          },
+          "efficiency": {
+            "type": "number",
+            "title": "Efficiency"
+          },
+          "volatility_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility Pct"
+          },
+          "best_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Best Date"
+          },
+          "best_day_pct": {
+            "type": "number",
+            "title": "Best Day Pct"
+          },
+          "without_best_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Without Best Pct"
+          },
+          "overnight_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overnight Pct"
+          },
+          "intraday_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intraday Pct"
+          },
+          "max_drawdown_pct": {
+            "type": "number",
+            "title": "Max Drawdown Pct"
+          },
+          "peak_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Date"
+          },
+          "trough_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trough Date"
+          },
+          "recovery_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Date"
+          },
+          "recovery_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Days",
+            "description": "\u6700\u6df1\u56de\u64a4\u8c37\u5e95\u81f3\u9996\u6b21\u6536\u590d\u5bf9\u5e94\u524d\u9ad8\u7684\u4ea4\u6613\u65e5\u6570"
+          },
+          "end_drawdown_pct": {
+            "type": "number",
+            "title": "End Drawdown Pct"
+          },
+          "volume_days": {
+            "type": "integer",
+            "title": "Volume Days",
+            "description": "\u7a97\u53e3\u5185\u6709\u6548\u6210\u4ea4\u91cf\u5929\u6570\uff0c\u4e0d\u542b\u57fa\u65e5"
+          },
+          "volume_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Ratio",
+            "description": "\u5f53\u65e5\u6210\u4ea4\u91cf\u9664\u4ee5\u524d N \u65e5\u5747\u91cf"
+          },
+          "volume_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Percentile",
+            "description": "\u5f53\u65e5\u5728\u542b\u5f53\u65e5 N \u65e5\u5185\u6210\u4ea4\u91cf\u7684\u5347\u5e8f\u5e73\u5747\u79e9\u767e\u5206\u4f4d"
+          },
+          "up_down_volume_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up Down Volume Ratio",
+            "description": "\u4e0a\u6da8\u65e5\u5747\u91cf\u9664\u4ee5\u4e0b\u8dcc\u65e5\u5747\u91cf\uff0c\u5e73\u76d8\u4e0d\u5165\u7ec4"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "up_days",
+          "down_days",
+          "efficiency",
+          "volatility_pct",
+          "best_date",
+          "best_day_pct",
+          "without_best_pct",
+          "overnight_pct",
+          "intraday_pct",
+          "max_drawdown_pct",
+          "peak_date",
+          "trough_date",
+          "recovery_date",
+          "recovery_days",
+          "end_drawdown_pct",
+          "volume_days",
+          "volume_ratio",
+          "volume_percentile",
+          "up_down_volume_ratio"
+        ],
+        "title": "ProfilePath"
+      },
+      "ProfilePosition": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank",
+            "description": "\u4ece\u5927\u5230\u5c0f\uff0c\u5e76\u5217\u53d6\u6700\u5c0f\u540d\u6b21"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile",
+            "description": "\u5347\u5e8f\u5e73\u5747\u79e9\u767e\u5206\u4f4d\uff0c\u81f3\u5c11\u4e24\u9879\u6709\u6548"
+          },
+          "median_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Delta",
+            "description": "\u672c\u503c\u51cf\u540c\u7ec4\u4e2d\u4f4d\u6570\uff0c\u81f3\u5c11\u4e24\u9879\u6709\u6548\uff1b\u6da8\u8dcc\u5e45\u5dee\u7684\u5355\u4f4d\u4e3a\u767e\u5206\u70b9"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "rank",
+          "percentile",
+          "median_delta"
+        ],
+        "title": "ProfilePosition"
+      },
+      "ProfileReport": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "current",
+              "frozen",
+              "historical"
+            ],
+            "title": "Basis"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "unclassified": {
+            "type": "integer",
+            "title": "Unclassified"
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected",
+            "description": "\u5206\u9875\u524d\u8bf7\u6c42\u5c55\u793a\u7684\u4ee3\u7801\u6570\u91cf\uff0c\u663e\u5f0f\u4ee3\u7801\u5305\u62ec\u8303\u56f4\u5916\u5bf9\u8c61"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ProfileGroup"
+          },
+          "industries": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileGroup"
+            },
+            "type": "array",
+            "title": "Industries"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "basis",
+          "total",
+          "matched",
+          "unclassified",
+          "selected",
+          "offset",
+          "limit",
+          "truncated",
+          "scope",
+          "industries",
+          "reference",
+          "rows"
+        ],
+        "title": "ProfileReport"
+      },
+      "ProfileReturnPosition": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank",
+            "description": "\u4ece\u5927\u5230\u5c0f\uff0c\u5e76\u5217\u53d6\u6700\u5c0f\u540d\u6b21"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile",
+            "description": "\u5347\u5e8f\u5e73\u5747\u79e9\u767e\u5206\u4f4d\uff0c\u81f3\u5c11\u4e24\u9879\u6709\u6548"
+          },
+          "median_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Delta",
+            "description": "\u672c\u503c\u51cf\u540c\u7ec4\u4e2d\u4f4d\u6570\uff0c\u81f3\u5c11\u4e24\u9879\u6709\u6548\uff1b\u6da8\u8dcc\u5e45\u5dee\u7684\u5355\u4f4d\u4e3a\u767e\u5206\u70b9"
+          },
+          "paired": {
+            "type": "integer",
+            "title": "Paired",
+            "description": "\u4e24\u6bb5\u5747\u53ef\u5224\u65ad\u4e14\u4e24\u6bb5\u671f\u672b\u540c\u7ec4\u7684\u4eba\u6570"
+          },
+          "percentile_change_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile Change Pp",
+            "description": "\u5728\u540c\u4e00\u6279\u53ef\u6bd4\u6210\u5458\u5185\uff0c\u672c\u6bb5\u767e\u5206\u4f4d\u51cf\u524d\u6bb5\u767e\u5206\u4f4d"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "rank",
+          "percentile",
+          "median_delta",
+          "paired",
+          "percentile_change_pp"
+        ],
+        "title": "ProfileReturnPosition"
+      },
+      "ProfileRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "in_scope": {
+            "type": "boolean",
+            "title": "In Scope"
+          },
+          "matched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "columns": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProfileColumn"
+            },
+            "type": "object",
+            "title": "Columns"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "in_scope",
+          "matched",
+          "close",
+          "columns",
+          "windows"
+        ],
+        "title": "ProfileRow"
+      },
+      "ProfileSwings": {
+        "properties": {
+          "reversal_pct": {
+            "type": "number",
+            "title": "Reversal Pct"
+          },
+          "direction": {
+            "type": "integer",
+            "title": "Direction"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure"
+          },
+          "completed": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileLeg"
+            },
+            "type": "array",
+            "title": "Completed"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileLeg"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_extreme_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Extreme Date"
+          },
+          "start_confirmed": {
+            "type": "boolean",
+            "title": "Start Confirmed",
+            "description": "\u672a\u5b8c\u6210\u6bb5\u7684\u8d77\u70b9\u662f\u5426\u4e3a\u786e\u8ba4\u8f6c\u6298"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reversal_pct",
+          "direction",
+          "structure",
+          "completed",
+          "current",
+          "current_extreme_date",
+          "start_confirmed"
+        ],
+        "title": "ProfileSwings"
+      },
+      "ProfileWindow": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "previous_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Start Date"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "previous_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Return Pct"
+          },
+          "change_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pp",
+            "description": "\u6700\u8fd1 N \u65e5\u6da8\u8dcc\u5e45\u51cf\u7d27\u90bb\u524d N \u65e5\u6da8\u8dcc\u5e45"
+          },
+          "reference_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Pp"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ProfileReturnPosition"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileReturnPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Date",
+            "description": "\u6700\u8fd1 N+1 \u4e2a\u6536\u76d8\u4e2d\u7b2c\u4e00\u4e2a\u7f3a\u53e3\uff0c\u65e5\u5386\u4e0d\u8db3\u65f6\u770b start_date"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePath"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSwings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "start_date",
+          "previous_start_date",
+          "return_pct",
+          "previous_return_pct",
+          "change_pp",
+          "reference_pp",
+          "scope",
+          "industry",
+          "missing_date",
+          "path",
+          "swings"
+        ],
+        "title": "ProfileWindow"
+      },
       "ProgramAnalysis": {
         "properties": {
+          "only": {
+            "type": "boolean",
+            "title": "Only",
+            "description": "\u53ea\u505a\u4e13\u9879\u5206\u6790\uff0c\u4fdd\u7559\u622a\u6b62\u65e5\u540d\u5355\u4e0e\u8986\u76d6\uff0c\u7701\u53bb\u4e3b\u4e8b\u4ef6\u8def\u5f84\u548c\u5386\u53f2\u660e\u7ec6",
+            "default": false
+          },
+          "audit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConditionAudit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profiles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "factors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactorOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "similar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimilarOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timeline": {
             "type": "boolean",
             "title": "Timeline",
@@ -7548,6 +10053,19 @@
             "type": "array",
             "title": "Execution"
           },
+          "engine_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Version",
+            "description": "\u751f\u6210\u7ed3\u679c\u7684\u8f6f\u4ef6\u7248\u672c"
+          },
           "analysis": {
             "anyOf": [
               {
@@ -7791,6 +10309,16 @@
             "title": "Title",
             "default": "\u65e5\u7ebf\u7814\u7a76\u7a0b\u5e8f"
           },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lookback_days": {
             "type": "integer",
             "maximum": 252.0,
@@ -7834,6 +10362,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/MinuteInput"
+                },
+                {
+                  "$ref": "#/components/schemas/SeriesInput"
                 }
               ],
               "discriminator": {
@@ -7843,6 +10374,7 @@
                   "minute": "#/components/schemas/MinuteInput",
                   "moneyflow": "#/components/schemas/MoneyflowInput",
                   "period": "#/components/schemas/PeriodInput",
+                  "series": "#/components/schemas/SeriesInput",
                   "valuation": "#/components/schemas/ValuationInput"
                 }
               }
@@ -7973,6 +10505,57 @@
         "title": "ProgramTemplate",
         "description": "\u6a21\u677f\u8f7d\u5165\u8ba1\u7b97\u6b65\u9aa4\uff0c\u4e8b\u4ef6\u7531\u4f7f\u7528\u8005\u660e\u786e\u586b\u5199\u3002"
       },
+      "ResearchNote": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question",
+            "description": "\u672c\u6b21\u60f3\u9a8c\u8bc1\u7684\u95ee\u9898"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Revision",
+            "description": "\u8c03\u7528\u65b9\u5b9a\u4e49\u7684\u5b9e\u9a8c\u7248\u672c\uff0c\u4e0e\u8f6f\u4ef6\u7248\u672c\u72ec\u7acb"
+          },
+          "counterevidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterevidence",
+            "description": "\u4ec0\u4e48\u89c2\u5bdf\u4f1a\u524a\u5f31\u8be5\u5047\u8bbe"
+          },
+          "sources": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Sources",
+            "description": "\u53ef\u6838\u5bf9\u7684\u6570\u636e\u6765\u6e90\u6216\u4e0a\u6b21\u5b9e\u9a8c\u7684\u6458\u8981\u6807\u8bc6\uff0c\u4ec5\u5b58\u6587\u672c"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question",
+          "revision"
+        ],
+        "title": "ResearchNote",
+        "description": "\u4ec5\u968f\u7a0b\u5e8f\u5b58\u6863\uff0c\u4e0d\u53c2\u4e0e\u4efb\u4f55\u8ba1\u7b97\u6216\u9009\u6837\u3002"
+      },
       "ResearchProgram": {
         "properties": {
           "universe": {
@@ -8063,6 +10646,16 @@
             "title": "Title",
             "default": "\u65e5\u7ebf\u7814\u7a76\u7a0b\u5e8f"
           },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lookback_days": {
             "type": "integer",
             "maximum": 252.0,
@@ -8106,6 +10699,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/MinuteInput"
+                },
+                {
+                  "$ref": "#/components/schemas/SeriesInput"
                 }
               ],
               "discriminator": {
@@ -8115,6 +10711,7 @@
                   "minute": "#/components/schemas/MinuteInput",
                   "moneyflow": "#/components/schemas/MoneyflowInput",
                   "period": "#/components/schemas/PeriodInput",
+                  "series": "#/components/schemas/SeriesInput",
                   "valuation": "#/components/schemas/ValuationInput"
                 }
               }
@@ -8247,6 +10844,56 @@
       },
       "ResearchReport": {
         "properties": {
+          "audit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuditReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profiles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "factors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactorReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "similar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimilarReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "comparisons": {
             "items": {
               "$ref": "#/components/schemas/RuleReport"
@@ -8301,6 +10948,97 @@
           "explanations"
         ],
         "title": "ResearchReport"
+      },
+      "RuleAudit": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "standalone": {
+            "$ref": "#/components/schemas/AuditComparison",
+            "description": "\u53ea\u52a0\u6b64\u6761\u4ef6"
+          },
+          "funnel": {
+            "$ref": "#/components/schemas/AuditComparison",
+            "description": "\u524d\u9762\u6761\u4ef6\u90fd\u660e\u786e\u901a\u8fc7\u540e\u52a0\u5165\u6b64\u6761\u4ef6"
+          },
+          "marginal": {
+            "$ref": "#/components/schemas/AuditComparison",
+            "description": "\u5176\u4ed6\u6761\u4ef6\u90fd\u660e\u786e\u901a\u8fc7\u540e\u52a0\u56de\u6b64\u6761\u4ef6\uff0cremoved \u662f\u4ec5\u6b64\u9879\u672a\u901a\u8fc7\u7684\u6837\u672c"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "standalone",
+          "funnel",
+          "marginal"
+        ],
+        "title": "RuleAudit"
+      },
+      "RuleOverlap": {
+        "properties": {
+          "left": {
+            "type": "string",
+            "title": "Left"
+          },
+          "right": {
+            "type": "string",
+            "title": "Right"
+          },
+          "known": {
+            "type": "integer",
+            "title": "Known"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          },
+          "both_kept": {
+            "type": "integer",
+            "title": "Both Kept"
+          },
+          "both_removed": {
+            "type": "integer",
+            "title": "Both Removed"
+          },
+          "only_left_removed": {
+            "type": "integer",
+            "title": "Only Left Removed"
+          },
+          "only_right_removed": {
+            "type": "integer",
+            "title": "Only Right Removed"
+          },
+          "overlap_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlap Pct",
+            "description": "\u5728\u5171\u540c\u53ef\u5224\u65ad\u4e8b\u4ef6\u5185\uff0c\u4e24\u8005\u90fd\u5254\u9664\u7684\u6570\u91cf\u5360\u81f3\u5c11\u4e00\u9879\u5254\u9664\u6570\u91cf\u7684\u767e\u5206\u6bd4"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "known",
+          "unknown",
+          "both_kept",
+          "both_removed",
+          "only_left_removed",
+          "only_right_removed",
+          "overlap_pct"
+        ],
+        "title": "RuleOverlap"
       },
       "RuleReport": {
         "properties": {
@@ -8448,6 +11186,588 @@
         ],
         "title": "SavedTrendSearch"
       },
+      "SegmentDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SegmentStats"
+          },
+          "market": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Market"
+          },
+          "groups": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SegmentStats"
+            },
+            "type": "object",
+            "title": "Groups"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "eligible",
+          "scope",
+          "market",
+          "groups"
+        ],
+        "title": "SegmentDay"
+      },
+      "SegmentDefinition": {
+        "properties": {
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "\u5f15\u7528\u5df2\u6709\u5e03\u5c14\u6b65\u9aa4\uff0c\u6309\u5f53\u65e5\u53d6\u503c\u5224\u65ad\u6210\u5458\u8eab\u4efd"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SegmentPeriod"
+                },
+                "type": "array",
+                "maxItems": 100000,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members",
+            "description": "\u81ea\u5e26\u5b8c\u6574\u540d\u518c\uff0c\u5fc5\u987b\u6ce8\u660e source\u3002start\u3001end \u5747\u5305\u542b\uff0cend \u7559\u7a7a\u6301\u7eed\u751f\u6548\u3002"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SegmentDefinition"
+      },
+      "SegmentLink": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "relative_correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Correlation"
+          },
+          "breadth_correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breadth Correlation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "days",
+          "relative_correlation",
+          "breadth_correlation"
+        ],
+        "title": "SegmentLink"
+      },
+      "SegmentOptions": {
+        "properties": {
+          "groups": {
+            "patternProperties": {
+              "^\\S(?:.*\\S)?$": {
+                "$ref": "#/components/schemas/SegmentDefinition"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Groups"
+          },
+          "window": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Window",
+            "description": "\u622a\u81f3\u6bcf\u4e2a\u4ea4\u6613\u65e5\u6536\u76d8\u7684\u6eda\u52a8\u6da8\u8dcc\u5e45\u7a97\u53e3",
+            "default": 1
+          },
+          "market": {
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Market",
+            "description": "\u7528\u4e8e\u540c\u65e5\u5bf9\u7167\u7684\u5e02\u573a\u73af\u5883\u53d8\u91cf\u522b\u540d"
+          },
+          "daily": {
+            "type": "boolean",
+            "title": "Daily",
+            "description": "\u8fd4\u56de\u56de\u770b\u671f\u9010\u65e5\u5206\u7ec4\u7edf\u8ba1",
+            "default": false
+          },
+          "overlaps": {
+            "type": "boolean",
+            "title": "Overlaps",
+            "description": "\u8fd4\u56de\u622a\u6b62\u65e5\u5404\u7ec4\u4e24\u4e24\u4ea4\u96c6\u4e0e\u5e76\u96c6",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "title": "SegmentOptions"
+      },
+      "SegmentOverlap": {
+        "properties": {
+          "left": {
+            "type": "string",
+            "title": "Left"
+          },
+          "right": {
+            "type": "string",
+            "title": "Right"
+          },
+          "known": {
+            "type": "integer",
+            "title": "Known"
+          },
+          "intersection": {
+            "type": "integer",
+            "title": "Intersection"
+          },
+          "union": {
+            "type": "integer",
+            "title": "Union"
+          },
+          "overlap_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlap Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "known",
+          "intersection",
+          "union",
+          "overlap_pct"
+        ],
+        "title": "SegmentOverlap"
+      },
+      "SegmentPeriod": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "start"
+        ],
+        "title": "SegmentPeriod"
+      },
+      "SegmentReport": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "current",
+              "frozen",
+              "historical"
+            ],
+            "title": "Basis"
+          },
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SegmentStats"
+          },
+          "market": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Market"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentSummary"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "overlaps": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentOverlap"
+            },
+            "type": "array",
+            "title": "Overlaps"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "first_date",
+          "days",
+          "basis",
+          "window",
+          "scope",
+          "market",
+          "groups",
+          "notes"
+        ],
+        "title": "SegmentReport"
+      },
+      "SegmentStats": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "\u5f53\u65e5\u660e\u786e\u5c5e\u4e8e\u6b64\u7ec4\u4e14\u5728\u7814\u7a76\u8303\u56f4\u5185\u7684\u6210\u5458\u6570"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "description": "\u7814\u7a76\u8303\u56f4\u5185\u65e0\u6cd5\u5224\u65ad\u5206\u7ec4\u6761\u4ef6\u7684\u80a1\u7968\u6570"
+          },
+          "outside": {
+            "type": "integer",
+            "title": "Outside",
+            "description": "\u81ea\u5e26\u540d\u518c\u5f53\u65e5\u751f\u6548\u4f46\u4e0d\u5728\u7814\u7a76\u8303\u56f4\u5185\u7684\u80a1\u7968\u6570"
+          },
+          "evaluated": {
+            "type": "integer",
+            "title": "Evaluated"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Pct"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          },
+          "relative_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Pp",
+            "description": "\u7ec4\u5185\u4e2d\u4f4d\u6da8\u8dcc\u5e45\u51cf\u540c\u65e5\u539f\u8303\u56f4\u4e2d\u4f4d\u6da8\u8dcc\u5e45"
+          },
+          "max_gain_share_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Gain Share Pct"
+          },
+          "paired": {
+            "type": "integer",
+            "title": "Paired",
+            "description": "\u672c\u65e5\u3001\u524d\u4e00\u4e2a\u7814\u7a76\u4ea4\u6613\u65e5\u5747\u5728\u7ec4\u5185\u4e14\u4e24\u4e2a\u6eda\u52a8\u7a97\u53e3\u5747\u5b8c\u6574\u7684\u6210\u5458\u6570"
+          },
+          "became_positive": {
+            "type": "integer",
+            "title": "Became Positive"
+          },
+          "ceased_positive": {
+            "type": "integer",
+            "title": "Ceased Positive"
+          },
+          "breadth_delta_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breadth Delta Pp",
+            "description": "\u540c\u4e00\u6279\u53ef\u6bd4\u6210\u5458\u7684\u4e0a\u6da8\u5360\u6bd4\u8f83\u524d\u4e00\u4ea4\u6613\u65e5\u53d8\u5316"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "unknown",
+          "outside",
+          "evaluated",
+          "matched",
+          "available",
+          "positive",
+          "positive_pct",
+          "median_return_pct",
+          "relative_pp",
+          "max_gain_share_pct",
+          "paired",
+          "became_positive",
+          "ceased_positive",
+          "breadth_delta_pp"
+        ],
+        "title": "SegmentStats"
+      },
+      "SegmentSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expression"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/SegmentStats"
+          },
+          "valid_days": {
+            "type": "integer",
+            "title": "Valid Days"
+          },
+          "stronger_days": {
+            "type": "integer",
+            "title": "Stronger Days"
+          },
+          "mean_relative_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Relative Pp"
+          },
+          "mean_positive_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Positive Pct"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentLink"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "rule",
+          "expression",
+          "latest",
+          "valid_days",
+          "stronger_days",
+          "mean_relative_pp",
+          "mean_positive_pct",
+          "links"
+        ],
+        "title": "SegmentSummary"
+      },
       "Sensitivity": {
         "properties": {
           "parameter": {
@@ -8512,6 +11832,96 @@
           "validation_mean_abs_change_pp"
         ],
         "title": "Sensitivity"
+      },
+      "SeriesInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "series",
+            "title": "Kind"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source",
+            "description": "\u5e8f\u5217\u6765\u6e90\u6216\u7248\u672c\u8bf4\u660e\uff0c\u7528\u4e8e\u590d\u6838\uff0c\u4e0d\u636e\u6b64\u4e0b\u8f7d\u6570\u636e"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "\u539f\u503c\u5355\u4f4d\uff0c\u4ec5\u8bb0\u5f55\uff0c\u4e0d\u505a\u6362\u7b97"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRow"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "minItems": 1,
+            "title": "Rows",
+            "description": "\u6309\u80a1\u7968\u4ee3\u7801\u548c\u53ef\u89c1\u65e5\u7cbe\u786e\u5339\u914d\uff0c\u6bcf\u4e2a\u80a1\u7968\u65e5\u6700\u591a\u4e00\u6761\u3002\u4e0d\u5411\u524d\u6216\u5411\u540e\u586b\u5145\u3002"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "rows"
+        ],
+        "title": "SeriesInput"
+      },
+      "SeriesRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Symbol"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "\u8be5\u6570\u503c\u7684\u539f\u59cb\u89c2\u6d4b\u65e5"
+          },
+          "available_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Available Date",
+            "description": "\u622a\u81f3\u8be5\u4ea4\u6613\u65e5\u6536\u76d8\u5df2\u53ef\u89c1\u3002\u4ec5\u5728\u8fd9\u4e00\u5929\u5339\u914d\uff0c\u76d8\u540e\u624d\u6536\u5230\u7684\u8bb0\u5f55\u8bf7\u586b\u4e0b\u4e00\u53ef\u7528\u4ea4\u6613\u65e5"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "\u6709\u9650\u6570\u503c\u6216 null\uff0c\u7f3a\u5931\u4e0d\u8865\u96f6"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "date",
+          "available_date",
+          "value"
+        ],
+        "title": "SeriesRow"
       },
       "SettingsFactsResponse": {
         "properties": {
@@ -8617,6 +12027,353 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsUpdateRequest"
+      },
+      "SimilarCase": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Fields"
+          },
+          "distance": {
+            "type": "number",
+            "title": "Distance"
+          },
+          "price_rmse_pp": {
+            "type": "number",
+            "title": "Price Rmse Pp"
+          },
+          "volume_rmse_pp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Rmse Pp"
+          },
+          "field_deltas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Field Deltas"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/MatchOutcome"
+            },
+            "type": "array",
+            "title": "Outcomes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "date",
+          "start_date",
+          "fields",
+          "distance",
+          "price_rmse_pp",
+          "volume_rmse_pp",
+          "field_deltas",
+          "outcomes"
+        ],
+        "title": "SimilarCase"
+      },
+      "SimilarOptions": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Reference",
+            "description": "\u7814\u7a76\u8303\u56f4\u5185\u7684\u53c2\u7167\u4ee3\u7801\uff0c\u53c2\u7167\u65e5\u4e3a\u7a0b\u5e8f\u622a\u6b62\u65e5"
+          },
+          "window": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 2.0,
+            "title": "Window",
+            "description": "\u4ee5 N \u6b21\u590d\u6743\u6536\u76d8\u53d8\u5316\u4e3a\u4ef7\u683c\u8def\u5f84"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "current",
+              "history"
+            ],
+            "title": "Mode",
+            "default": "history"
+          },
+          "price_scale": {
+            "type": "number",
+            "maximum": 1000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Price Scale",
+            "description": "\u5355\u65e5\u6da8\u8dcc\u5dee\u591a\u5c11\u4e2a\u767e\u5206\u70b9\u7b97 1 \u4e2a\u8ddd\u79bb\u5355\u4f4d",
+            "default": 1
+          },
+          "volume_scale": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Scale",
+            "description": "\u53ef\u9009\u3002\u91cf\u5360\u5404\u81ea\u7a97\u53e3\u5747\u91cf\u7684\u767e\u5206\u6570\u5dee\uff0c\u4ee5\u767e\u5206\u70b9\u4e3a\u5c3a\u5ea6"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "number",
+              "maximum": 1000000000000.0,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "object",
+            "maxProperties": 12,
+            "title": "Fields",
+            "description": "\u622a\u6b62\u65f6\u70b9\u7684\u6570\u503c\u53d8\u91cf\u4e0e\u5c3a\u5ea6\u3002\u9002\u5408\u5e02\u573a\u73af\u5883\u3001\u884c\u4e1a\u4f4d\u7f6e\u53ca\u6362\u624b\u7b49"
+          },
+          "same_industry": {
+            "type": "boolean",
+            "title": "Same Industry",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "\u4ec5\u5728\u6bd4\u8f83\u8ddd\u79bb\u540e\u622a\u53d6\uff0c\u672a\u6765\u8868\u73b0\u4e0d\u53c2\u4e0e\u9009\u53d6",
+            "default": 20
+          },
+          "one_per_symbol": {
+            "type": "boolean",
+            "title": "One Per Symbol",
+            "description": "\u5386\u53f2\u4e2d\u6bcf\u53ea\u80a1\u7968\u53ea\u53d6\u8ddd\u79bb\u6700\u8fd1\u7684\u4e00\u6b21",
+            "default": false
+          },
+          "max_distance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Distance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "window"
+        ],
+        "title": "SimilarOptions"
+      },
+      "SimilarReport": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "history",
+              "current"
+            ],
+            "title": "Mode"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/MatchEvidence"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates"
+          },
+          "excluded_time": {
+            "type": "integer",
+            "title": "Excluded Time",
+            "description": "\u547d\u4e2d\u4f46\u7a97\u53e3\u6216\u540e\u7eed\u8def\u5f84\u4e0e\u53c2\u7167\u533a\u95f4\u91cd\u53e0"
+          },
+          "excluded_industry": {
+            "type": "integer",
+            "title": "Excluded Industry"
+          },
+          "missing_industry": {
+            "type": "integer",
+            "title": "Missing Industry"
+          },
+          "missing_values": {
+            "type": "integer",
+            "title": "Missing Values"
+          },
+          "comparable": {
+            "type": "integer",
+            "title": "Comparable"
+          },
+          "within_distance": {
+            "type": "integer",
+            "title": "Within Distance"
+          },
+          "distinct_symbols": {
+            "type": "integer",
+            "title": "Distinct Symbols"
+          },
+          "returned": {
+            "type": "integer",
+            "title": "Returned"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCase"
+            },
+            "type": "array",
+            "title": "Cases"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "reference",
+          "candidates",
+          "excluded_time",
+          "excluded_industry",
+          "missing_industry",
+          "missing_values",
+          "comparable",
+          "within_distance",
+          "distinct_symbols",
+          "returned",
+          "truncated",
+          "cases",
+          "windows",
+          "notes"
+        ],
+        "title": "SimilarReport"
+      },
+      "SimilarWindow": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "negative": {
+            "type": "integer",
+            "title": "Negative"
+          },
+          "flat": {
+            "type": "integer",
+            "title": "Flat"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          },
+          "mean_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "complete",
+          "missing",
+          "positive",
+          "negative",
+          "flat",
+          "median_return_pct",
+          "mean_return_pct"
+        ],
+        "title": "SimilarWindow"
       },
       "SourcePlan": {
         "properties": {
@@ -10442,6 +14199,68 @@
           "close"
         ],
         "title": "TrendPricePoint"
+      },
+      "TrendProgramRequest": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendSearchQuery"
+              },
+              {
+                "$ref": "#/components/schemas/TrendSearchResult"
+              },
+              {
+                "$ref": "#/components/schemas/TrendSummary"
+              }
+            ],
+            "title": "Source",
+            "description": "\u539f\u8d8b\u52bf\u7b5b\u9009\u8bf7\u6c42\u3001\u5b8c\u6574\u7ed3\u679c\u6216\u542b query \u7684\u7cbe\u7b80\u7ed3\u679c\u3002\u59cb\u7ec8\u4f7f\u7528\u539f\u7b5b\u9009\u8303\u56f4"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "screen",
+              "audit"
+            ],
+            "title": "Mode",
+            "description": "screen \u5c06\u5168\u90e8\u6761\u4ef6\u4f5c\u4e3a\u4e8b\u4ef6\uff1baudit \u4ee5\u6709\u884c\u60c5\u7684\u80a1\u7968\u65e5\u4e3a\u57fa\u7840\u6838\u5bf9\u6761\u4ef6\u8d21\u732e",
+            "default": "screen"
+          },
+          "lookback_days": {
+            "type": "integer",
+            "maximum": 252.0,
+            "minimum": 1.0,
+            "title": "Lookback Days",
+            "description": "\u542b\u622a\u6b62\u65e5\u7684\u7814\u7a76\u5929\u6570\uff0c\u9ed8\u8ba4\u53ea\u6838\u5bf9\u622a\u6b62\u65e5",
+            "default": 1
+          },
+          "windows": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 120.0,
+                  "minimum": 1.0
+                },
+                "type": "array",
+                "maxItems": 8,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windows",
+            "description": "\u53ef\u9009\u7684\u540e\u7eed\u4ea4\u6613\u65e5\u7a97\u53e3\uff0c\u4e0d\u4f1a\u5ef6\u540e\u622a\u6b62\u65e5"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "TrendProgramRequest"
       },
       "TrendSearchComparison": {
         "properties": {

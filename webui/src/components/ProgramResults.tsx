@@ -4,21 +4,26 @@ import { Link } from "react-router-dom";
 import type { ProgramResult, ProgramRow, ResearchProgram } from "../api/client";
 import { downloadJson } from "../lib/download";
 import { number, percent } from "../lib/format";
-import { barNames } from "../lib/program";
-import { conditionLabel, fieldValue, SAMPLE_LABELS } from "../lib/study";
+import { inputLabel, ProgramReadings, reading } from "./ProgramReadings";
+import { conditionLabel, SAMPLE_LABELS } from "../lib/study";
 import { pathLabels, ProgramPaths, RowPaths } from "./ProgramPaths";
 import { ProgramReport } from "./ProgramReport";
+import { AuditResults } from "./ProgramAudit";
+import { ProfileResults } from "./ProgramProfiles";
+import { FactorResults } from "./ProgramFactors";
+import { SimilarResults } from "./ProgramSimilar";
+import { SegmentResults } from "./ProgramSegments";
+import { researchTabs } from "./ProgramResearch";
 import { ProgramTimeline, type TimelineView } from "./ProgramTimeline";
 import type { TimelineFollow } from "../lib/follow";
 import { ExecutionEvidence, ExecutionReport } from "./ProgramExecution";
-import { ProgramMarket, marketLabel, marketValue } from "./ProgramMarket";
-import { inputName } from "./ProgramDimensions";
+import { ProgramMarket } from "./ProgramMarket";
 import { ProgramTrials, parameters } from "./ProgramTrials";
 import "../styles/program-dimension-results.css";
 import { Button, Empty, Notice } from "./ui";
 
 export type ProgramView = {
-  tab: "current" | "history" | "timeline" | "analysis" | "checks" | "sweep" | "market" | "execution";
+  tab: "current" | "history" | "timeline" | "analysis" | "checks" | "sweep" | "market" | "execution" | typeof researchTabs[number][0];
   search: string;
   page: number;
   selected?: string;
@@ -33,31 +38,6 @@ function status(row: Check) {
   return row.matched ? "命中" : "未命中";
 }
 const pageSize = 12;
-function metricFor(program: ResearchProgram, key: string) {
-  return program.metrics && Object.hasOwn(program.metrics, key) ? program.metrics[key] : null;
-}
-
-function inputLabel(program: ResearchProgram, key: string) {
-  const market = program.market && Object.hasOwn(program.market, key) && program.market[key];
-  if (market) return marketLabel(market);
-  const input = program.inputs && Object.hasOwn(program.inputs, key) && program.inputs[key];
-  if (!input) return undefined;
-  const name = inputName(input);
-  if (input.kind === "period") return `前 ${input.window} ${input.period === "week" ? "周" : "月"} · ${name}`;
-  if (input.kind === "minute") return `${input.start}–${input.end} · ${input.freq} 分钟柱 · ${name}`;
-  return name;
-}
-
-function reading(row: Row, key: string, program: ResearchProgram) {
-  const value = row.values[key];
-  if (value == null) return "未知";
-  if (typeof value === "boolean") return value ? "成立" : "不成立";
-  const market = program.market && Object.hasOwn(program.market, key) && program.market[key];
-  if (market) return marketValue(market, value);
-  const metric = metricFor(program, key);
-  return metric ? fieldValue(metric.field, value) : number(value, 4);
-}
-
 function Details({
   row,
   program,
@@ -93,21 +73,7 @@ function Details({
           <p>
             事件条件 · <code>{program.event}</code>
           </p>
-          <dl>
-            {Object.entries(row.values).map(([key, value]) => {
-              const metric = metricFor(program, key);
-              const bar = Object.hasOwn(barNames, key) ? barNames[key as keyof typeof barNames] : undefined;
-              return (
-                <div key={key}>
-                  <dt>
-                    {metric ? conditionLabel(metric) : bar ?? key}
-                    <small>{metric || bar ? key : inputLabel(program, key) ?? program.rules?.[key]}</small>
-                  </dt>
-                  <dd title={value == null ? "未知" : String(value)}>{reading(row, key, program)}</dd>
-                </div>
-              );
-            })}
-          </dl>
+          <ProgramReadings row={row} program={program} />
           {peers.length > 0 && (
             <p>参与比较的股票数 · {peers.map(([name, count]) => `${name} ${count} 只`).join(" · ")}</p>
           )}
@@ -132,8 +98,13 @@ export function ProgramResults({
 }) {
   const { coverage, program, analysis } = result;
   const detail = useRef<HTMLDivElement>(null);
+  const only = program.analysis?.only;
+  const research = researchTabs.filter(([key]) => analysis?.[key]);
+  const fallback = only && analysis?.timeline?.length ? "timeline" :
+    only && analysis?.explanations.length ? "checks" :
+    !only && !result.current.length && coverage.events > 0 ? "history" : "current";
   const { tab, page, selected, search }: ProgramView = view ?? {
-    tab: !result.current.length && coverage.events > 0 ? "history" : "current",
+    tab: research[0]?.[0] ?? fallback,
     page: 0,
     search: "",
   };
@@ -156,7 +127,7 @@ export function ProgramResults({
   const active = rows.find((row) => rowKey(row) === selected);
   const metrics = Object.entries(program.metrics ?? {}).slice(0, 3);
   const aliases = [...Object.keys(program.inputs ?? {}), ...Object.keys(program.market ?? {})].slice(0, 3);
-  const additionalTabs: [ProgramView["tab"], string][] = [];
+  const additionalTabs: [ProgramView["tab"], string][] = research.map(([key, title]) => [key, title]);
   if (analysis?.timeline?.length) additionalTabs.push(["timeline", "逐日变化"]);
   if (result.sweep) additionalTabs.push(["sweep", `参数实验 ${result.sweep.trials.length}`]);
   if (result.market?.length || Object.keys(result.scope_daily ?? {}).length) {
@@ -173,6 +144,8 @@ export function ProgramResults({
         <h2>{program.title}</h2>
         <span>
           {result.first_date} 至 {result.as_of}{program.benchmark && ` · 基准 ${program.benchmark}`}
+          {program.note && ` · 实验版本 ${program.note.revision}`}
+          {result.engine_version && ` · kan ${result.engine_version}`}
         </span>
         <Button
           variant="secondary"
@@ -183,6 +156,10 @@ export function ProgramResults({
           下载结果
         </Button>
       </header>
+      {program.note && <div>
+        <p>研究问题 · {program.note.question}</p>
+        {program.note.counterevidence && <p>反证条件 · {program.note.counterevidence}</p>}
+      </div>}
       <div className="program-coverage">
         <section>
           <h3>截止日覆盖</h3>
@@ -226,13 +203,13 @@ export function ProgramResults({
         >
           截止日命中 <b>{coverage.matched}</b>
         </button>
-        <button
+        {!only && <button
           type="button"
           aria-pressed={history}
           onClick={() => onView({ tab: "history", page: 0, search: "" })}
         >
           历史事件 <b>{coverage.events}</b>
-        </button>
+        </button>}
         {hasReport && (
           <button
             type="button"
@@ -261,6 +238,11 @@ export function ProgramResults({
         )}
       </div>
       {tab === "analysis" && analysis && <ProgramReport result={result} report={analysis} />}
+      {tab === "audit" && analysis?.audit && <AuditResults report={analysis.audit} program={program} />}
+      {tab === "profiles" && analysis?.profiles && <ProfileResults report={analysis.profiles} program={program} />}
+      {tab === "factors" && analysis?.factors && <FactorResults report={analysis.factors} program={program} />}
+      {tab === "similar" && analysis?.similar && <SimilarResults report={analysis.similar} />}
+      {tab === "segments" && analysis?.segments && <SegmentResults report={analysis.segments} />}
       {tab === "timeline" && analysis?.timeline && (
         <ProgramTimeline
           days={analysis.timeline}
