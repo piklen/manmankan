@@ -155,6 +155,8 @@ def test_data_preparation_retries_calendar_after_first_connection_failure(client
             raise response
         return response
 
+    # 提供市场范围，本例只考察首次交易日历失败后的恢复。
+    monkeypatch.setattr("kan.service.trend_search.resolve_study_members", lambda *_: [("000001", "样本")])
     monkeypatch.setattr(trading_calendar, "_trade_dates_memo", None)
     monkeypatch.setattr(trading_calendar, "_read_cache", lambda: None)
     monkeypatch.setattr(trading_calendar, "_write_cache", lambda _dates: None)

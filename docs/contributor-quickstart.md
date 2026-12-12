@@ -13,7 +13,7 @@ uv sync --frozen
 npm --prefix webui ci
 git config core.hooksPath .githooks
 uv run kan --help
-uv run kan web
+uv run kan
 ```
 
 中国网络环境的安装和配置见 [中国用户快速开始](china-quickstart.md)。个人镜像、代理、token 和行情不提交到仓库。

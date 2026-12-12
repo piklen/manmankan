@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   ChevronLeft,
@@ -17,10 +17,12 @@ import {
   type DiscoveryResult,
 } from "../api/client";
 import {
+  BreadthBar,
   BreadthHistory,
   ReturnDistribution,
   TransitionList,
 } from "../components/DiscoveryCharts";
+import { Change } from "../components/Quotes";
 import { IndustryStrengthMap } from "../components/IndustryStrengthMap";
 import { DiscoveryEvidence } from "../components/DiscoveryEvidence";
 import { SaveObservation } from "../components/SaveObservation";
@@ -156,30 +158,28 @@ function MarketSummary({ result }: { result: DiscoveryResult }) {
   return (
     <section className="market-summary" aria-label={`${group.name}整体观察`}>
       <div>
-        <span>本期区间涨跌中位数</span>
+        <span>区间涨跌中位数</span>
         <strong>
-          {current.median_return != null && current.median_return > 0
-            ? "+"
-            : ""}
-          {percent(current.median_return, 2)}
+          <Change value={current.median_return} />
         </strong>
         <small>
-          {group.name} · {number(current.available, 0)} 只有效
+          {number(current.available, 0)} / {number(group.total, 0)} 只有效
         </small>
       </div>
       <div>
-        <span>参与度 · 上涨成员占比</span>
+        <span>上涨占比</span>
         <strong>{percent(current.positive_share)}</strong>
         <small>
-          同一批 {number(comparison.available, 0)} 只，较前期{" "}
-          {change(comparison.breadth_delta_pp)} 个百分点
+          {comparison.breadth_delta_pp == null
+            ? "两期共同成员不足"
+            : `同组 ${number(comparison.available, 0)} 只 · 较前期 ${change(comparison.breadth_delta_pp)} 个百分点`}
         </small>
       </div>
+      <BreadthBar stats={current} />
     </section>
   );
 }
 export function DiscoveryPage() {
-  const client = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const returned = location.state as {
@@ -202,6 +202,7 @@ export function DiscoveryPage() {
   const [memberOrder, setMemberOrder] = useState(
     initialView.memberOrder ?? "default",
   );
+  const [showMap, setShowMap] = useState(false);
   const [industrySearch, setIndustrySearch] = useState(
     initialView.industrySearch,
   );
@@ -226,7 +227,7 @@ export function DiscoveryPage() {
     queryKey: ["discovery", submitted],
     queryFn: () => api.discover(submitted),
     staleTime: Infinity,
-    gcTime: Infinity,
+    gcTime: 10 * 60_000,
     retry: false,
   });
   const result = query.data;
@@ -341,7 +342,17 @@ export function DiscoveryPage() {
     industryCounts[industryChange(item)] += 1;
   const window = result?.query.window ?? submitted.window ?? 20;
   const pageRows = listedMembers.slice(page * 12, (page + 1) * 12);
-  const hasData = Boolean(result?.market.current.available);
+  const [partialRevision, setPartialRevision] = useState(0);
+  const sparse =
+    result && result.market.current.missing > result.market.current.available;
+  const recentSession = result?.latest_cached_session;
+  const availableDate =
+    recentSession && recentSession < result!.as_of && recentSession > (result?.common_data_date ?? "")
+      ? recentSession
+      : result?.common_data_date;
+  const hasData =
+    Boolean(result?.market.current.available) &&
+    (!sparse || query.dataUpdatedAt === partialRevision);
   const missingReasons = new Map<string, number>();
   for (const member of result?.members ?? []) {
     if (member.return_pct == null && member.reason)
@@ -361,12 +372,9 @@ export function DiscoveryPage() {
   const dirty = JSON.stringify(inputQuery) !== JSON.stringify(submitted);
 
   const run = (next: DiscoveryQuery) => {
+    setPartialRevision(0);
     restored.current = true;
-    void client.invalidateQueries({
-      queryKey: ["discovery", next],
-      exact: true,
-      refetchType: "none",
-    });
+
     if (scopeRef.current) scopeRef.current.open = false;
     setSubmitted(next);
     setDraft(next);
@@ -386,7 +394,7 @@ export function DiscoveryPage() {
     setIndustry(name);
     if (name)
       requestAnimationFrame(() =>
-        membersRef.current?.scrollIntoView({ block: "start" }),
+        detailRef.current?.scrollIntoView({ block: "start" }),
       );
     setFilter(null);
     setPage(0);
@@ -427,103 +435,102 @@ export function DiscoveryPage() {
     <div className="discovery-page">
       <header className="discovery-heading">
         <h1>市场观察</h1>
-        <div className="observation-controls">
-          <details
-            className="scope-popover"
-            ref={scopeRef}
-            onBlur={(event) => {
-              if (
-                event.relatedTarget &&
-                !event.currentTarget.contains(event.relatedTarget)
-              )
-                event.currentTarget.open = false;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.currentTarget.open = false;
-                event.currentTarget.querySelector("summary")?.focus();
-              }
+        <details
+          className="scope-popover"
+          ref={scopeRef}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <summary>
+            <CalendarDays size={15} />
+            <span>
+              {
+                { all: "全部 A 股", personal: "个人池", codes: "指定股票" }[
+                  submitted.universe
+                ]
+              }{" "}
+              ·{" "}
+              <strong>{result?.as_of || submitted.as_of || "最近收盘"}</strong>
+            </span>
+            <ChevronRight size={13} />
+          </summary>
+          <form
+            className="discovery-toolbar"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!invalidCodes) run(inputQuery);
             }}
           >
-            <summary>
-              <CalendarDays size={15} />
-              <span>
-                {result?.market.name ?? "观察范围"} · 截至{" "}
-                <strong>
-                  {result?.as_of || submitted.as_of || "最近收盘"}
-                </strong>
-              </span>
-              <ChevronRight size={13} />
-            </summary>
-            <form
-              className="discovery-toolbar"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!invalidCodes) run(inputQuery);
-              }}
-            >
-              <label>
-                观察范围
-                <select
-                  value={draft.universe}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      universe: event.target
-                        .value as DiscoveryQuery["universe"],
-                      industries: [],
-                    })
-                  }
-                >
-                  <option value="all">全部 A 股</option>
-                  <option value="personal">我的股票池</option>
-                  <option value="codes">指定股票</option>
-                </select>
-              </label>
-
-              <label>
-                截至日期
-                <input
-                  type="date"
-                  aria-label="观察截至日期"
-                  value={draft.as_of ?? ""}
-                  onChange={(event) =>
-                    setDraft({ ...draft, as_of: event.target.value || null })
-                  }
-                />
-                <small>留空使用最近完整交易日</small>
-              </label>
-              <Button
-                variant="secondary"
-                type="submit"
-                disabled={Boolean(invalidCodes) || query.isFetching}
+            <label>
+              观察范围
+              <select
+                value={draft.universe}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    universe: event.target.value as DiscoveryQuery["universe"],
+                    industries: [],
+                  })
+                }
               >
-                <RefreshCw
-                  size={15}
-                  className={query.isFetching ? "spin" : ""}
+                <option value="all">全部 A 股</option>
+                <option value="personal">我的股票池</option>
+                <option value="codes">指定股票</option>
+              </select>
+            </label>
+
+            <label>
+              截至日期
+              <input
+                type="date"
+                aria-label="观察截至日期"
+                value={draft.as_of ?? ""}
+                onChange={(event) =>
+                  setDraft({ ...draft, as_of: event.target.value || null })
+                }
+              />
+              <small>留空使用最近完整交易日</small>
+            </label>
+            <Button
+              variant="secondary"
+              type="submit"
+              disabled={Boolean(invalidCodes) || query.isFetching}
+            >
+              <RefreshCw size={15} className={query.isFetching ? "spin" : ""} />
+              {query.isFetching ? "正在观察" : "应用范围"}
+            </Button>
+            {draft.universe === "codes" ? (
+              <label className="discovery-code-input">
+                股票代码
+                <input
+                  value={codes}
+                  onChange={(event) => setCodes(event.target.value)}
+                  placeholder="输入 6 位代码，用逗号或空格分隔"
                 />
-                {query.isFetching ? "正在观察" : "应用范围"}
-              </Button>
-              {draft.universe === "codes" ? (
-                <label className="discovery-code-input">
-                  股票代码
-                  <input
-                    value={codes}
-                    onChange={(event) => setCodes(event.target.value)}
-                    placeholder="输入 6 位代码，用逗号或空格分隔"
-                  />
-                  {invalidCodes ? (
-                    <small>请填写有效的 6 位股票代码。</small>
-                  ) : null}
-                </label>
-              ) : null}
-              {dirty && !query.isFetching ? (
-                <p className="discovery-draft-note">
-                  条件已修改，应用范围后更新结果。
-                </p>
-              ) : null}
-            </form>
-          </details>
+                {invalidCodes ? (
+                  <small>请填写有效的 6 位股票代码。</small>
+                ) : null}
+              </label>
+            ) : null}
+            {dirty && !query.isFetching ? (
+              <p className="discovery-draft-note">
+                条件已修改，应用范围后更新结果。
+              </p>
+            ) : null}
+          </form>
+        </details>
+        <div className="observation-controls">
           <fieldset className="window-picker">
             <legend>观察窗口</legend>
             <div role="group" aria-label="切换观察窗口">
@@ -549,53 +556,101 @@ export function DiscoveryPage() {
             disabled={query.isFetching}
             onClick={() => run(submitted)}
           >
-            <RefreshCw size={16} />
+            <RefreshCw size={16} className={query.isFetching ? "spin" : ""} />
           </button>
         </div>
+        {result &&
+          hasData &&
+          !query.error &&
+          (!query.isFetching || refreshingObservation) && (
+            <SaveObservation
+              result={result}
+              industry={null}
+              onRefresh={refreshObservationFacts}
+            />
+          )}
       </header>
       {query.isFetching && !refreshingObservation ? (
         <div className="discovery-loading">
           <Loading>正在从日线汇集分布与变化</Loading>
-          <p>同一批成员、相邻两个观察窗口。首次读取全市场需要一点时间。</p>
+          <p>首次汇总可能需要一点时间。你可以直接搜索股票，或打开自选。</p>
+          <Link className="button button--secondary" to="/watchlist">
+            我的自选
+          </Link>{" "}
           <Link className="discovery-text-link" to="/example">
             先看历史样本 <ArrowRight size={14} />
           </Link>
         </div>
       ) : query.error ? (
-        <Notice error>
-          {errorMessage(query.error)}{" "}
-          <Button variant="ghost" onClick={() => void query.refetch()}>
-            重试
-          </Button>
-          <Link
-            className="button button--secondary"
-            to="/data"
-            state={{ returnTo: "/", discoveryQuery: submitted }}
-          >
-            检查数据配置
-          </Link>
-          <Link className="discovery-text-link" to="/example">
-            先看历史样本 <ArrowRight size={14} />
-          </Link>
-        </Notice>
+        <section className="discovery-empty">
+          <h2>
+            {errorMessage(query.error).includes("缺少完整上市股票名单")
+              ? "第一次用慢慢看，先看看历史样本"
+              : "暂时无法读取这个范围"}
+          </h2>
+          <p>{errorMessage(query.error)}</p>
+          <div className="button-row">
+            <Button variant="ghost" onClick={() => void query.refetch()}>
+              重试
+            </Button>
+            <Link
+              className="button button--secondary"
+              to="/data"
+              state={{ returnTo: "/", discoveryQuery: submitted }}
+            >
+              检查数据配置
+            </Link>
+            <Link className="discovery-text-link" to="/example">
+              先看历史样本 <ArrowRight size={14} />
+            </Link>
+          </div>
+        </section>
       ) : result ? (
         <>
-          {hasData && (
-            <div className="market-front">
-              <MarketSummary result={result} />
-              <BreadthHistory
-                key={result.market.name}
-                group={result.market}
-                window={window}
-              />
-            </div>
-          )}
-          <details className="coverage-details" open={!hasData}>
+          {hasData &&
+            availableDate &&
+            availableDate !== result.as_of && (
+              <div className="market-gap" role="status">
+                <span>
+                  <strong>{result.as_of} 行情不齐</strong> · 本期仅{" "}
+                  {number(result.market.current.available, 0)} /{" "}
+                  {number(result.market.total, 0)}{" "}
+                  只可判断。以下统计只含有效成员。
+                </span>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    run({ ...submitted, as_of: availableDate })
+                  }
+                >
+                  查看本地数据日 {availableDate}
+                </Button>
+                <Link
+                  className="discovery-text-link"
+                  to="/data"
+                  state={{ returnTo: "/", discoveryQuery: submitted }}
+                >
+                  补齐行情 <ArrowRight size={14} />
+                </Link>
+              </div>
+            )}
+          {hasData && <MarketSummary result={result} />}
+          <details
+            className="coverage-details"
+            open={!hasData && !result.market.current.available}
+          >
             <summary>
               数据覆盖 · {number(result.market.current.available, 0)} /{" "}
               {number(result.market.total, 0)} 只可判断 ·{" "}
               {number(result.market.current.missing, 0)} 只资料不足
             </summary>
+            <Link
+              className="discovery-text-link"
+              to="/data"
+              state={{ returnTo: "/", discoveryQuery: submitted }}
+            >
+              更新本次范围的行情 <ArrowRight size={14} />
+            </Link>
             <p>
               本期 {result.current_start} 至 {result.as_of}，前期{" "}
               {result.previous_start} 至 {result.previous_as_of}。
@@ -652,27 +707,31 @@ export function DiscoveryPage() {
             <section className="discovery-empty">
               <Empty
                 title={
-                  result.market.total
-                    ? "这个日期，暂时还看不清整体"
-                    : "这个范围还没有股票"
+                  result.market.current.available
+                    ? "多数股票缺少完整行情"
+                    : result.market.total
+                      ? "所选日期没有完整行情"
+                      : "这个范围还没有股票"
                 }
               >
                 <p>
-                  {result.market.total
-                    ? "本窗口没有可判断的成员。先核对上方原因，再决定补齐行情或选择其他日期。"
-                    : "可以选择全部 A 股，或在数据页添加自己的观察对象。"}
+                  {result.market.current.available
+                    ? `截至 ${result.as_of}，${number(result.market.total, 0)} 只中只有 ${number(result.market.current.available, 0)} 只具备完整窗口。可以先查看较早日期，或更新原范围的行情。`
+                    : result.market.total
+                      ? "更新所选范围的日线，或切换到已有数据的日期。"
+                      : "可以切换到全部 A 股，或在“我的自选”中添加股票。"}
                 </p>
               </Empty>
               <div className="button-row">
-                {result.common_data_date &&
-                result.common_data_date !== result.as_of ? (
+                {availableDate &&
+                availableDate !== result.as_of ? (
                   <Button
                     variant="secondary"
                     onClick={() =>
-                      run({ ...submitted, as_of: result.common_data_date })
+                      run({ ...submitted, as_of: availableDate })
                     }
                   >
-                    查看本地数据日 {result.common_data_date}
+                    查看本地数据日 {availableDate}
                   </Button>
                 ) : null}
                 <Link
@@ -686,7 +745,17 @@ export function DiscoveryPage() {
                   先看历史样本
                 </Link>
               </div>
-              {result.common_data_date ? (
+              {result.market.current.available > 0 && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setPartialRevision(query.dataUpdatedAt)}
+                >
+                  仍查看有效的 {number(result.market.current.available, 0)} 只
+                </Button>
+              )}
+              {availableDate && availableDate !== result.common_data_date ?
+                <p>已下载 {availableDate} 的市场日线。切换后再核对完整窗口内的覆盖。</p> :
+              result.common_data_date ? (
                 <p>
                   本地主要数据日 {result.common_data_date} ·{" "}
                   {number(result.common_data_count, 0)} 只，未自动替换观察日期。
@@ -695,21 +764,117 @@ export function DiscoveryPage() {
             </section>
           ) : (
             <>
+              <div
+                ref={detailRef}
+                className="market-detail"
+                role="region"
+                aria-label={`${industry ?? "整个范围"}分布与成员`}
+              >
+                {industry && (
+                  <div className="industry-detail-head">
+                    <div>
+                      <h2>{industry} · 拆开看</h2>
+                      <p>
+                        {group
+                          ? `${group.total} 只成员，当前 ${group.current.available} 只可判断。`
+                          : "这个行业已不在当前范围中，原观察草稿仍然保留。"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="discovery-text-link"
+                      onClick={() => chooseIndustry(null)}
+                    >
+                      返回整个范围 <X size={15} />
+                    </button>
+                    <SaveObservation
+                      key={industry}
+                      result={result}
+                      industry={industry}
+                      onRefresh={refreshObservationFacts}
+                    />
+                  </div>
+                )}
+                {group && (
+                  <>
+                    <div className="market-front">
+                      <section className="chart-panel">
+                        <header className="panel-heading">
+                          <h2>本期涨跌分布</h2>
+                          <button
+                            type="button"
+                            className="discovery-text-link"
+                            onClick={() => drill(null)}
+                          >
+                            查看 {number(group.total, 0)} 只成员{" "}
+                            <ArrowRight size={14} />
+                          </button>
+                        </header>
+                        <p className="axis-title">
+                          {group.name} · 中间一半在{" "}
+                          {percent(group.current.q25, 2)} 至{" "}
+                          {percent(group.current.q75, 2)} 之间
+                        </p>
+                        <ReturnDistribution
+                          group={group}
+                          active={filter?.kind === "bin" ? filter.key : null}
+                          onSelect={(key, label) =>
+                            drill({ kind: "bin", key, label })
+                          }
+                        />
+                      </section>
+                      <BreadthHistory
+                        key={group.name}
+                        group={group}
+                        window={window}
+                      />
+                    </div>
+                    <details className="period-compare">
+                      <summary>
+                        对比前后两期 · 各 {window} 日，
+                        {number(group.comparison.available, 0)} 只可比较
+                      </summary>
+                      <TransitionList
+                        transitions={group.transitions}
+                        total={group.total}
+                        selected={
+                          filter?.kind === "transition" ? filter.key : null
+                        }
+                        onSelect={(item) =>
+                          drill({
+                            kind: "transition",
+                            key: item.key,
+                            label: item.label,
+                          })
+                        }
+                      />
+                    </details>
+                  </>
+                )}
+              </div>
               <div className="industry-workbench" ref={industriesRef}>
-                <IndustryStrengthMap
-                  groups={result.industries}
-                  selected={industry}
-                  onSelect={chooseIndustry}
-                />
                 <section className="industry-section">
                   <header className="discovery-section-heading">
-                    <div>
-                      <h2>行业剖面</h2>
-                      <p>
-                        相对强度为行业涨跌中位数减原范围中位数（
-                        {percent(result.market.current.median_return, 2)}
-                        ），单位为百分点。
-                      </p>
+                    <h2>行业表现</h2>
+                    <div
+                      className="chart-toggle"
+                      role="group"
+                      aria-label="行业视图"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={!showMap}
+                        onClick={() => setShowMap(false)}
+                      >
+                        行业列表
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={showMap}
+                        onClick={() => setShowMap(true)}
+                      >
+                        强度分布
+                      </button>
                     </div>
                     <div className="list-controls">
                       <select
@@ -752,364 +917,286 @@ export function DiscoveryPage() {
                       </label>
                     </div>
                   </header>
-                  <div className="industry-table-scroll">
-                    <table className="industry-table">
+                  {showMap ? (
+                    <IndustryStrengthMap
+                      groups={industryRows}
+                      selected={industry}
+                      onSelect={chooseIndustry}
+                    />
+                  ) : (
+                    <div className="industry-table-scroll">
+                      <table className="industry-table">
+                        <thead>
+                          <tr>
+                            <th>行业</th>
+                            <th>涨跌中位数</th>
+                            <th title="行业减原范围中位数，单位百分点">
+                              相对范围（百分点）
+                            </th>
+                            <th>上涨占比</th>
+                            <th title="共同成员的上涨占比变化，单位百分点">
+                              较前期（百分点）
+                            </th>
+                            <th>有效家数</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {industryRows.map((item) => (
+                            <tr
+                              key={item.name}
+                              className={
+                                industry === item.name ? "is-selected" : ""
+                              }
+                            >
+                              <td>
+                                <button
+                                  type="button"
+                                  className="industry-select"
+                                  aria-pressed={industry === item.name}
+                                  onClick={() =>
+                                    chooseIndustry(
+                                      industry === item.name ? null : item.name,
+                                    )
+                                  }
+                                >
+                                  <ChevronRight size={15} />
+                                  <strong>{item.name}</strong>
+                                </button>
+                              </td>
+                              <td>
+                                <Change value={item.current.median_return} />
+                              </td>
+                              <td className="strength-number">
+                                {change(item.relative_return_pp, 2)}
+                              </td>
+                              <td>
+                                <div className="industry-breadth">
+                                  <span>
+                                    {percent(item.current.positive_share)}
+                                  </span>
+                                  <i>
+                                    <b
+                                      style={{
+                                        width: `${item.current.positive_share ?? 0}%`,
+                                      }}
+                                    />
+                                  </i>
+                                </div>
+                              </td>
+                              <td>
+                                {change(item.comparison.breadth_delta_pp)}
+                              </td>
+                              <td>
+                                {item.current.available} / {item.total}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {!industryRows.length ? (
+                        <p className="industry-no-results">
+                          没有符合当前名称和条件的行业。
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+                  <p className="chart-note">
+                    相对范围 = 行业涨跌中位数 − 原范围中位数（
+                    {percent(result.market.current.median_return, 2)}
+                    ）。较前期比较同组成员的上涨占比。
+                  </p>
+                </section>
+              </div>
+            </>
+          )}
+          {hasData && (
+            <section className="discovery-members" ref={membersRef}>
+              <header className="discovery-section-heading">
+                <div>
+                  <h2>
+                    {industry ? industry + " · " : ""}股票明细{" "}
+                    <span>{number(listedMembers.length, 0)}</span>
+                  </h2>
+                  <p>
+                    {industry ?? "整个范围"}
+                    {filter ? ` · ${filter.label}` : " · 全部成员"} ·
+                    相对原观察范围中位数{" "}
+                    {percent(result.market.current.median_return, 2)}
+                  </p>
+                </div>
+                <div className="member-heading-actions">
+                  {industry && (
+                    <button
+                      type="button"
+                      className="discovery-text-link"
+                      onClick={() => {
+                        chooseIndustry(null);
+                        industriesRef.current?.scrollIntoView({
+                          block: "start",
+                        });
+                      }}
+                    >
+                      返回行业比较 <ArrowRight size={14} />
+                    </button>
+                  )}
+                  <StrengthOrderSelect
+                    kind="成员"
+                    value={memberOrder}
+                    onChange={(order) => {
+                      setMemberOrder(order);
+                      setPage(0);
+                    }}
+                  />
+                  {filter ? (
+                    <button
+                      type="button"
+                      className="discovery-text-link"
+                      onClick={() => drill(null)}
+                    >
+                      清除分组
+                      <X size={14} />
+                    </button>
+                  ) : null}
+                  <label className="search-field">
+                    <Search size={15} />
+                    <input
+                      aria-label="查找成员"
+                      placeholder="名称或代码"
+                      value={memberSearch}
+                      onChange={(event) => {
+                        setMemberSearch(event.target.value);
+                        setPage(0);
+                      }}
+                    />
+                  </label>
+                </div>
+              </header>
+              <div
+                className={`discovery-member-layout${selected ? " has-evidence" : ""}`}
+              >
+                <div className="member-list">
+                  <div className="table-scroll">
+                    <table>
                       <thead>
                         <tr>
-                          <th>行业名称</th>
-                          <th>涨跌中位数</th>
-                          <th title="行业减原范围中位数，单位百分点">
-                            相对强度
-                          </th>
-                          <th>上涨占比</th>
-                          <th title="共同成员的上涨占比变化，单位百分点">
-                            占比变化
-                          </th>
+                          <th>股票</th>
+                          <th>相对强度（百分点）</th>
+                          <th>本期涨跌</th>
+                          <th>前期涨跌</th>
+                          <th>变化 / 资料</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {industryRows.map((item) => (
+                        {pageRows.map((member) => (
                           <tr
-                            key={item.name}
+                            key={member.symbol}
                             className={
-                              industry === item.name ? "is-selected" : ""
+                              selectedSymbol === member.symbol ? "selected" : ""
                             }
                           >
                             <td>
                               <button
                                 type="button"
-                                className="industry-select"
-                                aria-pressed={industry === item.name}
-                                onClick={() =>
-                                  chooseIndustry(
-                                    industry === item.name ? null : item.name,
-                                  )
-                                }
+                                className="member-name"
+                                aria-label={`查看 ${member.name} ${member.symbol} 价格证据`}
+                                onClick={() => selectMember(member.symbol)}
                               >
-                                <ChevronRight size={15} />
-                                <strong>{item.name}</strong>
+                                <strong>{member.name}</strong>
+                                <small>
+                                  {member.symbol} · {member.industry}
+                                </small>
                               </button>
                             </td>
-                            <td>{percent(item.current.median_return, 2)}</td>
                             <td className="strength-number">
-                              {change(item.relative_return_pp, 2)}
+                              {change(member.relative_return_pp, 2)}
                             </td>
-                            <td>
-                              <div className="industry-breadth">
-                                <span>
-                                  {percent(item.current.positive_share)}
-                                </span>
-                                <i>
-                                  <b
-                                    style={{
-                                      width: `${item.current.positive_share ?? 0}%`,
-                                    }}
-                                  />
-                                </i>
-                              </div>
+                            <td>{percent(member.return_pct, 2)}</td>
+                            <td>{percent(member.previous_return_pct, 2)}</td>
+                            <td className="member-status">
+                              {member.reason ??
+                                group?.transitions.find(
+                                  (item) => item.key === member.transition,
+                                )?.label ??
+                                "—"}
                             </td>
-                            <td>{change(item.comparison.breadth_delta_pp)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                    {!industryRows.length ? (
-                      <p className="industry-no-results">
-                        没有符合当前名称和条件的行业。
-                      </p>
-                    ) : null}
                   </div>
-                </section>
-              </div>
-            </>
-          )}
-          <section className="discovery-members" ref={membersRef}>
-            <header className="discovery-section-heading">
-              <div>
-                <h2>
-                  {industry ? industry + " · " : ""}成员与证据{" "}
-                  <span>{number(listedMembers.length, 0)}</span>
-                </h2>
-                <p>
-                  {industry ?? "整个范围"}
-                  {filter ? ` · ${filter.label}` : " · 全部成员"} ·
-                  相对原观察范围中位数{" "}
-                  {percent(result.market.current.median_return, 2)}
-                </p>
-              </div>
-              <div className="member-heading-actions">
-                {industry && (
-                  <button
-                    type="button"
-                    className="discovery-text-link"
-                    onClick={() => {
-                      chooseIndustry(null);
-                      industriesRef.current?.scrollIntoView({ block: "start" });
-                    }}
-                  >
-                    返回行业比较 <ArrowRight size={14} />
-                  </button>
-                )}
-                <StrengthOrderSelect
-                  kind="成员"
-                  value={memberOrder}
-                  onChange={(order) => {
-                    setMemberOrder(order);
-                    setPage(0);
-                  }}
-                />
-                {filter ? (
-                  <button
-                    type="button"
-                    className="discovery-text-link"
-                    onClick={() => drill(null)}
-                  >
-                    清除分组
-                    <X size={14} />
-                  </button>
-                ) : null}
-                <label className="search-field">
-                  <Search size={15} />
-                  <input
-                    aria-label="查找成员"
-                    placeholder="名称或代码"
-                    value={memberSearch}
-                    onChange={(event) => {
-                      setMemberSearch(event.target.value);
-                      setPage(0);
-                    }}
-                  />
-                </label>
-              </div>
-            </header>
-            <div
-              className={`discovery-member-layout${selected ? " has-evidence" : ""}`}
-            >
-              <div className="member-list">
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>股票</th>
-                        <th>相对强度（百分点）</th>
-                        <th>本期涨跌</th>
-                        <th>前期涨跌</th>
-                        <th>变化 / 资料</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageRows.map((member) => (
-                        <tr
-                          key={member.symbol}
-                          className={
-                            selectedSymbol === member.symbol ? "selected" : ""
-                          }
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="member-name"
-                              aria-label={`查看 ${member.name} ${member.symbol} 价格证据`}
-                              onClick={() => selectMember(member.symbol)}
-                            >
-                              <strong>{member.name}</strong>
-                              <small>
-                                {member.symbol} · {member.industry}
-                              </small>
-                            </button>
-                          </td>
-                          <td className="strength-number">
-                            {change(member.relative_return_pp, 2)}
-                          </td>
-                          <td>{percent(member.return_pct, 2)}</td>
-                          <td>{percent(member.previous_return_pct, 2)}</td>
-                          <td className="member-status">
-                            {member.reason ??
-                              group?.transitions.find(
-                                (item) => item.key === member.transition,
-                              )?.label ??
-                              "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {!listedMembers.length ? (
-                  <Empty title="这个分组里没有成员">
-                    <p>清除分组或调整名称搜索，查看完整范围。</p>
-                  </Empty>
-                ) : null}
-                {listedMembers.length > 12 ? (
-                  <div className="pagination">
-                    <span>
-                      {page + 1} / {Math.ceil(listedMembers.length / 12)} 页
-                    </span>
-                    <Button
-                      variant="ghost"
-                      aria-label="上一页成员"
-                      disabled={!page}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      <ChevronLeft size={15} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label="下一页成员"
-                      disabled={(page + 1) * 12 >= listedMembers.length}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      <ChevronRight size={15} />
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-              {selected ? (
-                <div ref={evidenceRef} className="discovery-evidence-holder">
-                  <DiscoveryEvidence
-                    key={`${selected.symbol}-${result.as_of}`}
-                    member={selected}
-                    benchmark={result.market.current}
-                    result={result}
-                    revision={query.dataUpdatedAt}
-                    onClose={() => setSelectedSymbol(null)}
-                  />
-                </div>
-              ) : null}
-            </div>
-            {hasData && (
-              <button
-                type="button"
-                className="discovery-explore-link"
-                onClick={() =>
-                  detailRef.current?.scrollIntoView({ block: "start" })
-                }
-              >
-                查看涨跌分布与前后期变化 <ArrowRight size={16} />
-              </button>
-            )}
-            <Link
-              className="discovery-explore-link"
-              to="/explore"
-              state={{
-                discoveryQuery: {
-                  universe: submitted.universe,
-                  codes: submitted.codes,
-                  industries: industry ? [industry] : submitted.industries,
-                  as_of: result.as_of,
-                  conditions: [],
-                  exclude_st: false,
-                  swing_reversal_pct: 5,
-                },
-              }}
-            >
-              在这个完整范围继续筛选
-              <ArrowRight size={16} />
-            </Link>
-          </section>
-          {hasData ? (
-            <>
-              <div className="discovery-market-save">
-                <SaveObservation
-                  result={result}
-                  industry={null}
-                  onRefresh={refreshObservationFacts}
-                />
-              </div>
-              {group || industry ? (
-                <div
-                  ref={detailRef}
-                  className="discovery-group-detail"
-                  role="region"
-                  aria-label={`${industry ?? "整个范围"}分布与成员`}
-                >
-                  <div className="observation-context-heading">
-                    <header className="discovery-section-heading">
-                      <div>
-                        <h2>{industry ?? "整个范围"} · 拆开看</h2>
-                        <p>
-                          {industry
-                            ? group
-                              ? `${group.total} 只成员，当前 ${group.current.available} 只可判断。`
-                              : "这个行业已不在当前范围中，原观察草稿仍然保留。"
-                            : "每个分布都能下钻，查看组成它的全部成员。"}
-                        </p>
-                      </div>
-                      {industry && group && (
-                        <button
-                          type="button"
-                          className="discovery-text-link"
-                          onClick={() => drill(null)}
-                        >
-                          查看 {group.total} 只成员 <ArrowRight size={14} />
-                        </button>
-                      )}
-                      {industry ? (
-                        <button
-                          type="button"
-                          className="discovery-text-link"
-                          onClick={() => chooseIndustry(null)}
-                        >
-                          返回整个范围
-                          <X size={15} />
-                        </button>
-                      ) : null}
-                    </header>
-                    {industry ? (
-                      <SaveObservation
-                        key={`${result.as_of}-${industry ?? "all"}`}
-                        result={result}
-                        industry={industry}
-                        onRefresh={refreshObservationFacts}
-                      />
-                    ) : null}
-                  </div>
-                  {group ? (
-                    <div className="group-analysis">
-                      <section>
-                        <h3>本期涨跌分布</h3>
-                        <p className="analysis-description">
-                          中间一半成员的变化在 {percent(group.current.q25, 2)}{" "}
-                          至 {percent(group.current.q75, 2)} 之间
-                        </p>
-                        <ReturnDistribution
-                          group={group}
-                          active={filter?.kind === "bin" ? filter.key : null}
-                          onSelect={(key, label) =>
-                            drill({ kind: "bin", key, label })
-                          }
-                        />
-                      </section>
-                      <section>
-                        <h3>从前期，到本期</h3>
-                        <p className="analysis-description">
-                          相邻两个 {window} 日窗口 · 两期完整{" "}
-                          {number(group.comparison.available, 0)} 只
-                        </p>
-                        <TransitionList
-                          transitions={group.transitions}
-                          total={group.total}
-                          selected={
-                            filter?.kind === "transition" ? filter.key : null
-                          }
-                          onSelect={(item) =>
-                            drill({
-                              kind: "transition",
-                              key: item.key,
-                              label: item.label,
-                            })
-                          }
-                        />
-                      </section>
+                  {!listedMembers.length ? (
+                    <Empty title="这个分组里没有成员">
+                      <p>清除分组或调整名称搜索，查看完整范围。</p>
+                    </Empty>
+                  ) : null}
+                  {listedMembers.length > 12 ? (
+                    <div className="pagination">
+                      <span>
+                        {page + 1} / {Math.ceil(listedMembers.length / 12)} 页
+                      </span>
+                      <Button
+                        variant="ghost"
+                        aria-label="上一页成员"
+                        disabled={!page}
+                        onClick={() => setPage(page - 1)}
+                      >
+                        <ChevronLeft size={15} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        aria-label="下一页成员"
+                        disabled={(page + 1) * 12 >= listedMembers.length}
+                        onClick={() => setPage(page + 1)}
+                      >
+                        <ChevronRight size={15} />
+                      </Button>
                     </div>
                   ) : null}
-                  {industry && group ? (
-                    <BreadthHistory group={group} window={window} />
-                  ) : null}
                 </div>
-              ) : null}
-            </>
-          ) : null}
+                {selected ? (
+                  <div ref={evidenceRef} className="discovery-evidence-holder">
+                    <DiscoveryEvidence
+                      key={`${selected.symbol}-${result.as_of}`}
+                      member={selected}
+                      benchmark={result.market.current}
+                      result={result}
+                      revision={query.dataUpdatedAt}
+                      onClose={() => setSelectedSymbol(null)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              {hasData && (
+                <button
+                  type="button"
+                  className="discovery-explore-link"
+                  onClick={() =>
+                    detailRef.current?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  返回涨跌分布 <ArrowRight size={16} />
+                </button>
+              )}
+              <Link
+                className="discovery-explore-link"
+                to="/explore"
+                state={{
+                  discoveryQuery: {
+                    universe: submitted.universe,
+                    codes: submitted.codes,
+                    industries: industry ? [industry] : submitted.industries,
+                    as_of: result.as_of,
+                    conditions: [],
+                    exclude_st: false,
+                    swing_reversal_pct: 5,
+                  },
+                }}
+              >
+                在这个完整范围继续筛选
+                <ArrowRight size={16} />
+              </Link>
+            </section>
+          )}
           <details className="discovery-method">
             <summary>日期、数据来源与统计口径</summary>
             <Link className="discovery-text-link" to="/example">

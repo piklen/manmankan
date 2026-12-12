@@ -83,6 +83,11 @@ _EXAMPLES = [
         "低上下文查看 CLI JSON、find DSL、MCP tools 和错误 envelope 契约。",
     ),
     (
+        "对照多组明确条件",
+        "kan experiment request.json --counts-only",
+        "用 kan experiment --schema 查看请求结构。大范围先看覆盖和命中数，改用 --summary 取得各组命中代码，去掉两项查看逐股证据。",
+    ),
+    (
         "个股研究证据包",
         "kan research 600519 --format json",
         "按请求维度整理市场、估值、财务等事实，保留来源、各自日期、单位和缺口；不调用模型。",

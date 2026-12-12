@@ -4,7 +4,6 @@
 - 错误脱敏 / 网络异常友好化：_safe_error_msg / _print_err / _network_error_msg
 - 安装检测：_detect_install_method
 - shell 检测：_detect_shell_fallback / _VALID_SHELLS
-- argv 预处理：_normalize_help_args
 - 代码池解析：_parse_codes / _resolve_code_pairs
 - 自选股 / 数据加载：_load_names_with_optional_spinner / _get_watchlist_pairs / _auto_fetch_stale
 - 杂项：_NoopContext / _human_size
@@ -254,20 +253,3 @@ def _detect_shell_fallback() -> str | None:
         return "powershell"
 
     return None
-
-
-def _normalize_help_args() -> None:
-    """让 ``kan --help`` 等价 ``kan help`` · 走中文速记
-
-    统一行为：
-      kan          → 中文速记（main callback 检测 sys.argv 长度）
-      kan help     → 中文速记（@app.command(name="help")）
-      kan --help   → 转换为 ``help`` 子命令 · 走中文速记
-
-    实现：root-level ``--help`` 替换为 ``help`` 子命令 · 三种调用统一中文速记。
-    子命令的 ``--help`` 不影响（如 ``kan scan --help`` 仍走 typer 默认）。
-    """
-    import sys
-
-    if len(sys.argv) == 2 and sys.argv[1] == "--help":
-        sys.argv[1] = "help"

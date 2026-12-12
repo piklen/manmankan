@@ -58,6 +58,65 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             ],
         },
         {
+            "name": "ai",
+            "purpose": "Read the installed command tree. json_option indicates support for --format json.",
+            "formats": ["terminal", "json"],
+            "success_keys": ["command", "package_version", "commands"],
+            "examples": ["kan ai --format json"],
+        },
+        {
+            "name": "discover",
+            "purpose": "Read local market breadth, industry differences and fixed-scope changes with coverage.",
+            "formats": ["terminal", "json"],
+            "success_keys": ["query", "as_of", "market", "industries", "members", "data_gaps"],
+            "examples": ["kan discover --window 20 --format json"],
+        },
+        {
+            "name": "observe",
+            "purpose": "List, inspect or explicitly save observations and revisit their original members.",
+            "formats": ["terminal", "json"],
+            "success_keys": [],
+            "examples": [
+                "kan observe list --format json",
+                "kan observe schema",
+                "kan observe save request.json --format json",
+                "kan observe review <id> --format json",
+            ],
+            "notes": [
+                "list returns an array, show and save return the stored record, review returns observation, current, comparison and transitions.",
+                "For an observed result, preserve the original query, as_of date and expected_fingerprint.",
+            ],
+        },
+        {
+            "name": "experiment",
+            "purpose": "Compare explicit condition groups on one scope and date. Read a JSON file or - for stdin.",
+            "formats": ["json"],
+            "success_keys": ["as_of", "compared_at", "excluded_st", "variants"],
+            "success_variants": {
+                "full": {"required_keys": ["query", "scope_codes", "union_codes", "intersection_codes", "rows"]},
+                "summary": {
+                    "required_keys": ["scope_count", "union_count", "intersection_count"],
+                    "variant_required_keys": ["matched_codes"],
+                },
+                "counts_only": {
+                    "required_keys": ["scope_count", "union_count", "intersection_count"],
+                    "variant_omitted_keys": ["matched_codes"],
+                },
+            },
+            "examples": [
+                "kan experiment request.json --counts-only",
+                "kan experiment request.json --summary",
+                "kan experiment --schema",
+                "kan experiment - --format json",
+                "kan experiment request.json --open",
+            ],
+            "notes": [
+                "The default result is JSON. --summary returns matched_codes under each variant and omits individual evidence.",
+                "For broad queries, --counts-only omits all code lists and takes precedence over --summary.",
+                "--open loads the validated request into a local Web session for editing without running it.",
+            ],
+        },
+        {
             "name": "trend",
             "purpose": "Filter daily trends with explicit conditions across multiple windows. Compare the same scope across sessions and keep missing data separate; --sync explicitly fills missing daily snapshots.",
             "formats": ["terminal", "json"],

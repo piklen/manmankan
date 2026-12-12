@@ -15,6 +15,7 @@ from kan.storage.paths import DATA_DIR, atomic_write_parquet
 RAW_FIELDS = "ts_code,trade_date,open,high,low,close,pre_close,pct_chg,vol,amount"
 FACTOR_FIELDS = "ts_code,trade_date,adj_factor"
 PRICE_BASIS = "raw_adj_factor_v1"
+MARKET_BATCH_SOURCE = "tushare_market_batch"
 
 
 def _query(api: str, params: dict, fields: str) -> pd.DataFrame:
@@ -80,6 +81,14 @@ def _daily_frame(api: str, td: str, fields: str) -> pd.DataFrame:
 
 def _facts_path(td: str) -> Path:
     return DATA_DIR / f"ohlc_facts_v1_{td}.parquet"
+
+
+def latest_cached_session(sessions: list[date]) -> date | None:
+    """只提示请求范围内最近的本地截面，实际覆盖仍由用户选择后重新核验。"""
+    return next(
+        (day for day in reversed(sessions) if _facts_path(day.strftime("%Y%m%d")).is_file()),
+        None,
+    )
 
 
 def fetch_missing_facts(
@@ -223,6 +232,6 @@ class CachedDailyHistory:
             return None
         frame = pd.DataFrame(self.values[index, rows], columns=self.columns)
         frame["date"] = self.days[rows]
-        frame["_source"] = "tushare_market_batch"
+        frame["_source"] = MARKET_BATCH_SOURCE
         frame.attrs.update(price_basis=PRICE_BASIS, price_basis_date=self.cutoff.isoformat())
         return frame

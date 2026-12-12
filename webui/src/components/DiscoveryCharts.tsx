@@ -269,11 +269,10 @@ export function BreadthHistory({
               {number(active?.up, 0)} / {number(active?.available, 0)} 只上涨
             </span>
           </div>
-          <p className="history-explanation">
-            曲线只看每一天资料都完整的成员，因此人数可能少于本期分布。
-          </p>
+
           <details className="chart-data">
-            <summary>逐日查看数值与分母</summary>
+            <summary>逐日数据</summary>
+            <p>曲线只看每一天资料都完整的成员，因此人数可能少于本期分布。</p>
             <div className="table-scroll">
               <table>
                 <thead>
@@ -339,7 +338,6 @@ export function ReturnDistribution({
             onClick={() => onSelect(bin.key, bin.label)}
             disabled={!bin.count}
           >
-            <span className="distribution-count">{bin.count}</span>
             <span className="distribution-track">
               <i
                 className={
@@ -350,9 +348,13 @@ export function ReturnDistribution({
                       : "breadth-up"
                 }
                 style={{ height: `${(bin.count / max) * 100}%` }}
-              />
+              >
+                <b>{number(bin.count, 0)}</b>
+              </i>
             </span>
-            <span className="distribution-label">{bin.label}</span>
+            <span className="distribution-label" title={bin.label}>
+              {bin.label.replaceAll("（不含）", "").replace(" 至 ", " ~ ")}
+            </span>
           </button>
         ))}
       </div>

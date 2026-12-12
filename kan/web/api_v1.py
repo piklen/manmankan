@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from kan import __version__
@@ -21,6 +21,7 @@ from kan.domain.market_study import (
 )
 from kan.domain.workspace import Candidate, CandidateList
 from kan.service import focus_service, job_service, market_study
+from kan.service.experiments import ExperimentRequest, ExperimentResult, run_experiment
 from kan.service.hold_service import build_hold_summary
 from kan.storage import positions, watchlist, workspace_db
 from kan.web.api_models import (
@@ -58,9 +59,29 @@ def meta() -> ApiMeta:
         product_version=__version__,
         capabilities=[
             "market-discovery", "observations", "trend-search", "pattern-search", "market-studies", "frozen-evidence",
-            "personal-universe", "typed-openapi",
+            "personal-universe", "experiments", "stock-search", "watchlist", "typed-openapi",
         ],
     )
+
+
+@router.get("/experiments/prefill")
+def experiment_prefill(request: Request) -> ExperimentRequest | None:
+    """仅返回启动本次 Web 时显式传入的组条件，不写入存档。"""
+    return request.app.state.experiment
+
+
+@router.post("/experiments/validate")
+def validate_experiment(payload: ExperimentRequest) -> ExperimentRequest:
+    """仅校验并规范化导入的条件，不读取行情或保存研究。"""
+    return payload
+
+
+@router.post("/experiments")
+def experiment(payload: ExperimentRequest) -> ExperimentResult:
+    try:
+        return run_experiment(payload)
+    except ValueError as exc:
+        _value_error(exc)
 
 
 @router.get("/studies/catalog", response_model=list[dict[str, object]])

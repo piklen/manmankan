@@ -10,6 +10,29 @@ from kan.infra.log import debug_log
 from kan.storage import paths
 from kan.storage.watchlist_json import _atomic_write_json
 
+_A_SHARE_CODE_PREFIXES = (
+    "000",
+    "001",
+    "002",
+    "003",
+    "300",
+    "301",
+    "302",
+    "600",
+    "601",
+    "603",
+    "605",
+    "688",
+    "689",
+)
+
+
+def looks_like_a_share_code(code: str) -> bool:
+    """本机名称表缺失时允许按 A 股代码段先加入自选，不代表确认上市。"""
+    from kan.core.retail_facts import market_board
+
+    return code.startswith(_A_SHARE_CODE_PREFIXES) or market_board(code) == "北交所"
+
 
 def _load_stock_names() -> dict[str, str]:
     """加载 A 股代码-名称映射，带本地缓存。
@@ -46,6 +69,17 @@ def _augment_with_universe(mapping: dict[str, str]) -> dict[str, str]:
     except Exception as e:  # 增强失败不拖垮主路径
         debug_log(__name__, "universe augment for stock names", e)
         return mapping
+    return _merge_names(mapping, universe)
+
+
+def load_local_stock_names() -> dict[str, str]:
+    """合并两个本机名称来源；补过全市场数据后无需再单独加载股票代码表。"""
+    from kan.data.universe import load_cached_stocks
+
+    return _merge_names(load_stock_names_cache(allow_stale=True) or {}, load_cached_stocks())
+
+
+def _merge_names(mapping: dict[str, str], universe: list[tuple[str, str]]) -> dict[str, str]:
     for item in universe:
         try:
             code, name = str(item[0]), str(item[1]).strip()
@@ -80,9 +114,9 @@ def load_stock_names_cache(*, allow_stale: bool = False) -> dict[str, str] | Non
 
 def _apply_cached_names(stocks: list[Stock]) -> list[Stock]:
     """用本地 cache 修正 `name == symbol` 的占位名 · 不触发网络。"""
-    names = load_stock_names_cache(allow_stale=True)
-    if not names:
+    if not any(stock.name == stock.symbol for stock in stocks):
         return stocks
+    names = load_local_stock_names()
     for stock in stocks:
         name = names.get(stock.symbol)
         if name and stock.name == stock.symbol:

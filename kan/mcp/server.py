@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from typer.testing import CliRunner
 
 from kan import __version__
@@ -26,6 +26,13 @@ from kan.infra.log import redact_text
 from kan.infra.stdio import utf8_pipes
 from kan.service import observation
 from kan.service.discovery import discover_market
+from kan.service.experiments import (
+    ExperimentRequest,
+    ExperimentResult,
+    ExperimentSummary,
+    run_experiment,
+    summarize_experiment,
+)
 from kan.service.trend_search import TrendSearchQuery, TrendSearchResult, search_trends
 
 SERVER_NAME = "manmankan"
@@ -223,6 +230,18 @@ def _model_result(value: BaseModel) -> dict[str, Any]:
     }
 
 
+class _ExperimentToolInput(ExperimentRequest):
+    model_config = ConfigDict(hide_input_in_errors=True)
+    summary: bool = Field(default=False, strict=True, description="仅返回覆盖、交并集数量和各组命中代码")
+    counts_only: bool = Field(default=False, strict=True, description="只看计数，省略命中代码。优先于 summary。")
+
+
+def _kan_experiment(payload: dict[str, Any]) -> dict[str, Any]:
+    request = _ExperimentToolInput.model_validate(payload)
+    result = run_experiment(request)
+    if request.summary or request.counts_only:
+        return _model_result(summarize_experiment(result, counts_only=request.counts_only))
+    return _model_result(result)
 
 
 class _TrendToolInput(TrendSearchQuery):
@@ -340,6 +359,16 @@ TOOLS = {
         input_schema=DiscoveryQuery.model_json_schema(),
         handler=_kan_discover,
         output_schema=DiscoveryResult.model_json_schema(),
+    ),
+    "kan_experiment": ToolSpec(
+        name="kan_experiment",
+        description="同一范围和交易日对照多组明确条件。variants 每组填写唯一名称和条件，组内取交集。形态距离请用 kan_trend。默认保留逐股证据。大范围先用 counts_only=true 看覆盖、匹配和交并集数量，需要命中代码时改用 summary=true。可用 compare_to 核对跨日变化。不保存研究或自动补数。",
+        input_schema=_ExperimentToolInput.model_json_schema(),
+        handler=_kan_experiment,
+        output_schema={
+            "type": "object",
+            **TypeAdapter(ExperimentResult | ExperimentSummary).json_schema(),
+        },
     ),
     "kan_trend": ToolSpec(
         name="kan_trend",

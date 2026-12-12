@@ -12,7 +12,6 @@ _BOOT_BANNER_COMMANDS = {
     "index", "daily", "guide", "range", "discover",
 }
 _FAST_ROOT_HELP_ARGS = {("help",), ("--help",), ("-h",)}
-_FAST_START_HELP_ARGS = {()}
 _FAST_SUBCOMMAND_HELP_ARGS: dict[tuple[str, ...], str] = {
     ("find", "--help"): "find",
     ("find", "-h"): "find",
@@ -34,12 +33,14 @@ def _should_print_fast_help(argv: list[str] | None = None) -> bool:
     return args in _FAST_ROOT_HELP_ARGS
 
 
-def _should_print_fast_start(argv: list[str] | None = None) -> bool:
-    """Return whether an empty invocation should render the retail-first start page."""
-    if _is_shell_completion_run():
-        return False
-    args = tuple((argv or sys.argv)[1:])
-    return args in _FAST_START_HELP_ARGS
+def is_web_shortcut(args: list[str]) -> bool:
+    """数字输入统一交给网页命令校验，保留前导零。"""
+    return (
+        not args
+        or args[0].isdecimal()
+        or args[0] in ("--no-open", "--port")
+        or args[0].startswith("--port=")
+    )
 
 
 def _fast_subcommand_help_command(argv: list[str] | None = None) -> str | None:
@@ -83,12 +84,6 @@ def _print_fast_help() -> None:
     print_root_help()
 
 
-def _print_fast_start() -> None:
-    from kan.help_text import print_start_help
-
-    print_start_help()
-
-
 def _install_doh_dns() -> None:
     """绕过 Clash fake-ip DNS 劫持 · 对 help/complete 等瞬时命令跳过。"""
     if _is_shell_completion_run():
@@ -114,9 +109,6 @@ def main() -> None:
     if not os.environ.get("PYTHONIOENCODING"):
         utf8_pipes(sys.stdout, sys.stderr)
     _maybe_print_boot_banner()
-    if _should_print_fast_start():
-        _print_fast_start()
-        return
     if _should_print_fast_help():
         _print_fast_help()
         return

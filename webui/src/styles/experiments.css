@@ -1,0 +1,49 @@
+.experiments-page { padding-block: 30px; }
+.experiments-page .page-heading { margin-bottom:20px; }
+.experiments-page fieldset { padding:0; margin:0; border:0; min-width:0; }
+.experiment-tabs, .experiment-actions, .experiment-result-header { display: flex; flex-wrap:wrap; align-items:center; gap: 8px; margin: 14px 0; }
+.experiment-tabs button, .experiment-actions > a { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; border-radius:7px; border:1px solid var(--line); background:white; padding:8px 12px; overflow-wrap:anywhere; }
+.experiment-tabs button[aria-pressed=true], .experiment-tabs button:hover { background:var(--soft); color:var(--blue); border-color:#b1c8ff; }
+.experiment-tabs .copy-group { color:var(--blue); border-style:dashed; }
+.experiments-page .rule-editor-title input { width: min(320px,45%); font-size:14px; font-weight:600; }
+.experiment-export, .experiment-results p, .experiment-result-header span { font-size:13px; line-height:1.75; color:var(--muted); }
+.experiment-export { margin:14px 0; }
+.experiment-export summary { width: fit-content; cursor:pointer; color:var(--blue); }
+.experiment-export p { margin:10px 0; }
+.experiment-export code { overflow-wrap:anywhere; }
+.experiment-export .button { margin-right:13px; font-size:13px; }
+.experiment-results { padding:22px; border:1px solid var(--line); border-radius:12px; background:white; }
+.experiment-results .experiment-result-header { justify-content:space-between; margin-top:0; }
+.experiment-results table { width:100%; white-space:nowrap; }
+.experiment-results th, .experiment-results td { padding:12px 16px; text-align:left; font-size:14px; }
+.experiment-results th { color:var(--muted); font-size:13px; background:#f6f8fc; }
+.experiment-results td strong { font-size:14px; }
+.experiment-results td small { display:block; color:var(--muted); font-size:12px; margin:4px 0 0; white-space:normal; min-width:70px; max-width:360px; line-height:1.65; }
+.experiment-results td:first-child small { min-width:140px; }
+.experiment-results td button { width:100%; text-align:left; }
+.experiment-results td button:hover, .experiment-results td button[aria-expanded=true] { color:var(--blue); text-decoration: underline; }
+.experiment-results td a, .experiment-actions > a { color:var(--blue); }
+.experiment-results p { margin:10px 0; }
+.experiment-results .experiment-hit { color: var(--blue); font-weight:630; }
+.experiment-actions { justify-content:space-between; }
+.experiment-breakdown { background:#f5f8ff; white-space:normal; }
+.experiment-breakdown > div { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:24px; margin-top:16px; }
+.experiment-breakdown section > div { display:grid; grid-template-columns:1fr auto auto; gap:14px; margin-top:10px; font-size:13px; }
+@media (max-width:760px) {
+  .experiments-page { padding-block:20px; }
+  .experiment-results { padding:14px; }
+  .experiment-results th,.experiment-results td { font-size:13px; padding:10px 9px; }
+  .experiment-tabs button { font-size:13px; padding:8px; }
+  .experiments-page .rule-editor-title { flex-wrap:wrap; }
+  .experiments-page .page-heading { gap:10px; }
+}
+
+.experiments-page .page-heading .button-row { flex-shrink:0; }
+.experiment-export .button + span { display:block; margin-top:8px; }
+.experiments-page .rule-scope summary { cursor:pointer; }
+@media (max-width: 760px) {
+  .experiments-page .page-heading { align-items: start; flex-direction:column; }
+  .experiment-results td:first-child small { min-width:104px; }
+  .experiment-breakdown > div { max-width:calc(100vw - 88px); }
+  .experiment-breakdown section > div { font-size:12px; gap:8px; }
+}

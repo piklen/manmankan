@@ -38,6 +38,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/experiments/prefill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Prefill
+         * @description 仅返回启动本次 Web 时显式传入的组条件，不写入存档。
+         */
+        get: operations["experiment_prefill_api_v1_experiments_prefill_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Experiment
+         * @description 仅校验并规范化导入的条件，不读取行情或保存研究。
+         */
+        post: operations["validate_experiment_api_v1_experiments_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Experiment */
+        post: operations["experiment_api_v1_experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studies/catalog": {
         parameters: {
             query?: never;
@@ -376,6 +433,61 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stocks/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Stocks
+         * @description 只查本机已有名称与行业；输入不会发送给行情提供方。
+         */
+        get: operations["search_stocks_api_v1_stocks_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Watchlist */
+        get: operations["list_watchlist_api_v1_watchlist_get"];
+        put?: never;
+        /** Add Watchlist */
+        post: operations["add_watchlist_api_v1_watchlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Watchlist */
+        delete: operations["remove_watchlist_api_v1_watchlist__symbol__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -807,6 +919,8 @@ export interface components {
             common_data_date: string | null;
             /** Common Data Count */
             common_data_count: number;
+            /** Latest Cached Session */
+            latest_cached_session?: string | null;
             market: components["schemas"]["DiscoveryGroup"];
             /** Industries */
             industries: components["schemas"]["DiscoveryGroup"][];
@@ -851,6 +965,103 @@ export interface components {
             label: string;
             /** Count */
             count: number;
+        };
+        /** ExperimentOutcome */
+        ExperimentOutcome: {
+            /** Name */
+            name: string;
+            current: components["schemas"]["TrendComparisonSnapshot"];
+            /** Near Miss */
+            near_miss: boolean;
+            previous: components["schemas"]["TrendComparisonSnapshot"] | null;
+            /** Status */
+            status: ("entered" | "continued" | "exited" | "unchanged" | "uncertain") | null;
+        };
+        /** ExperimentRequest */
+        ExperimentRequest: {
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "personal" | "codes";
+            /** Codes */
+            codes?: string[];
+            /** Industries */
+            industries?: string[];
+            /**
+             * Exclude St
+             * @description 按当前上市简称排除 ST、*ST 与退市标记
+             * @default false
+             */
+            exclude_st: boolean;
+            /** As Of */
+            as_of?: string | null;
+            /** Compare To */
+            compare_to?: "previous_session" | string | null;
+            /**
+             * Swing Reversal Pct
+             * @default 5
+             */
+            swing_reversal_pct: number;
+            /** Variants */
+            variants: components["schemas"]["ExperimentVariant"][];
+        };
+        /** ExperimentResult */
+        ExperimentResult: {
+            query: components["schemas"]["ExperimentRequest"];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Compared At */
+            compared_at: string | null;
+            /** Scope Codes */
+            scope_codes: string[];
+            /** Excluded St */
+            excluded_st: number;
+            /** Common Data Date */
+            common_data_date: string | null;
+            /** Common Data Count */
+            common_data_count: number;
+            /** Variants */
+            variants: components["schemas"]["ExperimentVariantSummary"][];
+            /** Union Codes */
+            union_codes: string[];
+            /** Intersection Codes */
+            intersection_codes: string[];
+            /** Rows */
+            rows: components["schemas"]["ExperimentRow"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ExperimentRow */
+        ExperimentRow: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /** Outcomes */
+            outcomes: components["schemas"]["ExperimentOutcome"][];
+        };
+        /** ExperimentVariant */
+        ExperimentVariant: {
+            /** Name */
+            name: string;
+            /** Conditions */
+            conditions: components["schemas"]["StudyCondition"][];
+        };
+        /** ExperimentVariantSummary */
+        ExperimentVariantSummary: {
+            /** Name */
+            name: string;
+            coverage: components["schemas"]["TrendSearchCoverage"];
+            /** Near Miss */
+            near_miss: number;
+            comparison: components["schemas"]["TrendComparisonCoverage"] | null;
         };
         /** FocusAddRequest */
         FocusAddRequest: {
@@ -1174,6 +1385,15 @@ export interface components {
             token?: string | null;
             /** Endpoint */
             endpoint?: string | null;
+        };
+        /** StockMatch */
+        StockMatch: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
         };
         /** StudyBar */
         StudyBar: {
@@ -1870,14 +2090,14 @@ export interface components {
             as_of?: string | null;
             /** Compare To */
             compare_to?: "previous_session" | string | null;
-            /** Conditions */
-            conditions?: components["schemas"]["StudyCondition"][];
-            reference?: components["schemas"]["StudyReference"] | null;
             /**
              * Swing Reversal Pct
              * @default 5
              */
             swing_reversal_pct: number;
+            /** Conditions */
+            conditions?: components["schemas"]["StudyCondition"][];
+            reference?: components["schemas"]["StudyReference"] | null;
         };
         /** TrendSearchResult */
         TrendSearchResult: {
@@ -1992,6 +2212,28 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WatchlistAddRequest */
+        WatchlistAddRequest: {
+            /**
+             * Symbol
+             * @description 六位股票代码
+             */
+            symbol: string;
+        };
+        /** WatchlistItem */
+        WatchlistItem: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /**
+             * Added At
+             * Format: date
+             */
+            added_at: string;
+        };
         /** WorkspaceJob */
         WorkspaceJob: {
             /** Job Id */
@@ -2076,6 +2318,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiMeta"];
+                };
+            };
+        };
+    };
+    experiment_prefill_api_v1_experiments_prefill_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentRequest"] | null;
+                };
+            };
+        };
+    };
+    validate_experiment_api_v1_experiments_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experiment_api_v1_experiments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2743,6 +3071,121 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_stocks_api_v1_stocks_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMatch"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_watchlist_api_v1_watchlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"][];
+                };
+            };
+        };
+    };
+    add_watchlist_api_v1_watchlist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchlistAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_watchlist_api_v1_watchlist__symbol__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"][];
+                };
             };
             /** @description Validation Error */
             422: {

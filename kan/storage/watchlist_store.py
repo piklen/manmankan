@@ -10,6 +10,8 @@ import threading
 from collections.abc import Callable, Iterator
 from typing import ParamSpec, TypeVar
 
+from pydantic import ValidationError
+
 from kan.core.models import Stock
 from kan.storage import paths
 from kan.storage.watchlist_json import _atomic_write_json
@@ -92,19 +94,28 @@ def load_grouped_watchlist() -> GroupedWatchlist:
                     f"自选股文件损坏（{paths.WATCHLIST_PATH.name}）· "
                     f"错误: {e.msg} (行 {e.lineno} 列 {e.colno})"
                 ) from e
-            if not isinstance(data, dict):
-                raise WatchlistCorruptError(
-                    f"自选股文件结构无效（{paths.WATCHLIST_PATH.name}）"
-                )
+            except UnicodeDecodeError as e:
+                raise WatchlistCorruptError("自选股文件编码无效") from e
 
-    raw_groups_value = data.get("groups", {})
-    raw_groups = raw_groups_value if isinstance(raw_groups_value, dict) else {}
+    # 损坏的分组不能当作空组，否则下一次添加会覆盖原有自选。
+    raw_groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(raw_groups, dict):
+        raise WatchlistCorruptError("自选股分组结构无效")
+
     groups: dict[str, list[Stock]] = {}
     for name, payload in raw_groups.items():
-        stock_list = payload.get("stocks", []) if isinstance(payload, dict) else []
-        groups[name] = _apply_cached_names([Stock(**s) for s in stock_list])
+        stock_list = payload.get("stocks") if isinstance(payload, dict) else None
+        if not isinstance(stock_list, list):
+            raise WatchlistCorruptError("自选组中的股票列表无效")
+        try:
+            stocks = [Stock.model_validate(stock) for stock in stock_list]
+        except ValidationError as e:
+            raise WatchlistCorruptError("自选组中的股票记录无效") from e
+        groups[name] = _apply_cached_names(stocks)
 
     default = data.get("default", DEFAULT_GROUP_NAME)
+    if not isinstance(default, str):
+        raise WatchlistCorruptError("默认自选组名称无效")
     # default 指向不存在组时降级 (理论不发生 · 防御性):
     # 1. 有任意组 → 取第一个为 default 并写回
     # 2. 完全空 → 重建 default 组

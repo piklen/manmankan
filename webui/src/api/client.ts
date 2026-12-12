@@ -1,4 +1,5 @@
 import type { components } from "./schema";
+import { sessionToken } from "./session";
 
 export type DiscoveryQuery = components["schemas"]["DiscoveryQuery"];
 export type DiscoveryResult = components["schemas"]["DiscoveryResult"];
@@ -38,6 +39,14 @@ export type FocusSnapshot = components["schemas"]["FocusSnapshot"];
 export type Portfolio = components["schemas"]["PortfolioResponse"];
 export type SettingsFacts = components["schemas"]["SettingsFactsResponse"];
 export type DiscoveryDataPlan = components["schemas"]["DiscoveryDataPlan"];
+export type ExperimentRequest = components["schemas"]["ExperimentRequest"];
+export type ExperimentResult = components["schemas"]["ExperimentResult"];
+export type ExperimentVariant = components["schemas"]["ExperimentVariant"];
+export type ExperimentRow = components["schemas"]["ExperimentRow"];
+export type ExperimentOutcome = components["schemas"]["ExperimentOutcome"];
+export type ExperimentVariantSummary = components["schemas"]["ExperimentVariantSummary"];
+export type StockMatch = components["schemas"]["StockMatch"];
+export type WatchlistItem = components["schemas"]["WatchlistItem"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 
 export class ApiError extends Error {
@@ -52,20 +61,11 @@ export class ApiError extends Error {
   }
 }
 
-function sessionToken(): string {
-  const embedded = document.querySelector<HTMLMetaElement>(
-    'meta[name="kan-session"]',
-  )?.content;
-  if (embedded && embedded !== "__KAN_SESSION_TOKEN__") return embedded;
-  return new URLSearchParams(window.location.search).get("_kan_session") ?? "";
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  const token = sessionToken();
-  if (token) headers.set("x-kan-session", token);
+  if (sessionToken) headers.set("x-kan-session", sessionToken);
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
     headers.set("X-Kan-Web", "1");
     if (init.body !== undefined)
@@ -73,6 +73,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const response = await fetch(path, { ...init, headers });
   const payload = await response.json().catch(() => null);
+  if (response.status === 401) {
+    throw new ApiError(401, "session_expired", "本次访问已失效，请从运行 kan 的终端重新打开。");
+  }
   if (!response.ok) {
     const detail = payload?.detail ?? payload;
     const validation = Array.isArray(detail)
@@ -98,6 +101,30 @@ const body = (value: unknown) => JSON.stringify(value);
 const encode = encodeURIComponent;
 
 export const api = {
+  experimentPrefill: () =>
+    request<ExperimentRequest | null>("/api/v1/experiments/prefill"),
+  validateExperiment: (value: unknown) =>
+    request<ExperimentRequest>("/api/v1/experiments/validate", {
+      method: "POST",
+      body: body(value),
+    }),
+  runExperiment: (query: ExperimentRequest) =>
+    request<ExperimentResult>("/api/v1/experiments", {
+      method: "POST",
+      body: body(query),
+    }),
+  searchStocks: (q: string) =>
+    request<StockMatch[]>(`/api/v1/stocks/search?q=${encode(q)}`),
+  watchlist: () => request<WatchlistItem[]>("/api/v1/watchlist"),
+  addWatchlist: (symbol: string) =>
+    request<WatchlistItem[]>("/api/v1/watchlist", {
+      method: "POST",
+      body: body({ symbol }),
+    }),
+  removeWatchlist: (symbol: string) =>
+    request<WatchlistItem[]>(`/api/v1/watchlist/${encode(symbol)}`, {
+      method: "DELETE",
+    }),
   observations: () => request<ObservationSummary[]>("/api/v1/observations"),
   observation: (id: string) =>
     request<ObservationRecord>(`/api/v1/observations/${encode(id)}`),

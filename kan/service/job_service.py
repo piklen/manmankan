@@ -62,7 +62,7 @@ def plan_discovery_data(query: DiscoveryQuery) -> dict[str, Any]:
         refresh = StudyRefreshRequest(universe="missing_sessions", days=days, as_of=as_of)
         message = (f"为两个 {query.window} 交易日窗口准备全市场日线。"
                    f"从基日 {required_start} 至观察截止 {as_of} 共 {days} 个交易日，"
-                   "复用已有截面，仅下载缺失日期。")
+                   "复用已有截面，仅下载缺失日期，有连接时同步上市名单与行业资料。")
     else:
         # 单股源以 days×1.8 个自然日从今天回溯，确保能覆盖原成员的观察基日。
         days = max(len(calendar) - first, ceil((date.today() - required_start).days / 1.8))
@@ -127,13 +127,17 @@ def _resolve_refresh_targets(request: MarketRefreshRequest) -> list[str]:
         all_stocks_force=request.force,
     )
     pairs, _meta = resolve_stock_set(stock_set)
+    if request.scope is MarketRefreshScope.ALL and pairs:
+        from kan.service.market_study import refresh_market_directory
+
+        refresh_market_directory(include_list=False, force=request.force)
     return list(dict.fromkeys(symbol for symbol, _name in pairs))
 
 
 def fetch_missing_sessions(days: int, as_of: date | None = None, *,
                            on_progress: Callable[[int, int, str], None] | None = None) -> dict:
     from kan.data.ohlc_history import fetch_missing_facts
-    from kan.service.market_study import resolve_market_calendar
+    from kan.service.market_study import refresh_market_directory, resolve_market_calendar
 
     if not 1 <= days <= 1500:
         raise ValueError("补缺截面天数须在 1 到 1500 之间")
@@ -141,7 +145,9 @@ def fetch_missing_sessions(days: int, as_of: date | None = None, *,
     sessions = [day for day in calendar if day <= cutoff][-days:]
     if len(sessions) != days:
         raise ValueError("交易日历不足以覆盖请求的日数")
-    return fetch_missing_facts(sessions, on_progress=on_progress)
+    summary = fetch_missing_facts(sessions, on_progress=on_progress)
+    refresh_market_directory()
+    return summary
 
 
 def _refresh_label(scope: MarketRefreshScope) -> str:

@@ -6,7 +6,7 @@ This file applies to the whole `manmankan` repository.
 
 `manmankan` 是 A 股市场变化研究工具。当前主线是“观察群体现象 → 拆解行业与分布 →
 核对成员日线 → 明确条件并研究历史”。默认全范围聚合是统计观察，不是默认选股策略；
-明确条件仍由用户填写。Web、TUI、CLI、MCP 共用 Python 日线事实与聚合服务。
+明确条件仍由用户填写。Web、CLI、MCP 共用 Python 日线事实与聚合服务。
 保留模块化单体、SQLite 与 Parquet，不为历史功能保留界面或架构。
 
 The tool stops at data facts. It must not produce buy/sell actions, ratings, price
@@ -14,7 +14,7 @@ targets, stock picks, strategy conclusions, or hosted advisory workflows.
 
 ## Start Here
 
-- For trend discovery, study semantics and TUI, read `docs/trend-research.md`.
+- For trend discovery, condition comparison and study semantics, read `docs/trend-research.md`.
 - For ordinary-user first-run and daily workflows, read `README.md` and `docs/china-quickstart.md`.
 - For using the CLI as an AI agent, read `skills/manmankan-skill.md` and `docs/ai-quickstart.md`.
 - For JSON contracts, read `docs/find.md`.

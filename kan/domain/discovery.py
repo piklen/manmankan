@@ -136,6 +136,7 @@ class DiscoveryResult(StudyModel):
     previous_start: date | None
     common_data_date: date | None
     common_data_count: int
+    latest_cached_session: date | None = None
     market: DiscoveryGroup
     industries: list[DiscoveryGroup]
     members: list[DiscoveryMember]

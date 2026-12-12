@@ -12,7 +12,7 @@ from bisect import bisect_left
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast, overload
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -95,15 +95,28 @@ FIELD_CATALOG = [
 ]
 
 
+def refresh_market_directory(*, include_list: bool = True, force: bool = False) -> None:
+    """仅在用户明确更新市场资料时联网；没有数据连接时保留离线补缺能力。"""
+    from kan.data.industry_map import fetch_sw_l1_map
+    from kan.data.tushare import _resolve_config
+    from kan.data.universe import fetch_all_stocks
+
+    if not _resolve_config()[0]:
+        return
+    if include_list:
+        fetch_all_stocks(force=force)
+    fetch_sw_l1_map(force=force)
+
+
 def resolve_study_members(universe: str, codes: list[str]) -> list[tuple[str, str]]:
-    from kan.storage.watchlist import load_stock_names_cache
+    from kan.storage.watchlist_names import load_local_stock_names
 
     if universe == "all":
-        from kan.data.universe import fetch_all_stocks
+        from kan.data.universe import load_cached_stocks
 
-        members = fetch_all_stocks()
+        members = load_cached_stocks(require_complete=True)
         if not members:
-            raise ValueError("无法取得完整上市股票名单；请在数据连接中配置可用来源后重试，未改用缓存股票子集")
+            raise ValueError("本机缺少完整上市股票名单，请在数据页配置来源并更新全市场数据。")
         return list(dict(members).items())
     if universe == "personal":
         from kan.storage.positions import load_positions
@@ -113,7 +126,7 @@ def resolve_study_members(universe: str, codes: list[str]) -> list[tuple[str, st
         pairs.extend((item.symbol, item.name) for item in load_positions().positions)
         pairs.extend((item.symbol, item.name) for group in workspace_db.list_candidate_lists() for item in group.candidates if item.status.value != "rejected")
         return list(dict(pairs).items())
-    names = load_stock_names_cache(allow_stale=True) or {}
+    names = load_local_stock_names()
     return [(code, names.get(code, code)) for code in codes]
 
 
@@ -150,6 +163,15 @@ def normalize_history_dates(values: pd.Series) -> pd.Series:
     return pd.to_datetime(values).dt.date
 
 
+def _valid_prices(prices: np.ndarray) -> np.ndarray:
+    """对逐股日线和全市场截面使用相同的 OHLC 校验，最后一维为开高低收。"""
+    return (
+        np.isfinite(prices).all(axis=-1) & (prices > 0).all(axis=-1)
+        & (prices[..., 1] >= prices[..., [0, 2, 3]].max(axis=-1))
+        & (prices[..., 2] <= prices[..., [0, 1, 3]].min(axis=-1))
+    )
+
+
 def prepare_history(frame: pd.DataFrame, sessions: list[date], *, through_cutoff: bool = False) -> pd.DataFrame:
     if "date" not in frame:
         raise ValueError("本地日线缺少日期列，请更新对应股票行情后重试")
@@ -175,11 +197,7 @@ def prepare_history(frame: pd.DataFrame, sessions: list[date], *, through_cutoff
             frame[column] = pd.to_numeric(frame[column], errors="coerce")
     # 同一外部数据边界校验一次，避免每只股票重复构造多组临时 Series。
     prices = frame[_PRICE_COLUMNS].to_numpy(dtype=float, na_value=np.nan)
-    valid = (
-        np.isfinite(prices).all(axis=1) & (prices > 0).all(axis=1)
-        & (prices[:, 1] >= prices[:, [0, 2, 3]].max(axis=1))
-        & (prices[:, 2] <= prices[:, [0, 1, 3]].min(axis=1))
-    )
+    valid = _valid_prices(prices)
     if not valid.all():
         frame.loc[~valid, _PRICE_COLUMNS] = np.nan
     frame["valid"] = valid
@@ -189,9 +207,24 @@ def prepare_history(frame: pd.DataFrame, sessions: list[date], *, through_cutoff
     return frame
 
 
+@overload
 def cached_history_reader(
     symbols: list[str], sessions: list[date], *, raw_sessions: list[date] | None = None,
-) -> Callable[[str], pd.DataFrame]:
+    complete_closes: Literal[False] = False,
+) -> Callable[[str], pd.DataFrame]: ...
+
+
+@overload
+def cached_history_reader(
+    symbols: list[str], sessions: list[date], *, raw_sessions: list[date],
+    complete_closes: Literal[True],
+) -> Callable[[str], pd.DataFrame | np.ndarray]: ...
+
+
+def cached_history_reader(
+    symbols: list[str], sessions: list[date], *, raw_sessions: list[date] | None = None,
+    complete_closes: bool = False,
+) -> Callable[[str], pd.DataFrame | np.ndarray]:
     """全池/单股选择完整的单一来源，绝不把两种复权序列拼成一条。"""
     from kan.data.fetcher import cache_unavailable_reason, get_cached
     from kan.data.ohlc_history import PRICE_BASIS, CachedDailyHistory
@@ -199,16 +232,30 @@ def cached_history_reader(
     dates = raw_sessions if raw_sessions is not None else sessions
     panel = CachedDailyHistory(symbols, dates)
 
-    def read(symbol: str) -> pd.DataFrame:
-        daily = panel.get(symbol)
+    # 观察只用对齐窗口内的收盘。所有日期、所有 OHLC 都有效才可省去逐股建表。
+    closes: dict[str, np.ndarray] = {}
+    if complete_closes and panel.values is not None and panel.loaded.all():
+        prices = panel.values[..., :4]
+        complete = _valid_prices(prices).all(axis=1)
+        closes = {symbols[i]: prices[i, :, 3] for i in np.flatnonzero(complete)}
+
+    def read(symbol: str) -> pd.DataFrame | np.ndarray:
+        close = closes.get(symbol)
+        daily = panel.get(symbol) if close is None else None
+        has_daily = close is not None or daily is not None
         try:
-            stock = (get_cached(symbol) if daily is None else
-                     get_cached(symbol, at_basis=dates[-1].isoformat()))
+            stock = (get_cached(symbol, at_basis=dates[-1].isoformat()) if has_daily else
+                     get_cached(symbol))
         except (OSError, ValueError, TypeError) as exc:
             # ArrowInvalid 也属于 ValueError；解码文件失败与已解码后的业务校验分开呈现。
-            if daily is None:
+            if not has_daily:
                 raise ValueError("本地行情文件无法读取，请重新获取该股票数据") from exc
             stock = None
+        if close is not None:
+            if stock is None or stock.empty:
+                return close
+            # 同基准逐股文件可能更长，沿用原有来源选择和逐值核对。
+            daily = panel.get(symbol)
         if stock is not None and not stock.empty:
             if daily is None:
                 return prepare_history(stock, sessions, through_cutoff=True)

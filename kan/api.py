@@ -106,6 +106,14 @@ from kan.service.board_service import (
     query_board_trends,
 )
 from kan.service.discovery import discover_market
+from kan.service.experiments import (
+    ExperimentRequest,
+    ExperimentResult,
+    ExperimentSummary,
+    ExperimentVariant,
+    run_experiment,
+    summarize_experiment,
+)
 from kan.service.focus_service import (
     add_focus,
     build_focus_snapshot,
@@ -175,6 +183,10 @@ __all__ = [
     "CandidateList",
     "DiscoveryQuery",
     "DiscoveryResult",
+    "ExperimentRequest",
+    "ExperimentResult",
+    "ExperimentSummary",
+    "ExperimentVariant",
     "FocusRow",
     "FocusSnapshot",
     "HoldingsSet",
@@ -227,6 +239,7 @@ __all__ = [
     "register_theme_constituent_source",
     "rerun_study",
     "review_observation",
+    "run_experiment",
     "run_study",
     "save_observation",
     "save_trend_search",
@@ -235,6 +248,7 @@ __all__ = [
     "study_board_history",
     "study_events",
     "study_evidence",
+    "summarize_experiment",
     "theme_constituent_chain",
     "trend",
     "trend_search_evidence",

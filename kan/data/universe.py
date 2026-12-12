@@ -51,6 +51,15 @@ def _load_cache(path: Path) -> list[tuple[str, str]] | None:
         return None
 
 
+def load_cached_stocks(*, require_complete: bool = False) -> list[tuple[str, str]]:
+    """本机名单可补充个别名称；用于全市场统计时必须通过范围完整性校验。"""
+    path = DATA_DIR / _ALL_STOCKS_CACHE
+    stocks = (_load_cache(path) or []) if path.exists() else []
+    if require_complete and not _cache_complete(stocks):
+        return []
+    return stocks
+
+
 def _cache_complete(stocks: list[tuple[str, str]]) -> bool:
     bse_count = sum(code.startswith(_BSE_PREFIXES) for code, _name in stocks)
     return (
@@ -77,6 +86,7 @@ def _fetch_tushare_stock_basic_all():
             endpoint=endpoint,
             token=token,
             api_name="stock_basic",
+            allow_transport_retries=False,
             # Tushare 官方说明该调用一次即可覆盖全市场，不注入中转服务的分页参数。
             params={"list_status": "L"},
             fields="ts_code,symbol,name,market,exchange,list_status",
@@ -154,4 +164,4 @@ def fetch_all_stocks(force: bool = False) -> list[tuple[str, str]]:
     return pairs
 
 
-__all__ = ["fetch_all_stocks"]
+__all__ = ["fetch_all_stocks", "load_cached_stocks"]

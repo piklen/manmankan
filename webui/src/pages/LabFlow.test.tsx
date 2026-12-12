@@ -65,7 +65,7 @@ function searchResult(query: TrendSearchQuery): TrendSearchResult {
     warnings: [],
   };
 }
-function mount() {
+function mount(discoveryQuery?: TrendSearchQuery) {
   return render(
     <QueryClientProvider
       client={
@@ -77,7 +77,9 @@ function mount() {
         })
       }
     >
-      <MemoryRouter initialEntries={["/explore"]}>
+      <MemoryRouter
+        initialEntries={[{ pathname: "/explore", state: { discoveryQuery } }]}
+      >
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -129,6 +131,129 @@ afterEach(() => {
 });
 
 describe("explicit current trend screening and optional historical research", () => {
+  it("browses an explicit scope without filters, sorts facts locally and restores code order", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [
+          { ...row, symbol: "000003", change_pct: 2 },
+          { ...row, symbol: "000001", change_pct: null },
+          { ...row, symbol: "000002", change_pct: -5 },
+        ],
+      }));
+    mount();
+    fireEvent.click(screen.getByText("范围与日期"));
+    enter("筛选范围", "codes");
+    expect(screen.getByRole("button", { name: "浏览当前范围" })).toBeDisabled();
+    enter("股票代码", "000001,000002,000003");
+    fireEvent.click(screen.getByRole("button", { name: "浏览当前范围" }));
+    await screen.findByRole("columnheader", { name: "当日涨跌幅" });
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        universe: "codes",
+        codes: ["000001", "000002", "000003"],
+        conditions: [],
+      }),
+    );
+    const first = () =>
+      screen.getAllByRole("button", { name: /^查看 测试股票甲/ })[0];
+    expect(first()).toHaveAccessibleName(/000001/);
+    const sort = screen.getByRole("button", { name: "当日涨跌幅" });
+    fireEvent.click(sort);
+    expect(first()).toHaveAccessibleName(/000003/);
+    fireEvent.click(sort);
+    expect(first()).toHaveAccessibleName(/000002/);
+    fireEvent.click(sort);
+    expect(first()).toHaveAccessibleName(/000001/);
+    expect(screen.queryByText(/条件已修改/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /保存研究/ }),
+    ).not.toBeInTheDocument();
+    expect(search).toHaveBeenCalledOnce();
+    fireEvent.click(first()!);
+    expect(
+      await screen.findByRole("link", { name: "打开个股页" }),
+    ).toHaveAttribute("href", "/stock/000001?date=2026-10-28");
+  });
+
+  it("clears rules while preserving the selected industry and requires explicit action before browsing", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => searchResult(query));
+    mount();
+    fireEvent.click(screen.getByText("范围与日期"));
+    enter("筛选行业", "银行");
+    fireEvent.click(screen.getByRole("button", { name: "先跌后涨" }));
+    fireEvent.click(screen.getByRole("button", { name: "清空条件" }));
+    expect(screen.queryByLabelText("条件 1 数值")).not.toBeInTheDocument();
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("筛选行业")).toHaveValue("银行");
+    fireEvent.click(screen.getByRole("button", { name: "浏览当前范围" }));
+    await waitFor(() =>
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({ industries: ["银行"], conditions: [] }),
+      ),
+    );
+  });
+
+  it("keeps literal day comparisons from an experiment, including zero, when editing and running again", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => searchResult(query));
+    const query: TrendSearchQuery = {
+      universe: "codes",
+      codes: ["600000"],
+      as_of: "2026-10-28",
+      compare_to: "2026-10-27",
+      exclude_st: false,
+      swing_reversal_pct: 4,
+      conditions: [
+        { field: "up_days", operator: "eq", value: 0, window: null },
+        { field: "down_days", operator: "gt", value: 0, window: null },
+        { field: "down_days", operator: "lte", value: 3, window: null },
+        { field: "bull_days", operator: "lte", value: 2, window: null },
+      ],
+    };
+    mount(query);
+    await screen.findByRole("button", { name: "查看 测试股票甲 600000" });
+    expect(screen.getByLabelText("条件 2 比较关系")).toHaveValue("gt");
+    expect(screen.queryByText(/该方向须已持续/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/条件已修改/)).not.toBeInTheDocument();
+    enter("条件 3 数值", "5");
+    fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(search.mock.calls[1]![0]).toMatchObject({
+      ...query,
+      conditions: query.conditions!.map((item, index) =>
+        index === 2 ? { ...item, value: 5 } : item,
+      ),
+    });
+  });
+
+  it("passes explicit rules, scope and comparison date into the editor without running a screen", async () => {
+    const search = vi.spyOn(api, "searchTrends");
+    mount();
+    fireEvent.click(screen.getByText("范围与日期"));
+    enter("截止日期", "2026-10-28");
+    enter("两日对比", "date");
+    enter("对照日期", "2026-10-27");
+    enter("筛选行业", "银行");
+    fireEvent.click(screen.getByRole("button", { name: "连续上涨" }));
+    expect(screen.getByRole("button", { name: "对照条件" })).toBeDisabled();
+    enter("条件 1 数值", "5");
+    enter("条件 1 比较关系", "lte");
+    fireEvent.click(screen.getByRole("button", { name: "对照条件" }));
+    expect(
+      await screen.findByRole("heading", { name: "条件对照" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("条件 1 数值")).toHaveValue(0);
+    expect(screen.getByLabelText("条件 2 数值")).toHaveValue(5);
+    expect(screen.getByLabelText("对照日期")).toHaveValue("2026-10-27");
+    expect(screen.getByLabelText("筛选行业")).toHaveValue("银行");
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it("keeps day counts blank, makes at-most directional, and only saves/researches after explicit actions", async () => {
     const search = vi
       .spyOn(api, "searchTrends")
@@ -156,6 +281,7 @@ describe("explicit current trend screening and optional historical research", ()
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
     enter("条件 1 数值", "5");
     enter("条件 1 比较关系", "lte");
+    fireEvent.click(screen.getByText("范围与日期"));
     enter("筛选行业", "测试行业");
     expect(screen.getByText("该方向须已持续：1–5 天。")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
@@ -209,11 +335,12 @@ describe("explicit current trend screening and optional historical research", ()
       { field: "up_days", operator: "eq", value: 2, window: null },
     ]);
     fireEvent.click(screen.getByRole("button", { name: "添加指标" }));
-    fireEvent.click(screen.getByRole("button", { name: "区间涨跌天数" }));
+    fireEvent.click(screen.getByRole("button", { name: "区间上涨天数" }));
     enter("条件 3 观察窗口", "5");
     enter("条件 3 数值", "6");
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
-    enter("条件 3 涨跌方向", "falling_days");
+    enter("条件 3 字段", "falling_days");
+    enter("条件 3 观察窗口", "5");
     enter("条件 3 数值", "0");
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
@@ -225,12 +352,17 @@ describe("explicit current trend screening and optional historical research", ()
   });
 
   it("finds strength metrics, preserves the scope as typed and shows actual values beside each stock", async () => {
-    const search = vi.spyOn(api, "searchTrends").mockImplementation(async (query) => ({
-      ...searchResult(query), rows: [{ ...row, values: { "trend_efficiency.20": 0.63 } }],
-    }));
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [{ ...row, values: { "trend_efficiency.20": 0.63 } }],
+      }));
     mount();
     enter("查找指标", "效率");
-    expect(screen.queryByRole("button", { name: "连续上涨" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "连续上涨" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "趋势效率" }));
     enter("条件 1 观察窗口", "20");
     enter("条件 1 数值", "0.5");
@@ -241,20 +373,38 @@ describe("explicit current trend screening and optional historical research", ()
     expect(search).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
     await screen.findByRole("columnheader", { name: "20日趋势效率" });
-    const stockRow = screen.getByRole("button", { name: "查看 测试股票甲 600000" }).closest("tr")!;
+    const stockRow = screen
+      .getByRole("button", { name: "查看 测试股票甲 600000" })
+      .closest("tr")!;
     expect(within(stockRow).getByText("0.63")).toBeInTheDocument();
     expect(search.mock.calls[0]![0].industries).toEqual(["银行", "医药"]);
   });
 
   it("uses independently entered price windows and only excludes marked names when selected", async () => {
-    const search = vi.spyOn(api, "searchTrends").mockImplementation(async (query) => ({
-      ...searchResult(query), rows: [{ ...row, values: { "min_segment_return_pct.20": 2.4, "return_ex_top2_pct.5": 1.3 } }],
-    }));
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [
+          {
+            ...row,
+            values: {
+              "min_segment_return_pct.20": 2.4,
+              "return_ex_top2_pct.5": 1.3,
+            },
+          },
+        ],
+      }));
     mount();
+    fireEvent.click(screen.getByRole("button", { name: "趋势持续性" }));
     fireEvent.click(screen.getByRole("button", { name: "三段中最低涨跌幅" }));
     enter("条件 1 观察窗口", "20");
     enter("条件 1 数值", "0");
-    fireEvent.click(screen.getByRole("button", { name: "去掉最大两日后的涨跌幅" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加指标" }));
+    fireEvent.click(screen.getByRole("button", { name: "趋势持续性" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "去掉最大两日后的涨跌幅" }),
+    );
     enter("条件 2 观察窗口", "2");
     enter("条件 2 数值", "0");
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
@@ -265,10 +415,13 @@ describe("explicit current trend screening and optional historical research", ()
     fireEvent.click(exclude);
     fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
     await screen.findByRole("columnheader", { name: "20日三段中最低涨跌幅" });
-    expect(search.mock.calls[0]![0]).toMatchObject({ exclude_st: true, conditions: [
-      { field: "min_segment_return_pct", window: 20, value: 0 },
-      { field: "return_ex_top2_pct", window: 5, value: 0 },
-    ] });
+    expect(search.mock.calls[0]![0]).toMatchObject({
+      exclude_st: true,
+      conditions: [
+        { field: "min_segment_return_pct", window: 20, value: 0 },
+        { field: "return_ex_top2_pct", window: 5, value: 0 },
+      ],
+    });
   });
 
   it("keeps a requested missing day and lets the user choose the local date; old results stay inert while loading", async () => {
@@ -425,7 +578,9 @@ describe("explicit current trend screening and optional historical research", ()
     const run = vi.spyOn(api, "runStudy");
     mount();
     runDown();
-    fireEvent.click(await screen.findByRole("button", { name: "查看 测试股票甲 600000" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看 测试股票甲 600000" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "地图" }));
     enter("横轴位置", "30");
     enter("纵轴涨跌", "5");
@@ -457,9 +612,12 @@ describe("explicit current trend screening and optional historical research", ()
       as_of: "2026-10-28",
     });
     expect(search.mock.calls[1]![0].conditions).toHaveLength(6);
-    expect(search.mock.calls[1]![0].conditions).toContainEqual(
-      { field: "shape_distance", operator: "lte", value: 2.5, window: 20 },
-    );
+    expect(search.mock.calls[1]![0].conditions).toContainEqual({
+      field: "shape_distance",
+      operator: "lte",
+      value: 2.5,
+      window: 20,
+    });
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -582,6 +740,7 @@ describe("explicit current trend screening and optional historical research", ()
       },
     );
     mount();
+    fireEvent.click(screen.getByText("范围与日期"));
     expect(screen.getByLabelText("两日对比")).toHaveValue("none");
     fireEvent.click(screen.getByRole("button", { name: "连续下跌" }));
     enter("条件 1 数值", "5");
@@ -593,6 +752,7 @@ describe("explicit current trend screening and optional historical research", ()
       screen.getByText("对照日期必须早于当前截止日期。"),
     ).toBeInTheDocument();
     expect(search).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /已存筛选/ }));
     fireEvent.click(
       await screen.findByRole("button", { name: /每日变化.*2026-10-28/ }),
     );
@@ -627,6 +787,10 @@ describe("explicit current trend screening and optional historical research", ()
         previousDate,
       ),
     );
+    expect(screen.getByRole("link", { name: "打开个股页" })).toHaveAttribute(
+      "href",
+      `/stock/000001?date=${previousDate}`,
+    );
     fireEvent.click(screen.getByRole("button", { name: "返回筛选结果" }));
     fireEvent.click(screen.getByRole("button", { name: /无法确认\s*2/ }));
     expect(screen.getByText("对照日：对照日条件缺行情")).toBeInTheDocument();
@@ -660,32 +824,104 @@ describe("explicit current trend screening and optional historical research", ()
   });
 
   it("screens explicit swing structure with adjustable scale and preserves causal evidence into history", async () => {
-    const search = vi.spyOn(api, "searchTrends").mockImplementation(async (query) => ({
-      ...searchResult(query),
-      rows: [{ ...row, values: { "swing_structure.20": 1, "swing_direction.20": -1 } }],
-    }));
-    const save = vi.spyOn(api, "saveTrend").mockImplementation(async (title, query) => ({ id: "swings", title, query }));
-    vi.mocked(api.savedTrends).mockImplementation(async () => save.mock.calls.length ? [{ id: "swings", title: save.mock.calls[0]![0], query: save.mock.calls[0]![1] }] : []);
-    const run = vi.spyOn(api, "runStudy").mockImplementation(async (query) => resultFixture(query));
-    vi.spyOn(api, "studyEvidence").mockImplementation(async (_, __, date) => evidenceFixture(date, run.mock.calls.at(-1)![0]));
-    vi.mocked(api.trendEvidence).mockImplementation(async (query) => ({
-      query, as_of: "2026-10-28", row: { ...row, close: 10.8 }, bars: bars.map((bar, index) => index === bars.length - 1 ? { ...bar, close: 10.8, low: 10.7 } : bar),
-      conditions: (query.conditions ?? []).map((condition) => ({ condition, actual: condition.value, bound: "exact", matched: true })),
-      warnings: [],
-      swings: [{
-        window: 20, reversal_pct: query.swing_reversal_pct, structure: 1, direction: -1, structure_broken: true,
-        reason: null,
-        pivots: [
-          { date: "2026-10-10", price: 10, kind: "low", confirmed_at: "2026-10-11" },
-          { date: "2026-10-14", price: 12, kind: "high", confirmed_at: "2026-10-15" },
-          { date: "2026-10-18", price: 11, kind: "low", confirmed_at: "2026-10-19" },
-          { date: "2026-10-23", price: 13, kind: "high", confirmed_at: "2026-10-24" },
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [
+          {
+            ...row,
+            values: { "swing_structure.20": 1, "swing_direction.20": -1 },
+          },
         ],
-        current: { start_date: "2026-10-23", start_price: 13, start_confirmed: true,
-          extreme_date: "2026-10-28", extreme_price: 10.8, direction: "down", return_pct: -16.923, days: 5 },
-      }],
+      }));
+    const save = vi
+      .spyOn(api, "saveTrend")
+      .mockImplementation(async (title, query) => ({
+        id: "swings",
+        title,
+        query,
+      }));
+    vi.mocked(api.savedTrends).mockImplementation(async () =>
+      save.mock.calls.length
+        ? [
+            {
+              id: "swings",
+              title: save.mock.calls[0]![0],
+              query: save.mock.calls[0]![1],
+            },
+          ]
+        : [],
+    );
+    const run = vi
+      .spyOn(api, "runStudy")
+      .mockImplementation(async (query) => resultFixture(query));
+    vi.spyOn(api, "studyEvidence").mockImplementation(async (_, __, date) =>
+      evidenceFixture(date, run.mock.calls.at(-1)![0]),
+    );
+    vi.mocked(api.trendEvidence).mockImplementation(async (query) => ({
+      query,
+      as_of: "2026-10-28",
+      row: { ...row, close: 10.8 },
+      bars: bars.map((bar, index) =>
+        index === bars.length - 1 ? { ...bar, close: 10.8, low: 10.7 } : bar,
+      ),
+      conditions: (query.conditions ?? []).map((condition) => ({
+        condition,
+        actual: condition.value,
+        bound: "exact",
+        matched: true,
+      })),
+      warnings: [],
+      swings: [
+        {
+          window: 20,
+          reversal_pct: query.swing_reversal_pct,
+          structure: 1,
+          direction: -1,
+          structure_broken: true,
+          reason: null,
+          pivots: [
+            {
+              date: "2026-10-10",
+              price: 10,
+              kind: "low",
+              confirmed_at: "2026-10-11",
+            },
+            {
+              date: "2026-10-14",
+              price: 12,
+              kind: "high",
+              confirmed_at: "2026-10-15",
+            },
+            {
+              date: "2026-10-18",
+              price: 11,
+              kind: "low",
+              confirmed_at: "2026-10-19",
+            },
+            {
+              date: "2026-10-23",
+              price: 13,
+              kind: "high",
+              confirmed_at: "2026-10-24",
+            },
+          ],
+          current: {
+            start_date: "2026-10-23",
+            start_price: 13,
+            start_confirmed: true,
+            extreme_date: "2026-10-28",
+            extreme_price: 10.8,
+            direction: "down",
+            return_pct: -16.923,
+            days: 5,
+          },
+        },
+      ],
     }));
     mount();
+    fireEvent.click(screen.getByRole("button", { name: "波段与形态" }));
     fireEvent.click(screen.getByRole("button", { name: "波段结构" }));
     expect(screen.getByLabelText("条件 1 波段状态")).toHaveValue("");
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
@@ -695,17 +931,29 @@ describe("explicit current trend screening and optional historical research", ()
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
     enter("转折确认幅度", "3");
     fireEvent.click(screen.getByRole("button", { name: "添加指标" }));
+    fireEvent.click(screen.getByRole("button", { name: "波段与形态" }));
     fireEvent.click(screen.getByRole("button", { name: "当前波段方向" }));
     enter("条件 2 观察窗口", "20");
     enter("条件 2 波段状态", "-1");
     fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
-    fireEvent.click(await screen.findByRole("button", { name: "查看 测试股票甲 600000" }));
-    await screen.findByRole("heading", { name: "已确认上升结构 · 已越过最近波谷" });
-    expect(search.mock.calls[0]![0]).toMatchObject({ swing_reversal_pct: 3, conditions: [
-      { field: "swing_structure", operator: "eq", value: 1, window: 20 },
-      { field: "swing_direction", operator: "eq", value: -1, window: 20 },
-    ] });
-    expect(within(screen.getByRole("region", { name: "波段结构证据" })).getByText("2026-10-24")).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看 测试股票甲 600000" }),
+    );
+    await screen.findByRole("heading", {
+      name: "已确认上升结构 · 已越过最近波谷",
+    });
+    expect(search.mock.calls[0]![0]).toMatchObject({
+      swing_reversal_pct: 3,
+      conditions: [
+        { field: "swing_structure", operator: "eq", value: 1, window: 20 },
+        { field: "swing_direction", operator: "eq", value: -1, window: 20 },
+      ],
+    });
+    expect(
+      within(screen.getByRole("region", { name: "波段结构证据" })).getByText(
+        "2026-10-24",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(/当前收盘已越过最近确认波谷/)).toBeInTheDocument();
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "保存筛选" }));
@@ -714,20 +962,25 @@ describe("explicit current trend screening and optional historical research", ()
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save.mock.calls[0]![1].swing_reversal_pct).toBe(3);
     fireEvent.click(screen.getByRole("button", { name: "添加指标" }));
-    fireEvent.click(screen.getByRole("button", { name: "区间阳阴线" }));
+    fireEvent.click(screen.getByRole("button", { name: "价格与成交" }));
+    fireEvent.click(screen.getByRole("button", { name: "阳线与阴线数量差" }));
     enter("条件 3 观察窗口", "15");
     enter("条件 3 比较关系", "gt");
     enter("条件 3 数值", "0");
     expect(screen.getByRole("button", { name: "开始筛选" })).toBeEnabled();
-    fireEvent.click(await screen.findByRole("button", { name: /^波段结构核对/ }));
+    fireEvent.click(screen.getByRole("button", { name: /已存筛选/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^波段结构核对/ }),
+    );
     expect(screen.getByLabelText("转折确认幅度")).toHaveValue(3);
     expect(screen.getByLabelText("条件 1 波段状态")).toHaveValue("1");
-    fireEvent.click(screen.getByRole("button", { name: "核对历史 / 保存研究" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "核对历史 / 保存研究" }),
+    );
     expect(screen.getByLabelText("转折确认幅度")).toHaveValue(3);
     expect(screen.getByLabelText("条件 1 波段状态")).toHaveValue("1");
     fireEvent.click(screen.getByRole("button", { name: "核对历史并保存" }));
     await waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(run.mock.calls[0]![0].swing_reversal_pct).toBe(3);
   });
-
 });

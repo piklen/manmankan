@@ -1,22 +1,16 @@
-"""help 一致性回归测试
-
-确保 kan --help 走中文速记（与 kan help 等价）·
-sys.argv 预处理把 root-level --help 替换为 help 子命令。
-子命令的 --help 不影响（kan scan --help 仍走 typer 默认）。
-"""
+"""日常命令、网页直达与 AI 目录的入口契约。"""
 
 from __future__ import annotations
 
 import builtins
+import json
 import re
 import sys
-from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
 
 from kan.cli import app
-from kan.cli.helpers import _normalize_help_args
 
 ANSI_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -25,45 +19,40 @@ def strip_ansi(text: str) -> str:
     return ANSI_PATTERN.sub("", text)
 
 
-# --- _normalize_help_args 纯函数测试 ---
-
-
 @pytest.mark.parametrize(
-    "argv,expected",
+    "args,code,open_browser,port",
     [
-        # 触发场景：root-level --help
-        (["kan", "--help"], ["kan", "help"]),
-        # 不触发：无参数
-        (["kan"], ["kan"]),
-        # 不触发：显式 help 子命令
-        (["kan", "help"], ["kan", "help"]),
-        # 不触发：子命令 --help（应保留 typer 默认）
-        (["kan", "scan", "--help"], ["kan", "scan", "--help"]),
-        (["kan", "trend", "--help"], ["kan", "trend", "--help"]),
-        # 不触发：其他 --help-like 参数
-        (["kan", "--version"], ["kan", "--version"]),
-        # 不触发：--help 但带其他参数（应保留 typer 默认 · 防误吞）
-        (["kan", "--help", "extra"], ["kan", "--help", "extra"]),
+        ([], None, True, 8876),
+        (["600519"], "600519", True, 8876),
+        (["--no-open", "--port", "8877"], None, False, 8877),
+        (["000001", "--no-open", "--port", "8878"], "000001", False, 8878),
+        (["--port=8879", "000001"], "000001", True, 8879),
+        (["web", "600519", "--no-open"], "600519", False, 8876),
     ],
 )
-def test_normalize_help_args(argv: list[str], expected: list[str]) -> None:
-    with patch.object(sys, "argv", list(argv)):
-        _normalize_help_args()
-        assert sys.argv == expected
+def test_open_web(args, code, open_browser, port, monkeypatch):
+    calls = []
+    monkeypatch.setattr("kan.web.server.run_server", lambda **kwargs: calls.append(kwargs))
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert calls == [{"code": code, "open_browser": open_browser, "port": port}]
 
 
-# --- 集成测试 · kan --help 输出中文速记 ---
+@pytest.mark.parametrize("args", [["123"], ["１２３４５６"], ["web", "a/b"], ["--port", "0"]])
+def test_invalid_input_does_not_open_browser(args, monkeypatch):
+    monkeypatch.setattr("kan.web.server.run_server", lambda **_: pytest.fail("unexpected launch"))
+    assert CliRunner().invoke(app, args).exit_code == 2
 
 
-def test_no_args_shows_short_retail_start_instead_of_full_reference() -> None:
-    runner = CliRunner()
-
-    result = runner.invoke(app, [])
-
+@pytest.mark.parametrize("args", [["--help"], ["-h"], ["help"]])
+def test_root_help_stays_short(args):
+    result = CliRunner().invoke(app, args)
     assert result.exit_code == 0
-    assert "kan web" in result.stdout
-    assert "kan tui" in result.stdout
-    assert "kan discover" in result.stdout
+    assert "kan 600519" in result.stdout
+    assert "kan ai" in result.stdout
+    assert "kan add" in result.stdout
+    assert "kan trend" not in result.stdout
+    assert "--format" not in result.stdout
 
 
 def test_console_script_root_help_bypasses_full_cli_import(
@@ -92,23 +81,22 @@ def test_console_script_root_help_bypasses_full_cli_import(
     assert capsys.readouterr().out.strip() == "FAST_HELP"
 
 
-def test_console_script_no_args_uses_fast_retail_start(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """真实 console entry 空参数也必须走精简启动页。"""
+@pytest.mark.parametrize("args", [[], ["600519"], ["web"], ["--no-open"]])
+def test_console_web_startup_skips_background_updates(monkeypatch, args):
     from kan import _entry
 
-    monkeypatch.setattr(sys, "argv", ["kan"])
+    calls = []
+    monkeypatch.setattr(sys, "argv", ["kan", *args])
     monkeypatch.delenv("_KAN_COMPLETE", raising=False)
     monkeypatch.delenv("_TYPER_COMPLETE_ARGS", raising=False)
-    monkeypatch.setattr(_entry, "_maybe_print_boot_banner", lambda: None)
-    monkeypatch.setattr(_entry, "_print_fast_start", lambda: print("FAST_START"))
-
-    _entry.main()
-
-    assert capsys.readouterr().out.strip() == "FAST_START"
-    assert not _entry._should_print_fast_help(["kan"])
+    monkeypatch.setattr("kan.web.server.run_server", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr("kan.storage.stock_names_refresh.maybe_start_stock_names_refresh",
+                        lambda: pytest.fail("unexpected refresh"))
+    monkeypatch.setattr("kan.cli.atexit._check_updates_atexit", lambda: None)
+    with pytest.raises(SystemExit) as stopped:
+        _entry.main()
+    assert stopped.value.code == 0
+    assert len(calls) == 1
 
 
 def test_console_script_root_help_skips_completion_env(
@@ -120,7 +108,6 @@ def test_console_script_root_help_skips_completion_env(
     monkeypatch.setenv("_KAN_COMPLETE", "complete_zsh")
 
     assert not _entry._should_print_fast_help(["kan", "--help"])
-    assert not _entry._should_print_fast_start(["kan"])
 
 
 def test_find_help_can_register_only_its_command(
@@ -149,22 +136,26 @@ def test_find_help_fast_registration_skips_completion_env(
     assert _entry._fast_subcommand_help_command(["kan", "find", "--help"]) is None
 
 
-def test_root_help_lists_find_registry_flags_and_presets() -> None:
-    """root 速记页的 find 面必须覆盖 registry 里登记的 filter / preset."""
-    from kan.core.find_registry import FILTER_SPECS, FIND_FIELD_PRESETS
-
+def test_ai_directory_lists_registered_commands_and_json_support():
     runner = CliRunner()
-    result = runner.invoke(app, ["help"])
-    assert result.exit_code == 0
-    output = result.stdout
-
-    assert "kan web" in output
-    assert "tushare-token" in output
-    assert "tushare-endpoint" in output
-    for spec in FILTER_SPECS.values():
-        assert spec.flag in output
-    for preset in FIND_FIELD_PRESETS:
-        assert preset in output
+    catalog = runner.invoke(app, ["ai", "--format", "json"])
+    assert catalog.exit_code == 0, catalog.output
+    payload = json.loads(catalog.stdout)
+    assert payload["command"] == "ai"
+    commands = {row["name"]: row for row in payload["commands"]}
+    assert commands["discover"]["json_option"]
+    assert commands["experiment"]["json_option"]
+    assert commands["observe save"]["json_option"]
+    assert commands["study run"]["json_option"]
+    assert commands["mcp install"]["json_option"]
+    assert not commands["web"]["json_option"]
+    assert not commands["study schema"]["json_option"]
+    for args in (["ai"], ["ai", "--help"]):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0
+        assert "kan trend --help" in result.stdout
+        assert "kan ai --format json" in result.stdout
+        assert "kan observe " in result.stdout
 
 
 def test_subcommand_help_unaffected() -> None:

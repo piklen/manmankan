@@ -33,6 +33,12 @@ def _load_cache(path) -> dict[str, str] | None:
         return None
 
 
+def load_cached_sw_l1_map() -> dict[str, str]:
+    """搜索和自选页只展示本机已有行业，不触发资料刷新。"""
+    path = DATA_DIR / _SW_MAP_CACHE
+    return (_load_cache(path) or {}) if path.exists() else {}
+
+
 def _fetch_tushare_sw_l1_members():
     """TuShare index_member_all 申万成分 adapter · 独立熔断 key `tushare_sw`."""
     import pandas as pd
@@ -51,6 +57,7 @@ def _fetch_tushare_sw_l1_members():
             endpoint=endpoint,
             token=token,
             api_name="index_member_all",
+            allow_transport_retries=False,
             params={"is_new": "Y"},
             fields="l1_name,ts_code",
         )
@@ -90,8 +97,7 @@ def fetch_sw_l1_map(force: bool = False) -> dict[str, str]:
     df = _fetch_tushare_sw_l1_members()
     if df is None or df.empty:
         # 退化陈旧 cache (若存在) · 否则空
-        stale = _load_cache(cache) if cache.exists() else None
-        return stale or {}
+        return load_cached_sw_l1_map()
 
     mapping: dict[str, str] = {}
     for _, row in df.iterrows():
@@ -104,4 +110,4 @@ def fetch_sw_l1_map(force: bool = False) -> dict[str, str]:
     return mapping
 
 
-__all__ = ["fetch_sw_l1_map"]
+__all__ = ["fetch_sw_l1_map", "load_cached_sw_l1_map"]
