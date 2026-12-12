@@ -1,6 +1,6 @@
 [project]
 name = "manmankan"
-version = "0.1.2.1"
+version = "0.1.2.2"
 description = "可编程 A 股研究引擎 · 本机网页、日线筛选、事件研究与 AI 接口"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }

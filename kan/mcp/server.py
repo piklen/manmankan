@@ -241,6 +241,7 @@ class _ProgramToolInput(BaseModel):
     )
     plan: bool = Field(default=False, description="只查看所需数据和本机缺口，不补数或运行程序。请勿同时开启其他选项。")
     check: bool = Field(default=False, description="只校验语法和参数，返回规范化程序。请勿同时开启其他选项。")
+    freeze_scope: bool = Field(default=False, description="固定本机当前成员、简称和行业，填入截止日。返回可直接作为 program 再运行的对象，不保存行情。请勿同时开启其他选项。")
     sync: bool = Field(default=False, description="执行前补齐程序所需的缺失数据。默认只读本机缓存。")
     summary: bool = Field(default=False, description="精简输出，保留命中代码与统计。")
     counts_only: bool = Field(default=False, description="只输出统计和覆盖情况，省略代码名单。优先于 summary。")
@@ -252,21 +253,24 @@ def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
     options = _ProgramToolInput.model_validate(payload)
     if options.program is None:
         raise ValueError("请提供 program 对象；查询目录请使用空参数 {}")
-    if options.check and options.plan:
-        raise ValueError("check 和 plan 只能开启一项")
-    if (options.check or options.plan) and (options.sync or options.summary or options.counts_only):
-        raise ValueError("check 或 plan 不能同时开启 sync、summary 或 counts_only")
+    mode_count = sum((options.check, options.plan, options.freeze_scope))
+    if mode_count > 1 or (mode_count and (options.sync or options.summary or options.counts_only)):
+        raise ValueError("check、plan 和 freeze_scope 请分别使用，不能同时开启 sync、summary 或 counts_only")
     try:
         program = programs.ResearchProgram.model_validate(options.program)
     except ValidationError as exc:
         # 避免把完整输入、代码池或公式内容带入协议错误。
         error = exc.errors(include_input=False, include_url=False)[0]
         field = ".".join(["program", *map(str, error["loc"])])
+        if error["loc"][:2] == ("frozen_scope", "members"):
+            field = "program.frozen_scope.members"
         raise ValueError(f"{field} 无效：{error['msg']}") from None
     if options.check:
         return _model_result({"valid": True, "program": program.model_dump(mode="json")})
     if options.plan:
         return _model_result(programs.plan_program(program).model_dump(mode="json"))
+    if options.freeze_scope:
+        return _model_result(programs.freeze_program_scope(program))
     result = programs.run_program(program, sync=options.sync)
     return _model_result(programs.program_output(result, summary=options.summary, counts_only=options.counts_only))
 
@@ -431,7 +435,7 @@ TOOLS = {
     ),
     "kan_program": ToolSpec(
         name="kan_program",
-        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
+        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
         input_schema=_ProgramToolInput.model_json_schema(),
         handler=_kan_program,
         output_schema=DEFAULT_OUTPUT_SCHEMA,

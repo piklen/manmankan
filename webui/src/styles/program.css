@@ -47,6 +47,18 @@
 .program-settings :is(input,select) { height: 39px; }
 .program-sheet summary { cursor: pointer; width: fit-content; font-size: 13px; color: var(--blue); }
 .program-sheet .rule-scope summary { width: 100%; color: var(--muted); }
+.program-scope {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start; column-gap: 16px;
+  margin-bottom: 18px; border-bottom: 1px solid var(--line);
+}
+.program-scope .rule-scope { margin: 0; border: 0; }
+.program-scope > button { min-height: 50px; }
+.program-scope > p {
+  grid-column: 1/-1; margin: 0 0 14px; padding: 9px 12px;
+  background: #edf3ff; border-radius: 6px;
+}
+.program-scope > p strong { margin-right: 10px; color: var(--blue); }
 .program-options, .program-help, .program-json, .program-paths details { margin-top: 14px; }
 .program-options .program-settings { margin-block: 10px; }
 .program-options summary { display: flex; align-items: center; gap: 6px; }

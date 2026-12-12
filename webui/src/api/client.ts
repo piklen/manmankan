@@ -111,6 +111,8 @@ export const api = {
   programExamples: () => request<ProgramExample[]>("/api/v1/programs/examples"),
   validateProgram: (value: unknown) =>
     request<ResearchProgram>("/api/v1/programs/validate", { method: "POST", body: body(value) }),
+  freezeProgram: (program: ResearchProgram) =>
+    request<ResearchProgram>("/api/v1/programs/freeze", { method: "POST", body: body(program) }),
   planProgram: (program: ResearchProgram) =>
     request<ProgramPlan>("/api/v1/programs/plan", { method: "POST", body: body(program) }),
   runProgram: (value: components["schemas"]["ProgramRequest"]) =>

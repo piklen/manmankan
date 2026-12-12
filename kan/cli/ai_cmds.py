@@ -90,7 +90,7 @@ _EXAMPLES = [
     (
         "可编程研究",
         "kan program --example pullback --event 'then(breakout, pullback, 5)' | kan program - --check",
-        "只检查程序。去掉 --check 运行本地研究，用 --counts-only 看匹配数与多窗口统计。",
+        "只检查程序。改用 --freeze-scope 导出固定成员、简称和行业的程序，或用 --counts-only 运行并查看匹配数与多窗口统计。",
     ),
     (
         "对照多组明确条件",

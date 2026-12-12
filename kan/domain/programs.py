@@ -4,11 +4,11 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from kan.core.event_paths import EventPath, PathOptions, PathSummary
 from kan.core.formulas import BARS, compile_program
-from kan.domain.market_study import StudyColumn, StudyModel, TrendScope
+from kan.domain.market_study import MemberSelection, StudyColumn, StudyModel, TrendScope
 
 BenchmarkCode = Annotated[str, Field(
     pattern=r"^(?:[0-9]{6}\.(?:SH|SZ|BJ)|ETF:[0-9]{6}\.(?:SH|SZ))$",
@@ -48,6 +48,33 @@ class ProgramAnalysis(StudyModel):
         return self
 
 
+class FrozenScope(StudyModel):
+    """固定经过范围过滤后的全部成员，保留同行对照需要的未命中股票。"""
+
+    captured_at: AwareDatetime
+    selection: MemberSelection
+    members: dict[str, tuple[Annotated[str, Field(max_length=200)], Annotated[str, Field(max_length=120)] | None]] = Field(
+        min_length=1, max_length=10_000, description="六位代码映射到 [简称, 行业或 null]",
+    )
+    excluded_st: int = Field(ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def consistent_members(self) -> FrozenScope:
+        query = self.selection
+        requested = set(query.codes)
+        if self.excluded_st and not query.exclude_st:
+            raise ValueError("未排除 ST 时排除数量必须为零")
+        for code, (name, industry) in self.members.items():
+            if not (code.isascii() and code.isdigit() and len(code) == 6):
+                raise ValueError("固定范围的成员代码必须为六位数字")
+            if (
+                (requested and code not in requested) or not query.includes_board(code) or query.excludes_name(name)
+                or (query.industries and (industry or "未分类") not in query.industries)
+            ):
+                raise ValueError("固定成员与原股票范围不符，请重新固定范围")
+        return self
+
+
 class ProgramTemplate(TrendScope):
     """模板载入计算步骤，事件由使用者明确填写。"""
 
@@ -62,13 +89,22 @@ class ProgramTemplate(TrendScope):
     analysis: ProgramAnalysis | None = None
     detail_offset: int = Field(default=0, ge=0, le=2_520_000, strict=True, description="按日期倒序、代码升序跳过的事件条数")
     detail_limit: int = Field(default=200, ge=1, le=5000, description="最多返回多少条事件明细，汇总使用所有样本")
+    frozen_scope: FrozenScope | None = Field(default=None, description="固定本机成员、名称和行业。仅使用固定范围操作生成。")
 
 
 class ResearchProgram(ProgramTemplate):
     event: str = Field(min_length=1, max_length=1024)
 
+    def member_selection(self) -> MemberSelection:
+        return MemberSelection.model_validate({k: getattr(self, k) for k in MemberSelection.model_fields})
+
     @model_validator(mode="after")
     def validate_program(self) -> ResearchProgram:
+        if self.frozen_scope:
+            if self.as_of is None:
+                raise ValueError("固定范围需要明确截止日")
+            if self.member_selection() != self.frozen_scope.selection:
+                raise ValueError("股票范围已固定，请先解除固定再更改范围条件")
         if self.compare_to is not None:
             raise ValueError("研究程序用 lag 比较历史值，不接受 compare_to")
         if any(column.field == "shape_distance" for column in self.metrics.values()):

@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, LockKeyhole, LockKeyholeOpen, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   barNames,
@@ -280,15 +280,49 @@ function AnalysisOptions({ draft, update }: Props) {
   );
 }
 
-export function ProgramEditor({ draft, update }: Props) {
+export function ProgramEditor({
+  draft,
+  update,
+  onFreeze,
+  freezing,
+}: Props & { onFreeze?: () => void; freezing: boolean }) {
   const [editing, setEditing] = useState(false);
+  const frozen = draft.frozenScope;
   return (
     <>
-      <TrendScopeEditor
-        draft={draft.scope}
-        compareDates={false}
-        onChange={(scope) => update({ scope })}
-      />
+      <div className="program-scope">
+        <TrendScopeEditor
+          draft={draft.scope}
+          compareDates={false}
+          fixed={Boolean(frozen)}
+          onChange={(scope) => update({ scope })}
+        />
+        {frozen ? (
+          <button type="button" className="small-link" onClick={() => update({ frozenScope: undefined })}>
+            <LockKeyholeOpen size={15} />
+            解除固定
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="small-link"
+            title="用本机目录保存本次范围内的股票、简称和行业，便于重复对照"
+            disabled={!onFreeze || freezing}
+            onClick={onFreeze}
+          >
+            <LockKeyhole size={15} />
+            {freezing ? "正在固定" : "固定范围"}
+          </button>
+        )}
+        {frozen && (
+          <p role="status">
+            <strong>已固定 {Object.keys(frozen.members).length} 只</strong>
+            沿用 <time dateTime={frozen.captured_at}>
+              {new Date(frozen.captured_at).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })}
+            </time> 保存的名单、简称和行业，历史当日成分可能不同。每次运行会重新读取行情。下载程序可保留此范围。
+          </p>
+        )}
+      </div>
       <div className="program-settings">
         <label>
           历史范围（交易日）

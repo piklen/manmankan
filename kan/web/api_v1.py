@@ -76,6 +76,14 @@ def validate_program(payload: programs.ResearchProgram) -> programs.ResearchProg
     return payload
 
 
+@router.post("/programs/freeze")
+def freeze_program_scope(payload: programs.ResearchProgram) -> programs.ResearchProgram:
+    try:
+        return programs.freeze_program_scope(payload)
+    except ValueError as exc:
+        _value_error(exc)
+
+
 @router.post("/programs/plan")
 def plan_program(payload: programs.ResearchProgram) -> programs.ProgramPlan:
     try:

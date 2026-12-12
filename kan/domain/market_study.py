@@ -57,20 +57,20 @@ class StudyModel(BaseModel):
 ListingBoard = Literal["main", "chinext", "star", "bse"]
 
 
-class TrendScope(StudyModel):
-    """一次筛选或多组对照共用相同的股票范围和交易日。"""
+_BOARD_NAMES = {"main": "主板", "chinext": "创业板", "star": "科创板", "bse": "北交所"}
+
+
+class MemberSelection(StudyModel):
+    """影响成员集合的选项。日期和公式可独立调整。"""
 
     universe: Literal["all", "personal", "codes"] = "all"
     codes: list[str] = Field(default_factory=list, max_length=10_000)
     industries: list[str] = Field(default_factory=list, max_length=100)
     boards: list[ListingBoard] = Field(default_factory=list, description="按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所")
     exclude_st: bool = Field(default=False, description="按当前上市简称排除 ST、*ST 与退市标记")
-    as_of: date | None = None
-    compare_to: Literal["previous_session"] | date | None = None
-    swing_reversal_pct: float = Field(default=5, gt=0, lt=100)
 
     @model_validator(mode="after")
-    def validate_scope(self) -> TrendScope:
+    def validate_scope(self) -> MemberSelection:
         from kan.storage.watchlist_models import _normalize_symbol
 
         if self.universe == "codes":
@@ -82,6 +82,25 @@ class TrendScope(StudyModel):
         self.industries = list(dict.fromkeys(item.strip() for item in self.industries if item.strip()))
         self.boards = list(dict.fromkeys(self.boards))
         return self
+
+    def includes_board(self, symbol: str) -> bool:
+        from kan.core.retail_facts import market_board
+
+        if not self.boards:
+            return True
+        board = market_board(symbol)
+        return any(board == _BOARD_NAMES[key] for key in self.boards)
+
+    def excludes_name(self, name: str) -> bool:
+        return self.exclude_st and ("ST" in name.upper() or "退" in name)
+
+
+class TrendScope(MemberSelection):
+    """一次筛选或多组对照共用相同的股票范围和交易日。"""
+
+    as_of: date | None = None
+    compare_to: Literal["previous_session"] | date | None = None
+    swing_reversal_pct: float = Field(default=5, gt=0, lt=100)
 
 
 class StudyColumn(StudyModel):

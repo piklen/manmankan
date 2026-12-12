@@ -6,6 +6,8 @@
 
 涉及「先发生、几天内又发生」、多指标算术、行业百分位、对照指数或事件后多窗口统计时，先查 `kan schema --section program --format json --compact` 和 `kan schema --section metrics --format json --compact`。用 `kan program --example pullback` 取模板，按用户明确的条件填写 `event`，执行 `kan program study.json --check` 再运行 `kan program study.json --counts-only`。MCP 用 `kan_program`，空参数读取目录。摘要带 `matched_codes`，可用 `--from-result` 复筛。报告可判断数、有效样本和缺失，避免把股票日数当作独立事件数。详见[研究程序](../docs/programs.md)。
 
+跨次调整公式前先用 `kan program study.json --freeze-scope > fixed.json` 或 MCP `freeze_scope: true` 固定原范围、简称与行业，保留未命中的同业成员。固定时使用本机目录，仍有存续偏差，行情每次重新读取。
+
 安装目录有 `follow` 时先用 `kan program study.json --plan` 检查缺口。比较多组条件用 `analysis.compare`，原事件的分层统计用 `analysis.breakdown`，共同窗口样本用 `common_windows`，逐股核查用 `explain`。涉及大量事件时用 `--events-jsonl 新文件` 输出全量主事件。复查已有名单后续表现用 `kan follow result.json --windows 1,5,20 --summary`，组名用 `--from-group`。MCP `kan_follow` 传原命中代码及事件日。指数和 ETF 的后续超额只计同一窗口内基准完整的事件。
 
 当前主线是 **发现群体现象 → 核对成员证据 → 留下观察与自己的想法 → 显式复看同一批成员**。先用 `kan discover` / MCP `kan_discover` 获取完整范围的分布、行业变化与各自分母；用户明确要求留存时再用 `kan observe` / MCP `kan_observe` 保存原事实与用户文字。复看保持原成员和窗口，不覆盖原记录；两个滚动窗口可能重叠，不是持有收益或因果验证。

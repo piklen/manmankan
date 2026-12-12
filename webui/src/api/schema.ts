@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/programs/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Freeze Program Scope */
+        post: operations["freeze_program_scope_api_v1_programs_freeze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/programs/plan": {
         parameters: {
             query?: never;
@@ -1438,6 +1455,30 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /**
+         * FrozenScope
+         * @description 固定经过范围过滤后的全部成员，保留同行对照需要的未命中股票。
+         */
+        FrozenScope: {
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            selection: components["schemas"]["MemberSelection"];
+            /**
+             * Members
+             * @description 六位代码映射到 [简称, 行业或 null]
+             */
+            members: {
+                [key: string]: [
+                    string,
+                    string | null
+                ];
+            };
+            /** Excluded St */
+            excluded_st: number;
+        };
         /** GroupReport */
         GroupReport: {
             /** Name */
@@ -1498,6 +1539,33 @@ export interface components {
             event_date: string;
             /** Codes */
             codes: string[];
+        };
+        /**
+         * MemberSelection
+         * @description 影响成员集合的选项。日期和公式可独立调整。
+         */
+        MemberSelection: {
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "personal" | "codes";
+            /** Codes */
+            codes?: string[];
+            /** Industries */
+            industries?: string[];
+            /**
+             * Boards
+             * @description 按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所
+             */
+            boards?: ("main" | "chinext" | "star" | "bse")[];
+            /**
+             * Exclude St
+             * @description 按当前上市简称排除 ST、*ST 与退市标记
+             * @default false
+             */
+            exclude_st: boolean;
         };
         /** ObservationEditRequest */
         ObservationEditRequest: {
@@ -2211,6 +2279,8 @@ export interface components {
              * @default 200
              */
             detail_limit: number;
+            /** @description 固定本机成员、名称和行业。仅使用固定范围操作生成。 */
+            frozen_scope?: components["schemas"]["FrozenScope"] | null;
         };
         /** ResearchProgram */
         ResearchProgram: {
@@ -2287,6 +2357,8 @@ export interface components {
              * @default 200
              */
             detail_limit: number;
+            /** @description 固定本机成员、名称和行业。仅使用固定范围操作生成。 */
+            frozen_scope?: components["schemas"]["FrozenScope"] | null;
         };
         /** ResearchReport */
         ResearchReport: {
@@ -3467,6 +3539,39 @@ export interface operations {
         };
     };
     validate_program_api_v1_programs_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchProgram"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchProgram"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freeze_program_scope_api_v1_programs_freeze_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -13,6 +13,7 @@ from kan.core.event_samples import sample_mask
 from kan.core.formulas import BARS, FUNCTIONS, Plan, compile_program, evaluate_program
 from kan.domain.market_study import StudyColumn
 from kan.domain.programs import (
+    FrozenScope,
     ProgramExample,
     ProgramPlan,
     ProgramRequest,
@@ -30,7 +31,7 @@ from kan.service.trend_search import _trend_scope
 
 __all__ = [
     "ProgramExample", "ProgramPlan", "ProgramRequest", "ProgramResult", "ProgramSummary",
-    "ResearchProgram", "plan_program", "program_catalog", "program_examples", "program_output", "run_program",
+    "ResearchProgram", "freeze_program_scope", "plan_program", "program_catalog", "program_examples", "program_output", "run_program",
 ]
 
 
@@ -87,6 +88,7 @@ def program_catalog() -> dict[str, Any]:
             "first 只采前日明确未满足、今日满足的事件。当前匹配独立于历史取样。",
             "analysis.compare 独立采样，breakdown 对主事件分组，common_windows 按所有窗口完整的共同样本重算。",
             "analysis.explain 核查指定股票，sample_dates 只限制入样日期。传入 benchmark 还可统计事件之后相对指数或 ETF 的超额变化。",
+            "freeze_scope 记录本机筛选前的研究范围、名称与行业，可改公式和日期。使用固定范围时仍按需读取价格与事件。",
             "默认读取本地数据。显式同步会使用已配置的数据源。仅供研究，不构成投资建议。",
         ],
         "examples": [item.model_dump(mode="json", exclude_defaults=True) for item in program_examples()],
@@ -176,6 +178,23 @@ def _schedule(program: ResearchProgram, *, sync: bool) -> _Schedule:
     return _Schedule(plan, points, days, eligible, bars, np.flatnonzero(wanted).tolist())
 
 
+def freeze_program_scope(program: ResearchProgram) -> ResearchProgram:
+    """仅在明确请求时把本机成员资料写进程序，不读取或保存行情。"""
+    if program.frozen_scope:
+        raise ValueError("股票范围已固定，请先解除固定再重新生成")
+    schedule = _schedule(program, sync=False)
+    members, mapping, _, excluded = _trend_scope(program)
+    if not members:
+        raise ValueError("股票范围为空，无法固定，请检查股票池和范围条件")
+    frozen = FrozenScope(
+        captured_at=dt.datetime.now().astimezone(),
+        selection=program.member_selection(),
+        members={code: (name, mapping.get(code)) for code, name in sorted(members)},
+        excluded_st=excluded,
+    )
+    return program.model_copy(update={"as_of": schedule.points[-1], "frozen_scope": frozen})
+
+
 def plan_program(program: ResearchProgram) -> ProgramPlan:
     """仅核对各来源所需的市场截面，缺截面与某个成员当日停牌分开处理。"""
     from kan.data import market_events, ohlc_history
@@ -236,18 +255,24 @@ def run_program(
     if sync:
         fetch_missing_facts(days)
         study.sync_market_metrics([(c.field, c.window) for c in columns], days, points)
-        if program.universe == "all" or program.exclude_st or program.industries or plan.uses_industry:
+    if frozen := program.frozen_scope:
+        members = sorted((code, entry[0]) for code, entry in frozen.members.items())
+        industries = [frozen.members[code][1] for code, _ in members]
+        excluded = frozen.excluded_st
+        basis = "按固定范围中的股票、名称及行业回看历史，行情和事件仍取本次资料"
+    else:
+        if sync and (program.universe == "all" or program.exclude_st or program.industries or plan.uses_industry):
             study.refresh_market_directory()
-    members, mapping, _, excluded = _trend_scope(program)
-    members.sort()
-    codes = [code for code, _ in members]
-    industries = [mapping.get(code) for code in codes]
+        members, mapping, _, excluded = _trend_scope(program)
+        members.sort()
+        industries = [mapping.get(code) for code, _ in members]
+        basis = "按当前股票范围、名称及行业回看历史"
     index = None
     if program.benchmark and schedule.benchmark_positions:
         index = np.full(len(points), np.nan)
         index[schedule.benchmark_positions] = benchmark_closes(program.benchmark, schedule.benchmark_days, sync=sync)
     values, matches, counts = evaluate_program(plan, _load_panel(program, members, days, points), industries, index)
-    warnings = ["按当前股票范围、名称及行业回看历史，存在存续偏差。统计仅供研究，不构成投资建议。"]
+    warnings = [f"{basis}，存在存续偏差。统计仅供研究，不构成投资建议。"]
     if not members:
         warnings.append("所选范围没有成员，请核对股票池和行业。")
     if index is not None and not np.isfinite(index[schedule.benchmark_positions]).all():

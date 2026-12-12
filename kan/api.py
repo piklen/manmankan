@@ -138,6 +138,7 @@ from kan.service.observation import (
 from kan.service.programs import (
     ProgramResult,
     ResearchProgram,
+    freeze_program_scope,
     plan_program,
     program_catalog,
     program_examples,
@@ -240,6 +241,7 @@ __all__ = [
     "delete_saved_trend",
     "discover_market",
     "fetch",
+    "freeze_program_scope",
     "from_flags",
     "get_board_review",
     "get_observation",

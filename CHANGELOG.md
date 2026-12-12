@@ -9,6 +9,10 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.2.2] - 主线构建
+
+- 研究程序新增固定范围。网页、CLI、MCP 与 Python 可将截止日和事件筛选前的完整成员、简称、行业保存为可重跑的程序。比较公式时沿用相同成员，补齐行情不再改变固定范围。
+
 ## [0.1.2.1] - 主线构建
 
 - 研究公式增加 15 个函数，涵盖条件排名、范围与行业参与度、事件发生时取值、滚动统计和 ETF 对照。函数签名、类型、回看长度和计算集中定义。
@@ -906,7 +910,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.1...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2.2...HEAD
+[0.1.2.2]: https://github.com/piklen/manmankan/compare/v0.1.2.1...v0.1.2.2
 [0.1.2.1]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.2.1
 [0.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.2
 [0.1.1.4]: https://github.com/piklen/manmankan/pull/319
