@@ -49,7 +49,7 @@ function initialDraft(
           conditions: conditionsToDraft(item.conditions, true),
         }))
       : [{ name: "条件组 1", conditions: scope.conditions }];
-  return { scope: { ...scope, conditions: [] }, groups, active: 0 };
+  return { scope: { ...scope, conditions: [], columns: [] }, groups, active: 0 };
 }
 
 function validate({ scope, groups }: Draft) {
@@ -73,6 +73,7 @@ function requestFor({ scope, groups }: Draft): ExperimentRequest {
   const {
     universe,
     codes,
+    boards,
     industries,
     exclude_st,
     as_of,
@@ -82,6 +83,7 @@ function requestFor({ scope, groups }: Draft): ExperimentRequest {
   return {
     universe,
     codes,
+    boards,
     industries,
     exclude_st,
     as_of,

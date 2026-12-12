@@ -15,6 +15,12 @@
 
 ---
 
+## 在命中名单上继续追问
+
+按板块筛选用 `kan trend --universe all --board main,chinext`，加上用户的条件。总市值用 `--where market_cap_yi:gt:50` 这样的亿元条件，普通换手率用 `turnover_rate`。多日换手区分 `turnover_sum_pct` 和 `turnover_mean_pct`。只看数值用 `--show turnover_rate,turnover_mean_pct:5`，不要虚设宽松阈值。先看总数用 `--counts-only`，保留名单用 `--summary`。
+
+「从里面再筛」用 `kan trend --from-result first.json` 加新条件和实际截止日，或把 `matched_codes` 传给 `kan_trend.codes`。「放宽条件重筛」用原始范围。网页可以导入结果复筛，完整说明见[AI 快速开始](../docs/ai-quickstart.md#接着上次的结果筛)。`--sync` 只在明确补数时使用。
+
 ## 核对已经形成的价格趋势
 
 先明确窗口和研究的现象。三个相邻窗口的收盘变化可直接用 `kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json` 核对（例中每段 20 日）。核对已有日线用默认查询，要补缺再查时加 `--sync`，MCP 对应 `kan_trend(conditions=[...], sync=true)`。同一请求可核对不同窗口的均线偏离、最大收盘回撤、去掉涨幅最大两日后的复合涨跌。逐段收益与起止日期随结果返回，不需要再导出行情编写脚本。

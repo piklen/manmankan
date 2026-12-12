@@ -42,6 +42,9 @@ def experiment(
     counts_only: Annotated[
         bool, typer.Option("--counts-only", help="仅看计数，不列代码，优先于 --summary")
     ] = False,
+    sync: Annotated[
+        bool, typer.Option("--sync", help="先补齐各组所需的日线、市值和换手率截面")
+    ] = False,
     schema: Annotated[
         bool, typer.Option("--schema", help="只输出请求的 JSON Schema")
     ] = False,
@@ -69,7 +72,7 @@ def experiment(
     from kan.service.experiments import ExperimentRequest, run_experiment, summarize_experiment
 
     if schema:
-        if request_file is not None or summary or counts_only or open_web or no_browser or port is not None:
+        if request_file is not None or summary or counts_only or sync or open_web or no_browser or port is not None:
             _fail("--schema 仅用于查看请求结构。")
         typer.echo(export.to_json(ExperimentRequest.model_json_schema()))
         return
@@ -77,8 +80,8 @@ def experiment(
         _fail("请指定请求 JSON 文件，或传 - 从标准输入读取。")
     if (no_browser or port is not None) and not open_web:
         _fail("--port 和 --no-browser 仅用于 --open。")
-    if open_web and (summary or counts_only or fmt is not None):
-        _fail("--open 只预填网页，不能同时指定 --counts-only、--summary 或 --format。")
+    if open_web and (summary or counts_only or sync or fmt is not None):
+        _fail("--open 只预填网页，不能同时指定 --counts-only、--summary、--sync 或 --format。")
 
     try:
         raw = sys.stdin.buffer.read() if request_file == "-" else Path(request_file).read_bytes()
@@ -98,6 +101,10 @@ def experiment(
 
             run_server(port=port or DEFAULT_WEB_PORT, open_browser=not no_browser, experiment=request)
             return
+        if sync:
+            from kan.service.experiments import sync_experiment_history
+
+            sync_experiment_history(request)
         result = run_experiment(request)
         output = summarize_experiment(result, counts_only=counts_only) if summary or counts_only else result
         typer.echo(output.model_dump_json())

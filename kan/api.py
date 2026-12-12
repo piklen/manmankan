@@ -80,7 +80,7 @@ from kan.domain.board_review import (
 )
 from kan.domain.discovery import DiscoveryQuery, DiscoveryResult
 from kan.domain.focus import FocusRow, FocusSnapshot
-from kan.domain.market_study import StudyCondition, StudyQuery, StudyResult
+from kan.domain.market_study import StudyColumn, StudyCondition, StudyQuery, StudyResult
 from kan.domain.observation import (
     ObservationRecord,
     ObservationReviewResult,
@@ -202,6 +202,7 @@ __all__ = [
     "ReturnDistribution",
     "SavedTrendSearch",
     "StockSet",
+    "StudyColumn",
     "StudyCondition",
     "StudyQuery",
     "StudyResult",

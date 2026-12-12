@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.1.2"
+    "version": "0.1.1.3"
   },
   "paths": {
     "/api/v1/health": {
@@ -1244,6 +1244,98 @@
         }
       }
     },
+    "/api/v1/trends/recheck": {
+      "post": {
+        "tags": [
+          "trends"
+        ],
+        "summary": "Recheck Trends",
+        "description": "\u6821\u9a8c\u4e0b\u8f7d\u7684\u7ed3\u679c\uff0c\u8fd4\u56de\u53ef\u7f16\u8f91\u7684\u540d\u5355\uff0c\u4e0d\u8bfb\u53d6\u884c\u60c5\u6216\u81ea\u52a8\u8fd0\u884c\u3002",
+        "operationId": "recheck_trends_api_v1_trends_recheck_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TrendSummary"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TrendSearchResult"
+                  }
+                ],
+                "title": "Previous"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendSearchQuery"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trends/sync": {
+      "post": {
+        "tags": [
+          "trends"
+        ],
+        "summary": "Sync Trends",
+        "description": "\u7528\u6237\u4e3b\u52a8\u8bf7\u6c42\u65f6\uff0c\u6309\u4e24\u65e5\u6761\u4ef6\u548c\u5c55\u793a\u5217\u8865\u9f50\u672c\u673a\u8d44\u6599\u3002",
+        "operationId": "sync_trends_api_v1_trends_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrendSearchQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendSyncResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trends/search": {
       "post": {
         "tags": [
@@ -1342,6 +1434,31 @@
                 }
               ],
               "title": "Industries"
+            }
+          },
+          {
+            "name": "boards",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "main",
+                      "chinext",
+                      "star",
+                      "bse"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Boards"
             }
           },
           {
@@ -2947,6 +3064,20 @@
             "maxItems": 100,
             "title": "Industries"
           },
+          "boards": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "chinext",
+                "star",
+                "bse"
+              ]
+            },
+            "type": "array",
+            "title": "Boards",
+            "description": "\u6309\u4ee3\u7801\u6bb5\u9650\u5b9a\u677f\u5757\uff0c\u591a\u4e2a\u677f\u5757\u53d6\u5e76\u96c6\uff0c\u7a7a\u6570\u7ec4\u4e0d\u9650\u3002main \u4e3b\u677f\uff0cchinext \u521b\u4e1a\u677f\uff0cstar \u79d1\u521b\u677f\uff0cbse \u5317\u4ea4\u6240"
+          },
           "exclude_st": {
             "type": "boolean",
             "title": "Exclude St",
@@ -4377,6 +4508,69 @@
         ],
         "title": "StudyCheck"
       },
+      "StudyColumn": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "change_pct",
+              "gap_pct",
+              "body_pct",
+              "return_pct",
+              "position",
+              "low_age",
+              "up_days",
+              "down_days",
+              "bull_days",
+              "bear_days",
+              "joint_up_days",
+              "previous_up_days",
+              "previous_down_days",
+              "rising_days",
+              "falling_days",
+              "volume_ratio",
+              "shape_distance",
+              "market_cap_yi",
+              "turnover_rate",
+              "turnover_sum_pct",
+              "turnover_mean_pct",
+              "min_segment_return_pct",
+              "ma_bias_pct",
+              "return_ex_top2_pct",
+              "max_drawdown_pct",
+              "bull_count",
+              "bear_count",
+              "candle_balance",
+              "trend_slope",
+              "trend_efficiency",
+              "swing_structure",
+              "swing_direction",
+              "swing_count"
+            ],
+            "title": "Field"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 360.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "title": "StudyColumn",
+        "description": "\u53ea\u53d6\u6307\u6807\u503c\u65f6\u4e0d\u9700\u8981\u7ed9\u5b83\u865a\u8bbe\u4e00\u4e2a\u7b5b\u9009\u9608\u503c\u3002"
+      },
       "StudyCondition": {
         "properties": {
           "field": {
@@ -4399,6 +4593,10 @@
               "falling_days",
               "volume_ratio",
               "shape_distance",
+              "market_cap_yi",
+              "turnover_rate",
+              "turnover_sum_pct",
+              "turnover_mean_pct",
               "min_segment_return_pct",
               "ma_bias_pct",
               "return_ex_top2_pct",
@@ -4414,6 +4612,19 @@
             ],
             "title": "Field"
           },
+          "window": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 360.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
+          },
           "operator": {
             "type": "string",
             "enum": [
@@ -4428,19 +4639,6 @@
           "value": {
             "type": "number",
             "title": "Value"
-          },
-          "window": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 360.0,
-                "minimum": 2.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Window"
           }
         },
         "additionalProperties": false,
@@ -6010,6 +6208,20 @@
             "maxItems": 100,
             "title": "Industries"
           },
+          "boards": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "chinext",
+                "star",
+                "bse"
+              ]
+            },
+            "type": "array",
+            "title": "Boards",
+            "description": "\u6309\u4ee3\u7801\u6bb5\u9650\u5b9a\u677f\u5757\uff0c\u591a\u4e2a\u677f\u5757\u53d6\u5e76\u96c6\uff0c\u7a7a\u6570\u7ec4\u4e0d\u9650\u3002main \u4e3b\u677f\uff0cchinext \u521b\u4e1a\u677f\uff0cstar \u79d1\u521b\u677f\uff0cbse \u5317\u4ea4\u6240"
+          },
           "exclude_st": {
             "type": "boolean",
             "title": "Exclude St",
@@ -6058,6 +6270,15 @@
             "type": "array",
             "maxItems": 12,
             "title": "Conditions"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/StudyColumn"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Columns",
+            "description": "\u53ea\u8865\u5145\u5c55\u793a\u6307\u6807\uff0c\u4e0d\u4f5c\u4e3a\u7b5b\u9009\u6761\u4ef6\uff0c\u7f3a\u503c\u4ecd\u4fdd\u7559\u8be5\u80a1"
           },
           "reference": {
             "anyOf": [
@@ -6381,6 +6602,253 @@
           "return_pct"
         ],
         "title": "TrendSegment"
+      },
+      "TrendSummary": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TrendSearchCoverage"
+          },
+          "common_data_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Data Date"
+          },
+          "common_data_count": {
+            "type": "integer",
+            "title": "Common Data Count"
+          },
+          "missing_reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Missing Reasons"
+          },
+          "column_missing": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Column Missing"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendSummaryComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "query": {
+            "$ref": "#/components/schemas/TrendSearchQuery"
+          },
+          "matched_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched Codes"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TrendSummaryRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "coverage",
+          "common_data_date",
+          "common_data_count",
+          "missing_reasons",
+          "column_missing",
+          "comparison",
+          "warnings",
+          "query",
+          "matched_codes",
+          "rows"
+        ],
+        "title": "TrendSummary"
+      },
+      "TrendSummaryComparison": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TrendComparisonCoverage"
+          },
+          "entered_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Entered Codes"
+          },
+          "continued_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Continued Codes"
+          },
+          "exited_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exited Codes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "coverage",
+          "entered_codes",
+          "continued_codes",
+          "exited_codes"
+        ],
+        "title": "TrendSummaryComparison"
+      },
+      "TrendSummaryRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "current_segment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendSegment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "lower_bounds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lower Bounds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "close",
+          "change_pct",
+          "current_segment",
+          "values",
+          "lower_bounds"
+        ],
+        "title": "TrendSummaryRow"
+      },
+      "TrendSyncResult": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "fetched": {
+            "type": "integer",
+            "title": "Fetched"
+          },
+          "existing": {
+            "type": "integer",
+            "title": "Existing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "sessions",
+          "fetched",
+          "existing"
+        ],
+        "title": "TrendSyncResult"
       },
       "ValidationError": {
         "properties": {

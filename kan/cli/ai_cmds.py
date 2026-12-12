@@ -88,6 +88,16 @@ _EXAMPLES = [
         "用 kan experiment --schema 查看请求结构。大范围先看覆盖和命中数，改用 --summary 取得各组命中代码，去掉两项查看逐股证据。",
     ),
     (
+        "按板块筛选并补充展示列",
+        "kan trend --universe all --board main,chinext --up-days 2 --show turnover_rate --summary",
+        "指定板块取并集。--show 的缺值不影响匹配。--up-days 2 --comparison lte 限于 1–2 天，--where up_days:lte:2 和 MCP 按字面比较，包含 0 天。",
+    ),
+    (
+        "仅在前次命中范围复筛",
+        "kan trend --from-result result.json --where market_cap_yi:gt:100 --show turnover_sum_pct:5 --summary",
+        "result.json 用前一次 trend 的完整或精简 JSON。仅继承实际命中代码，日期和条件需重新指定。管道输入用 --from-result -。",
+    ),
+    (
         "个股研究证据包",
         "kan research 600519 --format json",
         "按请求维度整理市场、估值、财务等事实，保留来源、各自日期、单位和缺口；不调用模型。",

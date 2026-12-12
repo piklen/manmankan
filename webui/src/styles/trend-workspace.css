@@ -515,6 +515,29 @@
 .rule-scope-inputs label { color: var(--muted); font-size: 13px; }
 .rule-scope-inputs .trend-exclude-st { grid-column: 1/-1; flex-direction: row; align-items: center; }
 .trend-exclude-st input { accent-color: var(--blue); }
+.board-picker, .display-columns, .narrowed-screen {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  color: var(--muted); font-size: 13px;
+}
+.board-picker { grid-column: 1/-1; gap: 6px; }
+.board-picker span { margin-right: 6px; }
+.board-picker button {
+  border-radius: 6px; padding: 7px 12px;
+  background: white; border: 1px solid var(--line);
+}
+.board-picker button[aria-pressed=true] {
+  color: var(--blue); border-color: #b4c9ff; background: #edf3ff;
+}
+.display-columns { margin-top: 16px; }
+.display-columns select { width: 146px; height: 36px; padding: 6px 8px; }
+.display-columns > div {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  min-height: 36px; padding: 3px 4px 3px 10px; color: var(--ink);
+  background: var(--soft); border-radius: 6px;
+}
+.display-columns input { width: 66px; padding: 6px; }
+.narrowed-screen { margin-bottom: 14px; gap: 8px 16px; line-height: 1.6; }
+.narrowed-screen .small-link { display: inline-flex; align-items: center; gap: 6px; }
 .rule-editor-title { margin: 0 0 14px; }
 .rule-editor-title h2 { font-size: 18px; }
 .rule-editor-title span { font-size: 13px; color: var(--muted); }
@@ -607,7 +630,9 @@
 .screen-coverage button { border: 0; background: none; padding: 7px 0; border-bottom: 2px solid transparent; }
 .screen-coverage button.active, .screen-coverage button:hover { border-color: var(--blue); }
 .screen-coverage button.active, .screen-coverage button.active b { color: var(--blue); }
-.screen-result-toolbar { margin: 14px 0; }
+.screen-result-toolbar { margin: 14px 0; flex-wrap: wrap; }
+.result-download, .result-download .small-link { display: flex; align-items: center; gap: 6px; }
+.result-download { margin-left: auto; margin-right: 8px; font-size: 12px; color: var(--muted); }
 .screen-view-switch { border: 1px solid var(--line); border-radius: 7px; gap: 2px; padding: 2px; }
 .screen-view-switch button { font-size: 13px; gap: 5px; padding: 7px 11px; }
 .screen-result-toolbar .search-field { width: min(249px,100%); }
@@ -655,6 +680,10 @@
   .rule-scope summary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; padding-block: 13px; }
   .rule-scope summary span { grid-column: 1/-1; }
   .rule-scope summary > svg { grid-column: 2; grid-row: 1; }
+  .board-picker span { flex-basis: 100%; }
+  .board-picker button { padding: 8px 4px; flex: 1; }
+  .display-columns { font-size: 12px; }
+  .display-columns select { width: 130px; }
   .metric-library-tabs { gap: 4px; width: 100%; }
   .metric-library-tabs button { padding: 8px; font-size: 13px; }
   .metric-options button { padding: 12px; gap: 4px; }
@@ -682,6 +711,7 @@
   .screener-results { scroll-margin-top: 12px; }
   .screen-result-heading h2 { flex-basis: 100%; font-size: 17px; }
   .screen-result-toolbar .search-field { flex: 1 1 146px; }
+  .result-download { order: 1; margin: 0; flex-basis: 100%; }
   .screener-page .pagination { gap: 6px; flex-wrap: wrap; }
   .trend-matches :is(td:first-child, th:first-child) { position: sticky; left: 0; box-shadow: 1px 0 0 var(--line); }
   .trend-matches td:first-child { background: white; }
@@ -690,7 +720,7 @@
   .trend-result-table th, .trend-result-table td { padding: 10px; }
   .trend-detail-holder { display: none; }
   .screener-page--detail .trend-detail-holder { display: block; margin-top: 0; }
-  .screener-page--detail :is(.screener-results, .screener-editor) { display: none; }
+  .screener-page--detail :is(.screener-results, .screener-editor, .narrowed-screen) { display: none; }
   .screen-map-axes { flex-wrap: wrap; }
   .screen-map-axes label { min-width: 99px; }
   .screen-map-bounds { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -701,6 +731,8 @@
   .trend-detail .trend-detail-heading h2 span { font-size: 16px; }
 }
 @media (max-width: 450px) {
+  .trend-heading h1 { flex-basis: 100%; }
+  .trend-heading .button { flex: 1; }
   .metric-library-tabs { display: grid; grid-template-columns: repeat(3,1fr); }
   .metric-library-tabs button { padding: 8px 4px; }
   .metric-options { gap: 8px; }

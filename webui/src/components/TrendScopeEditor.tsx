@@ -2,7 +2,7 @@ import { useId, type Ref } from "react";
 import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { TrendSearchResult } from "../api/client";
-import type { ScreenerDraft } from "../lib/screener";
+import { BOARD_LABELS, type Board, type ScreenerDraft } from "../lib/screener";
 import { parseCodes, UNIVERSE_LABELS } from "../lib/study";
 
 function scopeSummary(draft: ScreenerDraft) {
@@ -11,6 +11,7 @@ function scopeSummary(draft: ScreenerDraft) {
       ? `指定 ${parseCodes(draft.codes).length} 只`
       : UNIVERSE_LABELS[draft.universe],
     draft.industries,
+    draft.boards.map((board) => BOARD_LABELS[board]).join("、"),
     draft.excludeSt && "排除 ST 与退市标记",
     draft.asOf || "最近完整交易日",
     draft.compareMode === "previous_session" && "对比前一交易日",
@@ -54,7 +55,6 @@ export function TrendScopeEditor({
             onChange={(event) =>
               update({
                 universe: event.target.value as ScreenerDraft["universe"],
-                industries: "",
               })
             }
           >
@@ -134,6 +134,35 @@ export function TrendScopeEditor({
             />
           </label>
         )}
+        <div className="board-picker" role="group" aria-label="上市板块">
+          <span>上市板块</span>
+          <button
+            type="button"
+            aria-pressed={!draft.boards.length}
+            onClick={() => update({ boards: [] })}
+          >
+            不限
+          </button>
+          {(Object.keys(BOARD_LABELS) as Board[]).map((board) => {
+            const active = draft.boards.includes(board);
+            return (
+              <button
+                type="button"
+                key={board}
+                aria-pressed={active}
+                onClick={() =>
+                  update({
+                    boards: active
+                      ? draft.boards.filter((item) => item !== board)
+                      : [...draft.boards, board],
+                  })
+                }
+              >
+                {BOARD_LABELS[board]}
+              </button>
+            );
+          })}
+        </div>
         <label className="trend-exclude-st">
           <input
             type="checkbox"

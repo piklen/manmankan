@@ -233,7 +233,7 @@ export function TrendStockDetail({
                 <small>基准收盘 {segment.base_date}</small>
               </div>
               <div>
-                <span>本段变化</span>
+                <span>{segment.bound === "at_least" ? "已知段累计涨跌幅" : "连续段累计涨跌幅"}</span>
                 <strong
                   className={
                     segment.return_pct >= 0 ? "value-up" : "value-down"

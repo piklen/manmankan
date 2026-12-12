@@ -1,5 +1,9 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import type { StudyCondition, TrendSearchRow } from "../api/client";
+import type {
+  StudyCondition,
+  TrendSearchQuery,
+  TrendSearchRow,
+} from "../api/client";
 import { number, percent } from "../lib/format";
 import { conditionLabel, ENUM_VALUES, fieldValue } from "../lib/study";
 import { PriceSparkline, segmentLabel } from "./TrendStockDetail";
@@ -34,6 +38,7 @@ export function orderedMatches(rows: TrendSearchRow[], order: RowOrder) {
 export function TrendMatches({
   rows,
   conditions,
+  columns,
   selected,
   onSelect,
   order,
@@ -41,13 +46,14 @@ export function TrendMatches({
 }: {
   rows: TrendSearchRow[];
   conditions: StudyCondition[];
+  columns: TrendSearchQuery["columns"];
   selected: string | null;
   onSelect: (symbol: string) => void;
   order: RowOrder;
   onOrder: (order: RowOrder) => void;
 }) {
   const metrics = new Map(
-    conditions.map((condition) => [
+    [...(columns ?? []), ...conditions].map((condition) => [
       condition.window
         ? `${condition.field}.${condition.window}`
         : condition.field,
@@ -96,7 +102,7 @@ export function TrendMatches({
             {heading("close", "收盘价")}
             {!metrics.has("change_pct") && heading("change_pct", "当日涨跌幅")}
             <th>当前连续段</th>
-            {heading("segment", "本段变化")}
+            {heading("segment", "连续段累计涨跌幅")}
             <th>近20日走势</th>
           </tr>
         </thead>
@@ -124,7 +130,13 @@ export function TrendMatches({
               {[...metrics].map(([key, condition]) => (
                 <td key={key} className="metric-actual">
                   {row.lower_bounds.includes(key) ? "≥ " : ""}
-                  {fieldValue(condition.field, row.values[key], condition.value)}
+                  {fieldValue(
+                    condition.field,
+                    row.values[key],
+                    "value" in condition && typeof condition.value === "number"
+                      ? condition.value
+                      : undefined,
+                  )}
                 </td>
               ))}
               <td>{number(row.close)}</td>
@@ -142,7 +154,16 @@ export function TrendMatches({
                 </td>
               )}
               <td>{segmentLabel(row)}</td>
-              <td>{percent(row.current_segment?.return_pct, 2)}</td>
+              <td
+                title={
+                  row.current_segment
+                    ? `从 ${row.current_segment.base_date} 收盘起算`
+                    : undefined
+                }
+              >
+                {row.current_segment?.bound === "at_least" && "已知段 "}
+                {percent(row.current_segment?.return_pct, 2)}
+              </td>
               <td>
                 <PriceSparkline points={row.sparkline} />
               </td>

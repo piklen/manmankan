@@ -6,6 +6,8 @@ import {
   Filter,
   Plus,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -20,9 +22,10 @@ import {
   screenDraftToQuery,
   screenInputError,
   screenQueryToDraft,
+  type ColumnDraft,
   type ScreenerDraft,
 } from "../lib/screener";
-import { SWING_FIELDS } from "../lib/study";
+import { FIELDS, SWING_FIELDS } from "../lib/study";
 import { Button, Notice } from "./ui";
 import { SwingSettings } from "./SwingSettings";
 import { TrendConditionBuilder } from "./TrendConditionBuilder";
@@ -30,12 +33,93 @@ import { TrendMetricLibrary } from "./TrendMetricLibrary";
 
 import { TrendScopeEditor } from "./TrendScopeEditor";
 
+function DisplayColumns({
+  columns,
+  onChange,
+}: {
+  columns: ColumnDraft[];
+  onChange: (columns: ColumnDraft[]) => void;
+}) {
+  return (
+    <div className="display-columns" role="group" aria-label="结果展示列">
+      <select
+        aria-label="添加展示列"
+        value=""
+        disabled={columns.length >= 12}
+        onChange={(event) => {
+          const field = event.target.value as ColumnDraft["field"];
+          onChange([...columns, { field, window: "" }]);
+        }}
+      >
+        <option value="" disabled>
+          ＋ 添加展示列
+        </option>
+        {Object.entries(FIELDS).map(
+          ([key, meta]) =>
+            key !== "shape_distance" && (
+              <option
+                key={key}
+                value={key}
+                disabled={
+                  !meta.window && columns.some((item) => item.field === key)
+                }
+              >
+                {meta.label}
+              </option>
+            ),
+        )}
+      </select>
+      {!columns.length && <span>只看数值，不参与筛选</span>}
+      {columns.map((column, index) => {
+        const meta = FIELDS[column.field];
+        return (
+          <div key={`${column.field}-${index}`}>
+            {meta.window && (
+              <>
+                {column.field === "min_segment_return_pct" && "每段"}
+                <input
+                  aria-label={`展示列 ${index + 1} 观察窗口`}
+                  type="number"
+                  min={column.field === "return_ex_top2_pct" ? 3 : 2}
+                  max={360}
+                  placeholder="天数"
+                  value={column.window}
+                  onChange={(event) =>
+                    onChange(
+                      columns.map((item, i) =>
+                        i === index
+                          ? { ...item, window: event.target.value }
+                          : item,
+                      ),
+                    )
+                  }
+                />
+                日
+              </>
+            )}
+            {meta.label}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`移除展示列 ${index + 1} ${meta.label}`}
+              onClick={() => onChange(columns.filter((_, i) => i !== index))}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TrendFilters({
   draft,
   result,
   busy,
   onChange,
   onRun,
+  onImport,
   onFeedback,
 }: {
   draft: ScreenerDraft;
@@ -43,11 +127,13 @@ export function TrendFilters({
   busy: boolean;
   onChange: (draft: ScreenerDraft) => void;
   onRun: () => void;
+  onImport: (file: File) => void;
   onFeedback: (message: string) => void;
 }) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const scope = useRef<HTMLDetailsElement>(null);
+  const file = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState<string | null>(null);
@@ -101,6 +187,27 @@ export function TrendFilters({
     <section className="screener-editor" aria-label="筛选条件">
       <div className="trend-heading">
         <h1>趋势筛选</h1>
+        <input
+          hidden
+          ref={file}
+          type="file"
+          accept=".json,application/json"
+          aria-label="选择筛选结果文件"
+          onChange={(event) => {
+            const selected = event.target.files?.[0];
+            event.target.value = "";
+            if (selected) onImport(selected);
+          }}
+        />
+        <Button
+          variant="secondary"
+          disabled={busy || save.isPending}
+          title="选择网页或 kan trend 的完整结果、--summary JSON。只在本机校验，不会自动筛选或上传到外部。"
+          onClick={() => file.current?.click()}
+        >
+          <Upload size={15} />
+          导入结果复筛
+        </Button>
         <Button
           variant="secondary"
           disabled={hasReference || !canRun}
@@ -205,7 +312,11 @@ export function TrendFilters({
                         conditions: [],
                         referenceDate: "",
                         referenceSymbol: "",
-                        swingReversal: "5",
+                        swingReversal: draft.columns.some((item) =>
+                          SWING_FIELDS.has(item.field),
+                        )
+                          ? draft.swingReversal
+                          : "5",
                       });
                       setAdding(true);
                       setSaveTitle(null);
@@ -230,7 +341,7 @@ export function TrendFilters({
                 }
               }}
             />
-            {draft.conditions.some(
+            {[...draft.conditions, ...draft.columns].some(
               (item) => item.field && SWING_FIELDS.has(item.field),
             ) && (
               <SwingSettings
@@ -273,6 +384,10 @@ export function TrendFilters({
                 onClose={count || result ? () => setAdding(false) : undefined}
               />
             )}
+            <DisplayColumns
+              columns={draft.columns}
+              onChange={(columns) => update({ columns })}
+            />
             <div className="screen-filter-actions">
               {!choosing && (
                 <Button
@@ -289,7 +404,7 @@ export function TrendFilters({
                 {validation ||
                   (!count && !result && "不设条件时，可按代码浏览整个范围。")}
               </span>
-              {count > 0 && (
+              {(count > 0 || draft.columns.length > 0) && (
                 <Button
                   variant="secondary"
                   type="button"

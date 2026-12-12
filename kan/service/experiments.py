@@ -101,6 +101,11 @@ def _outcome(
     )
 
 
+def sync_experiment_history(request: ExperimentRequest) -> dict:
+    """各组所需行情一起补齐，避免重复下载相同日期。"""
+    return trend._sync_scope(request, [c for variant in request.variants for c in variant.conditions])
+
+
 def run_experiment(request: ExperimentRequest) -> ExperimentResult:
     """合并各组需要的指标和交易日，只读一次每只股票的日线。"""
     sessions, as_of = trend.resolve_market_calendar(request.as_of)
@@ -139,11 +144,7 @@ def run_experiment(request: ExperimentRequest) -> ExperimentResult:
             group.append(seen[key])
         indexes.append(group)
     fields = list(dict.fromkeys((item.field, item.window) for item in conditions))
-    read = trend.cached_history_reader(
-        codes,
-        sessions,
-        raw_sessions=trend._trend_sessions(conditions, sessions, compared_at),
-    )
+    read = trend._trend_reader(codes, sessions, conditions, compared_at)
     cutoffs: Counter[date] = Counter()
     rows, union, intersection = [], [], []
     for symbol, name in members:

@@ -338,3 +338,64 @@ def test_three_adjacent_intervals_expose_same_endpoint_evidence(market):
     assert [(item.base_date, item.end_date) for item in actual] == [(days[i], days[i + 2]) for i in (0, 2, 4)]
     assert [item.return_pct for item in actual] == pytest.approx([20, 50, (17 / 18 - 1) * 100])
     assert min(item.return_pct for item in actual) == row.values["min_segment_return_pct.2"]
+
+
+def test_import_result_uses_last_matches_without_running_or_echoing_input(market, monkeypatch):
+    from kan.service.trend_summary import summarize_trends
+    from kan.web import trend_routes
+    from kan.web.app import create_app
+
+    client = TestClient(create_app(session_required=False), base_url="http://127.0.0.1", headers={"X-Kan-Web": "1"})
+    path = "/api/v1/trends/recheck"
+    previous = search.search_trends(search.TrendSearchQuery(
+        boards=["main"], industries=["甲"], conditions=[StudyCondition(field="up_days", operator="gte", value=2)],
+        columns=[{"field": "return_pct", "window": 3}],
+    ))
+    assert previous.scope_codes == ["000001", "000002", "000003"]
+    monkeypatch.setattr(trend_routes, "search_trends", lambda *_: pytest.fail("导入时不应运行"))
+    monkeypatch.setattr(search, "resolve_market_calendar", lambda *_: pytest.fail("导入时不应读行情"))
+    for output in (previous, summarize_trends(previous)):
+        body = output.model_dump(mode="json")
+        response = client.post(path, json=body)
+        assert response.status_code == 200
+        assert response.json() == search.TrendSearchQuery(
+            universe="codes", codes=["000001"], as_of=previous.as_of,
+        ).model_dump(mode="json")
+        body["coverage"]["matched"] = 2
+        assert client.post(path, json=body).status_code == 422
+    invalid = client.post(path, json={"unrelated": "do-not-echo"})
+    assert invalid.status_code == 422 and "do-not-echo" not in invalid.text
+    assert client.post(path, json=summarize_trends(previous, counts_only=True).model_dump(mode="json")).status_code == 422
+
+
+def test_sync_windows_cover_requested_columns_and_experiment_days_only(market, monkeypatch):
+    from kan.service.experiments import ExperimentRequest, sync_experiment_history
+    from kan.web.app import create_app
+
+    days, _ = market
+    reads, downloads = [], []
+
+    def fetch(dates):
+        downloads.append(dates)
+        return {"as_of": dates[-1], "sessions": len(dates), "fetched": 0, "existing": len(dates)}
+
+    def load(day, columns, *, sync):
+        assert sync
+        reads.append((day, columns))
+
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", fetch)
+    monkeypatch.setattr("kan.data.metrics.exact_market_metrics", load)
+    query = {"universe": "codes", "codes": ["000001"], "compare_to": "previous_session"}
+    client = TestClient(create_app(session_required=False), base_url="http://127.0.0.1", headers={"X-Kan-Web": "1"})
+    columns = [{"field": "turnover_mean_pct", "window": 2}, {"field": "market_cap_yi"}]
+    response = client.post("/api/v1/trends/sync", json={**query, "columns": columns})
+    assert response.status_code == 200
+    expected = [(days[-3], {"turnover_rate"}), (days[-2], {"turnover_rate", "total_mv"}), (days[-1], {"turnover_rate", "total_mv"})]
+    assert reads == expected
+    conditions = [{**c, "operator": "gt", "value": 0} for c in columns]
+    request = ExperimentRequest.model_validate({**query, "variants": [
+        {"name": "甲", "conditions": conditions}, {"name": "乙", "conditions": conditions[:1]},
+    ]})
+    sync_experiment_history(request)
+    assert downloads == [days[-3:]] * 2
+    assert reads == expected * 2

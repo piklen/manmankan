@@ -291,4 +291,6 @@ TuShare endpoint 没有完整实现官方接口语义，不等同于“没有股
 
 ## 趋势与波段查询
 
+`kan trend --counts-only` 仅返回覆盖、日期、对照计数、缺口和提示。`--summary` 还返回查询、全部命中代码 `matched_codes`、精简明细及对照变化代码。完整 JSON 与精简结果均可用于 `--from-result`。板块、市值、换手率和仅展示列见[板块与复筛](trend-research.md#板块与复筛)。`kan find` 的原有估值字段沿用其自身单位。
+
 `kan trend` / MCP `kan_trend` 使用独立的 `TrendSearchQuery`，全市场范围为 `--universe all`。波段结构、斜率、效率、区间阳阴线以及图证 `swings` 的精确字段与窗口口径见[趋势研究](trend-research.md#波段结构与趋势因子)，运行时契约由 `kan study catalog/schema` 与HTTP OpenAPI提供；不要把这些新字段当成 `find` DSL参数。

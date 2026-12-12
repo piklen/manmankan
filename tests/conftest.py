@@ -11,7 +11,8 @@ import pytest
 _test_home = TemporaryDirectory(prefix="manmankan-pytest-")
 for _kind in ("DATA", "CONFIG", "CACHE"):
     _key = f"XDG_{_kind}_HOME"
-    os.environ[_key] = os.environ.get(_key) or f"{_test_home.name}/{_kind.lower()}"
+    # 外层可能正在真实行情副本中做复查，不让同日期截面覆盖测试构造的日线。
+    os.environ[_key] = f"{_test_home.name}/{_kind.lower()}"
 
 
 def _akshare_test_double() -> ModuleType:

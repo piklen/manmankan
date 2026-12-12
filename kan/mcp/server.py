@@ -34,6 +34,7 @@ from kan.service.experiments import (
     summarize_experiment,
 )
 from kan.service.trend_search import TrendSearchQuery, TrendSearchResult, search_trends
+from kan.service.trend_summary import TrendCounts, TrendSummary, summarize_trends
 
 SERVER_NAME = "manmankan"
 SERVER_VERSION = __version__
@@ -234,28 +235,43 @@ class _ExperimentToolInput(ExperimentRequest):
     model_config = ConfigDict(hide_input_in_errors=True)
     summary: bool = Field(default=False, strict=True, description="仅返回覆盖、交并集数量和各组命中代码")
     counts_only: bool = Field(default=False, strict=True, description="只看计数，省略命中代码。优先于 summary。")
+    sync: bool = Field(default=False, strict=True, description="本次先补齐各组条件需要的缺失数据，再运行对照")
 
 
 def _kan_experiment(payload: dict[str, Any]) -> dict[str, Any]:
-    request = _ExperimentToolInput.model_validate(payload)
+    options = _ExperimentToolInput.model_validate(payload)
+    request = ExperimentRequest.model_validate(options.model_dump(exclude={"summary", "counts_only", "sync"}))
+    if options.sync:
+        from kan.service.experiments import sync_experiment_history
+
+        sync_experiment_history(request)
     result = run_experiment(request)
-    if request.summary or request.counts_only:
-        return _model_result(summarize_experiment(result, counts_only=request.counts_only))
+    if options.summary or options.counts_only:
+        return _model_result(summarize_experiment(result, counts_only=options.counts_only))
     return _model_result(result)
 
 
 class _TrendToolInput(TrendSearchQuery):
-    sync: bool = Field(default=False, description="本次执行先补齐所需交易日的缺失截面，不保存到查询条件")
+    model_config = ConfigDict(hide_input_in_errors=True)
+    sync: bool = Field(default=False, strict=True, description="本次执行先补齐所需交易日的缺失截面，不保存到查询条件")
+    summary: bool = Field(default=False, strict=True, description="精简结果保留覆盖、全部命中代码、连续段与指定指标，不返回完整行情序列")
+    counts_only: bool = Field(default=False, strict=True, description="仅返回日期、覆盖、缺口、对照计数及说明，不列代码。优先于 summary。")
 
 
 def _kan_trend(payload: dict[str, Any]) -> dict[str, Any]:
+    # 与 CLI --codes 一致。显式传空名单也按代码池校验，避免复筛退回全市场。
+    if "codes" in payload and "universe" not in payload:
+        payload = {**payload, "universe": "codes"}
     request = _TrendToolInput.model_validate(payload)
-    query = TrendSearchQuery.model_validate(request.model_dump(exclude={"sync"}))
+    query = TrendSearchQuery.model_validate(request.model_dump(exclude={"sync", "summary", "counts_only"}))
     if request.sync:
         from kan.service.trend_search import sync_trend_history
 
         sync_trend_history(query)
-    return _model_result(search_trends(query))
+    result = search_trends(query)
+    if request.summary or request.counts_only:
+        return _model_result(summarize_trends(result, counts_only=request.counts_only))
+    return _model_result(result)
 
 
 def _kan_discover(payload: dict[str, Any]) -> dict[str, Any]:
@@ -362,7 +378,7 @@ TOOLS = {
     ),
     "kan_experiment": ToolSpec(
         name="kan_experiment",
-        description="同一范围和交易日对照多组明确条件。variants 每组填写唯一名称和条件，组内取交集。形态距离请用 kan_trend。默认保留逐股证据。大范围先用 counts_only=true 看覆盖、匹配和交并集数量，需要命中代码时改用 summary=true。可用 compare_to 核对跨日变化。不保存研究或自动补数。",
+        description="同一范围和交易日对照多组明确条件。variants 每组填写唯一名称和条件，组内取交集。形态距离请用 kan_trend。默认保留逐股证据。大范围先用 counts_only=true 看覆盖、匹配和交并集数量，需要命中代码时改用 summary=true。可用 compare_to 核对跨日变化。仅 sync=true 时先补齐所需数据，不保存研究。",
         input_schema=_ExperimentToolInput.model_json_schema(),
         handler=_kan_experiment,
         output_schema={
@@ -372,10 +388,13 @@ TOOLS = {
     ),
     "kan_trend": ToolSpec(
         name="kan_trend",
-        description="按用户明确条件筛选已发生的价格趋势。conditions 可组合不同窗口的涨幅、分段涨幅、均线偏离、回撤、剔除最大两日后的涨幅及波段结构。exclude_st 按当前简称排除，compare_to 对照两日。默认只读行情；sync=true 才补齐所需日线截面。",
+        description="按用户条件筛选日线。boards 限定板块，conditions 逐条按字面比较（up_days lte 2 包含 0 天）。columns 仅展示市值、换手等指标，缺值不剔除。compare_to 核对跨日变化。大范围先用 counts_only=true 看计数，改用 summary=true 获取连续段、指标和 matched_codes。复筛把 matched_codes 作为 codes 传入，空名单不执行。仅 sync=true 时补数。",
         input_schema=_TrendToolInput.model_json_schema(),
         handler=_kan_trend,
-        output_schema=TrendSearchResult.model_json_schema(),
+        output_schema={
+            "type": "object",
+            **TypeAdapter(TrendSearchResult | TrendSummary | TrendCounts).json_schema(),
+        },
     ),
     "kan_research": ToolSpec(
         name="kan_research",

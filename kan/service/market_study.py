@@ -58,6 +58,12 @@ _STREAKS = {"up_days", "down_days", "bull_days", "bear_days", "joint_up_days"}
 _PREVIOUS_STREAKS = {"previous_up_days", "previous_down_days"}
 _SWING_FIELDS = {"swing_structure", "swing_direction", "swing_count"}
 _PRICE_COLUMNS = ["open", "high", "low", "close"]
+_MARKET_COLUMNS = {
+    "market_cap_yi": "total_mv",
+    "turnover_rate": "turnover_rate",
+    "turnover_sum_pct": "turnover_rate",
+    "turnover_mean_pct": "turnover_rate",
+}
 
 FIELD_CATALOG = [
     {"field": field, "label": label, "unit": unit, "window": window, "definition": definition}
@@ -89,6 +95,10 @@ FIELD_CATALOG = [
         ("swing_structure", "波段结构", "", True, "窗口内最近两组已确认高低点：均抬高=1、均降低=-1、关系混合=0；高低点不足为未知"),
         ("swing_direction", "当前波段方向", "", True, "收盘反向幅度达到阈值后确认转折：当前上行=1、下行=-1、尚未形成=0；最新段未完成"),
         ("swing_count", "已完成波段数", "段", True, "窗口内相邻已确认转折点之间的段数；首段边界锚点和最新未完成段不计"),
+        ("market_cap_yi", "总市值", "亿元", False, "当日总市值，按同日 daily_basic 的 total_mv（万元）除以 10000"),
+        ("turnover_rate", "当日换手率", "%", False, "同一交易日 daily_basic 的换手率，按百分数表示"),
+        ("turnover_sum_pct", "区间换手率合计", "%", True, "含当日的最近 N 个交易日换手率之和，须逐日具备有效行情和换手率"),
+        ("turnover_mean_pct", "区间平均换手率", "%", True, "含当日的最近 N 个交易日换手率的算术平均，须逐日具备有效行情和换手率"),
         ("volume_ratio", "成交量相对前期", "倍", True, "当日成交量 / 此前 N 日平均成交量，不含当日"),
         ("shape_distance", "与参照形态的距离", "百分点", True, "两段 N 日收盘按各自首日归一为100后，逐日差的均方根；事后形态距离，不是推荐评分"),
     ]
@@ -285,6 +295,80 @@ def cached_history_reader(
     return read
 
 
+def _market_metric_days(
+    fields: list[tuple[StudyField, int | None]], sessions: list[date], points: list[date] | None,
+) -> dict[date, set[str]]:
+    """同一窗口只读一次，两个相距较远的对照日不扩展成整段历史。"""
+    windows: dict[str, int] = {}
+    for field, window in fields:
+        if field in _MARKET_COLUMNS:
+            column = _MARKET_COLUMNS[field]
+            windows[column] = max(window or 1, windows.get(column, 0))
+    if not windows:
+        return {}
+    if points is None:
+        return {day: set(windows) for day in sessions}
+    required: dict[date, set[str]] = {}
+    for point in points:
+        end = bisect_left(sessions, point) + 1
+        if end > len(sessions) or sessions[end - 1] != point:
+            raise ValueError(f"市值与换手率核对日期 {point} 不在本次交易日历中")
+        for column, window in windows.items():
+            for day in sessions[max(0, end - window):end]:
+                required.setdefault(day, set()).add(column)
+    return dict(sorted(required.items()))
+
+
+def sync_market_metrics(
+    fields: list[tuple[StudyField, int | None]], sessions: list[date], points: list[date],
+) -> None:
+    """显式同步条件所需的 daily_basic 截面，已有同日数据直接复用。"""
+    from kan.data.metrics import exact_market_metrics
+
+    for day, columns in _market_metric_days(fields, sessions, points).items():
+        exact_market_metrics(day, columns, sync=True)
+
+
+def with_market_metrics(
+    read: Callable[[str], pd.DataFrame],
+    fields: list[tuple[StudyField, int | None]],
+    sessions: list[date],
+    points: list[date] | None = None,
+) -> Callable[[str], pd.DataFrame]:
+    """以交易日和代码对齐本机指标，每日全市场截面只解码一次。"""
+    required = _market_metric_days(fields, sessions, points)
+    if not required:
+        return read
+    from kan.data.metrics import exact_market_metrics
+
+    days = pd.Index(list(required))
+    columns = sorted(set().union(*required.values()))
+    # 按代码存连续数值，不保留每个交易日的完整截面和重复代码字符串。
+    values: dict[str, np.ndarray] = {}
+    for i, (day, wanted) in enumerate(required.items()):
+        daily = exact_market_metrics(day, wanted)
+        if daily is None:
+            continue
+        numeric = daily.reindex(columns=columns).apply(pd.to_numeric, errors="coerce")
+        for code, row in zip(daily.symbol, numeric.to_numpy(dtype=float, na_value=np.nan), strict=True):
+            if code not in values:
+                values[code] = np.full((len(days), len(columns)), np.nan)
+            values[code][i] = row
+
+    def enriched(symbol: str) -> pd.DataFrame:
+        frame = read(symbol).copy(deep=False)
+        aligned = np.full((len(frame), len(columns)), np.nan)
+        if symbol in values:
+            positions = days.get_indexer(frame.index)
+            found = positions >= 0
+            aligned[found] = values[symbol][positions[found]]
+        for i, column in enumerate(columns):
+            frame[column] = aligned[:, i]
+        return frame
+
+    return enriched
+
+
 def _previous_streak(close: pd.Series, paired: pd.Series, *, rising: bool) -> tuple[pd.Series, pd.Series]:
     """当前反向段紧接的前一段；段首未知时不能越过缺口猜测。"""
     up = close.gt(close.shift(1))
@@ -311,6 +395,7 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
     exact: dict[str, Any] = {}
     metrics["change_pct"] = rolling_returns(close_values, valid_values, 1)
     swing_windows: dict[int, dict[str, np.ndarray]] = {}
+    daily_metrics: dict[str, pd.Series] = {}
     for field, window in fields:
         key = f"{field}.{window}" if window else field
         if key in exact:
@@ -318,7 +403,21 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
         exact[key] = True
         if field == "change_pct":
             continue
-        if field == "gap_pct":
+        if field in _MARKET_COLUMNS:
+            column = _MARKET_COLUMNS[field]
+            if column not in daily_metrics:
+                values = frame[column] if column in frame else pd.Series(np.nan, index=frame.index)
+                usable = values.gt(0) if column == "total_mv" else values.ge(0)
+                daily_metrics[column] = values.where(valid & usable & np.isfinite(values))
+            series = daily_metrics[column]
+            if field == "market_cap_yi":
+                metrics[key] = series / 10_000
+            elif field == "turnover_rate":
+                metrics[key] = series
+            else:
+                rolling = series.rolling(window)
+                metrics[key] = rolling.sum() if field == "turnover_sum_pct" else rolling.mean()
+        elif field == "gap_pct":
             metrics[key] = (frame.open / close.shift(1) - 1) * 100
         elif field == "body_pct":
             metrics[key] = (close / frame.open - 1) * 100
@@ -639,7 +738,9 @@ def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.Dat
         if indices or hits.iloc[-1]:
             saved = frame.reset_index(names="date")
             saved["symbol"], saved["name"] = symbol, name
-            frozen.append(saved[["symbol", "name", "date", *_PRICE_COLUMNS, "volume", "_source"]])
+            # 封存当次条件使用的同日原值，复核不读取后来更新的行情截面。
+            extras = [key for key in ("total_mv", "turnover_rate") if key in saved]
+            frozen.append(saved[["symbol", "name", "date", *_PRICE_COLUMNS, "volume", "_source", *extras]])
     coverage.historical_stock_days = coverage.total_symbols * coverage.calendar_days
     coverage.current_matches = len(matches)
     coverage.current_missing = coverage.total_symbols - coverage.current_evaluated
@@ -702,6 +803,11 @@ def run_study(query: StudyQuery, *, study_id: str | None = None) -> StudyResult:
             reference_history = cached_reference_history(query.reference, query.conditions, sessions, as_of)
     complete = [day for day in sessions if day <= as_of]
     reader = cached_history_reader([symbol for symbol, _ in members], complete, raw_sessions=_study_sessions(query, complete))
+    # “首次满足”还需要研究起点的上一交易日，否则无法判断是否首次进入。
+    count = query.lookback_days + int(query.sample_policy == "first")
+    reader = with_market_metrics(
+        reader, [(item.field, item.window) for item in query.conditions], complete, complete[-count:],
+    )
 
     def histories() -> Iterable[tuple[str, str, pd.DataFrame | None]]:
         for symbol, name in members:

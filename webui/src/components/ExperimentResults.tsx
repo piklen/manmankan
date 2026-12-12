@@ -135,6 +135,7 @@ export function ExperimentResults({
     universe: "codes",
     codes: result.scope_codes,
     industries: [],
+    boards: [],
     as_of: result.as_of,
     compare_to: result.compared_at,
   };
