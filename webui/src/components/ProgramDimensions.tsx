@@ -24,8 +24,8 @@ const columns = {
     total_mv: "总市值（万元）", circ_mv: "流通市值（万元）", volume_ratio: "量比",
   },
   moneyflow: {
-    net_amount: "净流入额（万元）", buy_elg_amount: "特大单流入额（万元）", buy_lg_amount: "大单流入额（万元）",
-    buy_md_amount: "中单流入额（万元）", buy_sm_amount: "小单流入额（万元）",
+    net_amount: "净流入额（万元）", buy_elg_amount: "特大单净流入额（万元）", buy_lg_amount: "大单净流入额（万元）",
+    buy_md_amount: "中单净流入额（万元）", buy_sm_amount: "小单净流入额（万元）",
   },
   period: { ...bars, ma_close: "收盘均线" },
   minute: { ...bars, amount: "成交额（元）", amplitude_pct: "振幅（%）", vwap: "量加权均价" },

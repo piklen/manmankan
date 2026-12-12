@@ -185,6 +185,9 @@ def _to_tushare_moneyflow_df(data: dict | None) -> pd.DataFrame | None:
             buy = pd.to_numeric(df[buy_col], errors="coerce")
             sell = pd.to_numeric(df[sell_col], errors="coerce")
             df[buy_col] = buy - sell
+        elif buy_col in df.columns:
+            # 仅有买入额时无法计算净额，避免把单边金额当成净流入。
+            df[buy_col] = float("nan")
     return df.drop(columns=["ts_code"])
 
 

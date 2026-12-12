@@ -70,9 +70,9 @@ def _financial_series(frame: pd.DataFrame, field: str, days: list[date]) -> np.n
         raw[name] = pd.to_datetime(raw[name], errors="coerce").dt.date
     raw[field] = pd.to_numeric(raw[field], errors="coerce")
     known = raw.dropna(subset=["end_date", "ann_date"]).drop_duplicates()
-    known = known[(known.ann_date >= known.end_date) & (known.ann_date < days[-1])]
-    if known.empty:
+    if known.empty or not days:
         return values
+    known = known[(known.ann_date >= known.end_date) & (known.ann_date < days[-1])]
     # 同披露日同报告期若有冲突，来源无法辨认当时可见版本，保留缺失。
     conflicts = known.duplicated(["end_date", "ann_date"], keep=False)
     rows = known.assign(**{field: known[field].mask(conflicts)}).drop_duplicates()

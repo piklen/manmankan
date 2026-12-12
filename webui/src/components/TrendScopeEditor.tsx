@@ -2,7 +2,7 @@ import { useId, type Ref } from "react";
 import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { TrendSearchResult } from "../api/client";
-import { BOARD_LABELS, type Board, type ScreenerDraft } from "../lib/screener";
+import { BOARD_LABELS, industryToken, type Board, type ScreenerDraft } from "../lib/screener";
 import { parseCodes, UNIVERSE_LABELS } from "../lib/study";
 
 function scopeSummary(draft: ScreenerDraft) {
@@ -93,12 +93,12 @@ export function TrendScopeEditor({
             list={industryId}
             aria-label="筛选行业"
             value={draft.industries}
-            placeholder="全部行业，多个用顿号分隔"
+            placeholder="多个用顿号分隔，名称含顿号时加双引号"
             onChange={(event) => update({ industries: event.target.value })}
           />
           <datalist id={industryId}>
             {industries?.map((industry) => (
-              <option key={industry.name} value={industry.name}>
+              <option key={industry.name} value={industryToken(industry.name)}>
                 {industry.total}只
               </option>
             ))}

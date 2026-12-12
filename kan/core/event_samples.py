@@ -6,6 +6,7 @@ from datetime import date
 
 import numpy as np
 
+from kan.core.swings import price_relation
 from kan.domain.programs import ProgramBuckets, ProgramCoverage, ResearchProgram
 
 
@@ -79,6 +80,8 @@ def group_key(
         if not np.isfinite(x):
             return len(group.cuts) + 1, "缺值"
         index = bisect_right(group.cuts, x)
+        while index < len(group.cuts) and price_relation(x, group.cuts[index]) == 0:
+            index += 1
         lower = str(group.cuts[index - 1]).removesuffix(".0") if index else None
         upper = str(group.cuts[index]).removesuffix(".0") if index < len(group.cuts) else None
         if lower is None:

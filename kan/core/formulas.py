@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from kan.core.returns import rolling_returns
+from kan.core.swings import RELATIVE_TOLERANCE
 
 BARS = {"open", "high", "low", "close", "volume"}
 _BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -226,7 +227,10 @@ def _dispersion(x: np.ndarray, n: int, y: np.ndarray | None = None) -> np.ndarra
 
 
 def _compare(x: np.ndarray, y: np.ndarray, op: ast.cmpop) -> np.ndarray:
-    return np.where(np.isfinite(x) & np.isfinite(y), _COMPARE[type(op)](x, y), np.nan)
+    # 与价格路径同一相对误差，避免 10.00 到 10.10 的变化被判为不足 1%。
+    close = np.abs(x - y) <= RELATIVE_TOLERANCE * np.maximum(np.abs(x), np.abs(y))
+    result = _COMPARE[type(op)](np.where(close, y, x), y)
+    return np.where(np.isfinite(x) & np.isfinite(y), result, np.nan)
 
 
 def _cross(x: np.ndarray, y: np.ndarray) -> np.ndarray:

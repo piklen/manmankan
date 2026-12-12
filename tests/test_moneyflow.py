@@ -33,6 +33,15 @@ def _raw():
     ])
 
 
+def test_order_size_net_requires_both_sides():
+    raw = moneyflow._to_tushare_moneyflow_df({
+        "fields": ["ts_code", "buy_lg_amount", "sell_lg_amount", "buy_sm_amount"],
+        "items": [["000001.SZ", 80, 100, 4]],
+    })
+    assert raw.loc[0, "buy_lg_amount"] == -20
+    assert pd.isna(raw.loc[0, "buy_sm_amount"])
+
+
 class TestFetchMoneyflow:
     def test_fetch_and_normalize(self, _isolate, monkeypatch):
         monkeypatch.setattr("kan.data.moneyflow._fetch_tushare_moneyflow", lambda td: _raw())

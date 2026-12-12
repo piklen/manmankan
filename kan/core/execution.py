@@ -8,6 +8,8 @@ from math import isfinite
 
 import numpy as np
 
+from kan.core.returns import change_pct
+from kan.core.swings import price_relation
 from kan.data.execution import ExecutionFacts, load_execution_facts
 from kan.domain.execution import ExecutionOptions, ExecutionPath, ExecutionSummary
 from kan.domain.programs import ResearchProgram
@@ -122,7 +124,7 @@ class ExecutionSimulator:
                 shares *= float(raw.factor[i, end] / raw.factor[i, start])
                 path.equivalent_exit_shares = shares
             # daily.vol 单位为手，乘 100 转股与百分数分母相消。
-            if shares > raw.volume[i, k] * opts.max_participation_pct:
+            if price_relation(shares, raw.volume[i, k] * opts.max_participation_pct) > 0:
                 path.reason = side + "_participation"
                 return path
 
@@ -137,8 +139,8 @@ class ExecutionSimulator:
         both = (opts.transfer_bps + opts.slippage_bps) / 10_000
         outlay = initial * (1 + both) + path.entry_commission
         proceeds = final * (1 - both) - path.exit_commission - path.stamp_tax
-        path.gross_pct = (final / initial - 1) * 100
-        path.net_pct = (proceeds / outlay - 1) * 100
+        path.gross_pct = change_pct(final, initial) if price_relation(final, initial) else 0.0
+        path.net_pct = change_pct(proceeds, outlay) if price_relation(proceeds, outlay) else 0.0
         path.cost_pct = path.gross_pct - path.net_pct
         path.status = "complete"
         return path

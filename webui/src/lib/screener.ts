@@ -201,6 +201,35 @@ function comparisonInputError(draft: ScreenerDraft): string | null {
     : null;
 }
 
+// 行业本身可以含有标点。只给需要转义的名称加双引号，手动追加行业时仍可用顿号。
+export function industryToken(name: string) {
+  return /[、,，"]/.test(name) ? '"' + name.replaceAll('"', '""') + '"' : name;
+}
+
+function industryList(input: string) {
+  const names = new Set<string>();
+  let token = "";
+  let quoted = false;
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    if (c === '"') {
+      if (quoted && input[i + 1] === '"') {
+        token += '"';
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (!quoted && (c === "、" || c === "," || c === "，")) {
+      if (token.trim()) names.add(token.trim());
+      token = "";
+    } else {
+      token += c;
+    }
+  }
+  if (token.trim()) names.add(token.trim());
+  return { names: [...names], quoted };
+}
+
 export function screenInputError(
   draft: ScreenerDraft,
   literal = draft.literal ?? false,
@@ -211,6 +240,7 @@ export function screenInputError(
       parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code)))
   )
     return "请填写至少一个 6 位股票代码。";
+  if (industryList(draft.industries).quoted) return "行业名称缺少配对的双引号。";
   if (draft.columns.length > MAX_METRICS)
     return `最多支持 ${MAX_METRICS} 个展示列。`;
   const seen = new Set<string>();
@@ -255,14 +285,7 @@ export function screenDraftToQuery(
     codes: draft.universe === "codes" ? parseCodes(draft.codes) : [],
     boards: draft.boards,
     columns: draft.columns.map((item) => windowValues(item.field, item)),
-    industries: [
-      ...new Set(
-        draft.industries
-          .split(/[、,，]/)
-          .map((name) => name.trim())
-          .filter(Boolean),
-      ),
-    ],
+    industries: industryList(draft.industries).names,
     exclude_st: Boolean(draft.excludeSt),
     as_of: draft.asOf || null,
     compare_to:
@@ -289,7 +312,7 @@ export function screenQueryToDraft(
     literal,
     universe: query.universe,
     codes: (query.codes ?? []).join(", "),
-    industries: (query.industries ?? []).join("、"),
+    industries: (query.industries ?? []).map(industryToken).join("、"),
     boards: query.boards ?? [],
     columns: (query.columns ?? []).map((item) => ({
       field: item.field,
