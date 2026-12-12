@@ -10,6 +10,7 @@
 | 交给 AI 执行、检查缺少哪些数据 | [命令行与 AI](#命令行与-ai) |
 | 定义自己的事件、按条件取值或排序 | [写一份程序](#写一份程序)、[组合公式](#组合公式) |
 | 对比多种条件、按事件日分组 | [对照与分组](#对照与分组) |
+| 核对哪天新增、持续或退出，并追踪当天名单 | [逐日变化](#逐日变化) |
 | 判断零匹配、缺口和统计分母 | [读懂结果](#读懂结果) |
 | 保持两次计算的股票池和行业归属一致 | [固定研究范围](#固定研究范围) |
 | 还原历史股票范围和行业 | [历史时点名册](historical-scope.md) |
@@ -48,6 +49,7 @@ kan program program.json > result.json
 | 操作 | 行为 |
 |---|---|
 | `kan program - --check` | 用 `-` 读取标准输入。只校验程序，不读取行情，不补数 |
+| `kan program study.json --timeline` | 本次开启逐日变化，保留程序中的其他分析设置，无需改写文件 |
 | `kan program program.json --plan` | 用本机交易日历推算所需日期，预检缓存，不执行事件计算或联网同步 |
 | `kan program --example index --event "cross_above(spread, 0)" > index.json` | 导出指数对照示例。首次需要补齐基准时可运行 `kan program index.json --sync` |
 | `kan program --schema` | 查看程序文件的 JSON Schema |
@@ -243,6 +245,47 @@ kan program peers.json --from-result result.json --summary
 
 数值分组的 `metric` 可以是日线字段、命名指标或数值步骤，`cuts` 填 1–20 个严格递增的边界。上例按 `[0.8, 1]` 划为小于 0.8、从 0.8 到小于 1、至少 1，缺值另列。等于边界归右组。只显示实际有事件的组。对照与分组都沿用原范围算出的指标和横截面数值。
 
+## 逐日变化
+
+假设上一个交易日有 100 只命中，今天仍有 100 只。两天可以是同一批，也可能有 40 只退出、另 40 只新增。在「对照、分组与逐股核查」勾选「逐日变化」，运行后打开同名页签，点选日期和分组。点击股票在某一天的状态可查当日日线。
+
+也可以给自己的程序加上 `"analysis": {"timeline": true}`。下面用「收盘高于开盘」示范如何核对最近 10 个交易日。
+
+```json
+{
+  "as_of": "2026-12-11",
+  "lookback_days": 10,
+  "event": "close > open",
+  "analysis": {"timeline": true}
+}
+```
+
+将上面的程序保存为 `days.json`，用完整输出保留全部逐日名单。
+
+```bash
+kan program days.json --plan
+kan program days.json > days-result.json
+kan follow days-result.json --from-day 2026-12-08 --from-change exited --as-of 2026-12-11 --windows 1,3,5
+```
+
+`analysis.timeline` 按交易日从早到晚列出主条件的结果。参数实验使用第一组参数。当天范围 `total` 等于可判断 `evaluated` 加未知 `missing`。命中占比 `matched_pct` 以可判断数为分母，分母为零时为 `null`。两天都能判断的数量另见 `changes.comparable`。
+
+| 前一交易日 → 当日 | 变化计数 | 完整结果中的股票代码 |
+|---|---|---|
+| 未命中 → 命中 | `changes.entered` | `codes.entered` |
+| 命中 → 命中 | `changes.continued` | `codes.continued` |
+| 命中 → 未命中 | `changes.exited` | `codes.exited` |
+| 未知 → 命中、命中 → 未知 | `changes.previous_unknown`、`changes.current_unknown` | `codes.previous_unknown`、`codes.current_unknown` |
+| 范围外 → 命中、命中 → 范围外 | `changes.joined`、`changes.left` | `codes.joined`、`codes.left` |
+
+当日命中数是新增、持续、前日未知后命中、进入范围后命中四项之和。第一天也会尝试与窗口之前的交易日比较，预检和同步包含所需的前日资料。若日历中没有前一日，`previous_date` 与 `changes` 均为空，当日命中代码单列于 `codes.baseline`。
+
+所有研究日都显示，包括没有命中或不允许采样的交易日。`eligible` 表示当日是否允许入样，`events` 是采样后的事件数。按日期分组的 `analysis.groups` 只统计已入样事件。逐日表不受事件明细分页影响。
+
+网页可按代码或简称查找。`analysis.timeline_names` 用当前或固定目录的简称。历史范围下，检索用的简称统一取截止日仍在范围内的成员，缺少简称时只显示代码，条件及进出范围仍按各日名册判断。`--counts-only` 和 `--summary` 保留逐日统计，均省略逐日代码与检索用的简称。完整结果可能包含大量私人代码，请留意文件大小与分享范围。
+
+在当日命中、新增、持续或退出组点击「追踪这组」，网页将整组代码和所选日期带到追踪页。代码搜索和分页只影响显示。核对窗口并点「运行追踪」后才读取后续行情。也可在「追踪原名单」导入完整结果，选「名单日期」和「名单变化」。命令行的 `--from-day` 默认取当天全部命中，`--from-change` 可选 `matched`、`entered`、`continued` 或 `exited`。**退出组以明确不再符合条件的当天收盘为起点**。日期选择只适用于主事件，不能与 `--from-group` 合用。
+
 ## 读懂结果
 
 ### 今天匹配了多少，历史发生了多少次
@@ -303,7 +346,7 @@ kan program peers.json --from-result result.json --summary
 
 网页进入「我的研究 → 追踪原名单」，选择此前下载的结果文件。多组条件对照需选择一组，研究程序可选择主事件或独立对照步骤。输入本次观察截止日、窗口和可选基准后，点击「运行追踪」。导入只解析文件，不执行其中的条件。若原来保存的是复查请求，请先运行该请求并下载结果。
 
-几天后想知道当时匹配的股票怎样变化，用 `kan follow`。它从完整结果或 `--summary` 读取**原截止日和原匹配代码**，将原截止日作为事件日。若只想沿用代码再运行另一组条件，用 [`--from-result`](#用一次查询的匹配名单继续研究)。
+几天后想知道当时匹配的股票怎样变化，用 `kan follow`。它默认从完整结果或 `--summary` 读取**原截止日和原匹配代码**，将原截止日作为事件日。要选其他交易日，使用上面的[逐日变化](#逐日变化)。若只想沿用代码再运行另一组条件，用 [`--from-result`](#用一次查询的匹配名单继续研究)。
 
 ```bash
 kan follow result.json --windows 1,3,5 --summary
@@ -334,6 +377,6 @@ print(result.coverage)
 - MCP `kan_follow` 直接接收原结果的 `matched_codes` 作为 `codes`、原 `as_of` 作为 `event_date`。可传 `windows`、`benchmark` 和本次的 `as_of`。本机文件路径只由 CLI 读取。
 - 已授权的本机网页使用 `GET /api/v1/programs/examples` 获取示例。`POST /api/v1/programs/validate`、`POST /api/v1/programs/freeze` 和 `POST /api/v1/programs/plan` 直接接收程序。`POST /api/v1/programs/run` 接收 `program` 对象和可选的 `sync` 布尔值。
 
-- 网页用 `POST /api/v1/programs/source` 解析 `{"result": ...,"group": ...}`，取得事件日和代码。用 `POST /api/v1/programs/follow` 传 `request` 和可选的 `sync`。Python 入口为 `kan.api.FollowRequest` 与 `kan.api.run_follow`。
+- 网页用 `POST /api/v1/programs/source` 解析 `{"result": ...,"group": ...}`，取得事件日和代码。选逐日名单时用 `from_day` 和可选的 `from_change` 替换 `group`。用 `POST /api/v1/programs/follow` 传 `request` 和可选的 `sync`。Python 入口为 `kan.api.FollowRequest` 与 `kan.api.run_follow`。
 
 同一程序重跑时，行情修订、名单和分类变化都可能改变结果。历史统计只描述给定范围和样本内发生的事实，历史价格不预示未来，不构成投资建议。

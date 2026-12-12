@@ -8,6 +8,7 @@ import { ProgramDataPlan } from "../components/ProgramDataPlan";
 import { ProgramResults, type ProgramView } from "../components/ProgramResults";
 import { Button, Loading, Notice } from "../components/ui";
 import { downloadJson } from "../lib/download";
+import { useTimelineFollow } from "../lib/follow";
 import { errorMessage } from "../lib/format";
 import { compileProgram, programDraft, programError, type ProgramDraft } from "../lib/program";
 import "../styles/program.css";
@@ -117,6 +118,7 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
     () => client.getQueryData<Workspace>(workspaceKey) ?? { draft: blank() },
   );
   const { draft, source, raw, result, notice } = workspace;
+  const follow = useTimelineFollow(draft.title);
   const file = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLDivElement>(null);
   const json = useRef<HTMLDetailsElement>(null);
@@ -443,7 +445,12 @@ function Editor({ examples }: { examples: ProgramExample[] }) {
         result &&
         (current ? (
           <div ref={output} className="program-output">
-            <ProgramResults result={result} view={workspace.view} onView={(view) => change({ view })} />
+            <ProgramResults
+              result={result}
+              view={workspace.view}
+              onView={(view) => change({ view })}
+              onFollow={follow}
+            />
           </div>
         ) : (
           <Notice>

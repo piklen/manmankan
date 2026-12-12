@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.3"
+    "version": "0.1.3.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -201,7 +201,7 @@
           "v1"
         ],
         "summary": "Program Source",
-        "description": "\u5bfc\u5165\u53ea\u89e3\u6790\u547d\u4e2d\u65e5\u671f\u548c\u540d\u5355\uff0c\u7edd\u4e0d\u6267\u884c\u6587\u4ef6\u4e2d\u7684\u6761\u4ef6\u6216\u8bf7\u6c42\u5916\u90e8\u6570\u636e\u3002",
+        "description": "\u5bfc\u5165\u53ea\u89e3\u6790\u9009\u5b9a\u7684\u4e8b\u4ef6\u65e5\u548c\u540d\u5355\uff0c\u4e0d\u6267\u884c\u6587\u4ef6\u4e2d\u7684\u6761\u4ef6\u6216\u8bf7\u6c42\u5916\u90e8\u6570\u636e\u3002",
         "operationId": "program_source_api_v1_programs_source_post",
         "requestBody": {
           "content": {
@@ -2463,6 +2463,137 @@
         ],
         "title": "CashUpdateRequest"
       },
+      "DayChanges": {
+        "properties": {
+          "comparable": {
+            "type": "integer",
+            "title": "Comparable",
+            "description": "\u4e24\u4e2a\u4ea4\u6613\u65e5\u5747\u5728\u8303\u56f4\u5185\u4e14\u53ef\u5224\u65ad\u7684\u80a1\u7968\u6570"
+          },
+          "entered": {
+            "type": "integer",
+            "title": "Entered",
+            "description": "\u672a\u547d\u4e2d\u8f6c\u4e3a\u547d\u4e2d"
+          },
+          "continued": {
+            "type": "integer",
+            "title": "Continued",
+            "description": "\u4e24\u65e5\u90fd\u547d\u4e2d"
+          },
+          "exited": {
+            "type": "integer",
+            "title": "Exited",
+            "description": "\u547d\u4e2d\u8f6c\u4e3a\u672a\u547d\u4e2d"
+          },
+          "previous_unknown": {
+            "type": "integer",
+            "title": "Previous Unknown",
+            "description": "\u524d\u65e5\u672a\u77e5\uff0c\u5f53\u65e5\u547d\u4e2d"
+          },
+          "current_unknown": {
+            "type": "integer",
+            "title": "Current Unknown",
+            "description": "\u524d\u65e5\u547d\u4e2d\uff0c\u5f53\u65e5\u672a\u77e5"
+          },
+          "joined": {
+            "type": "integer",
+            "title": "Joined",
+            "description": "\u524d\u65e5\u5728\u8303\u56f4\u5916\uff0c\u5f53\u65e5\u547d\u4e2d"
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left",
+            "description": "\u524d\u65e5\u547d\u4e2d\uff0c\u5f53\u65e5\u5728\u8303\u56f4\u5916"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "comparable",
+          "entered",
+          "continued",
+          "exited",
+          "previous_unknown",
+          "current_unknown",
+          "joined",
+          "left"
+        ],
+        "title": "DayChanges"
+      },
+      "DayCodes": {
+        "properties": {
+          "baseline": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Baseline",
+            "description": "\u4ec5\u65e0\u524d\u4e00\u4ea4\u6613\u65e5\u65f6\u5217\u51fa\u5f53\u65e5\u5168\u90e8\u547d\u4e2d"
+          },
+          "entered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Entered"
+          },
+          "continued": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Continued"
+          },
+          "exited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exited"
+          },
+          "previous_unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Previous Unknown"
+          },
+          "current_unknown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Current Unknown"
+          },
+          "joined": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Joined"
+          },
+          "left": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "entered",
+          "continued",
+          "exited",
+          "previous_unknown",
+          "current_unknown",
+          "joined",
+          "left"
+        ],
+        "title": "DayCodes"
+      },
       "DeleteResponse": {
         "properties": {
           "deleted": {
@@ -4475,7 +4606,7 @@
             "type": "string",
             "format": "date",
             "title": "Event Date",
-            "description": "\u539f\u7ed3\u679c\u7684 as_of\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
+            "description": "\u539f\u7ed3\u679c\u622a\u6b62\u65e5\u6216\u9009\u5b9a\u7684\u9010\u65e5\u53d8\u5316\u65e5\u671f\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
           },
           "benchmark": {
             "anyOf": [
@@ -4499,7 +4630,7 @@
             "maxItems": 10000,
             "minItems": 1,
             "title": "Codes",
-            "description": "\u539f\u7ed3\u679c\u5b9e\u9645\u547d\u4e2d\u7684\u516d\u4f4d\u4ee3\u7801"
+            "description": "\u539f\u7ed3\u679c\u9009\u5b9a\u540d\u5355\u4e2d\u7684\u516d\u4f4d\u4ee3\u7801"
           },
           "as_of": {
             "anyOf": [
@@ -4582,7 +4713,7 @@
             "type": "string",
             "format": "date",
             "title": "Event Date",
-            "description": "\u539f\u7ed3\u679c\u7684 as_of\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
+            "description": "\u539f\u7ed3\u679c\u622a\u6b62\u65e5\u6216\u9009\u5b9a\u7684\u9010\u65e5\u53d8\u5316\u65e5\u671f\uff0c\u6309\u8fd9\u4e00\u5929\u7684\u6536\u76d8\u6838\u5bf9\u4e4b\u540e\u7684\u53d8\u5316"
           },
           "benchmark": {
             "anyOf": [
@@ -6930,6 +7061,12 @@
       },
       "ProgramAnalysis": {
         "properties": {
+          "timeline": {
+            "type": "boolean",
+            "title": "Timeline",
+            "description": "\u9010\u65e5\u6838\u5bf9\u4e3b\u6761\u4ef6\u3001\u524d\u4e00\u4ea4\u6613\u65e5\u7684\u540d\u5355\u53d8\u5316\u548c\u5b9e\u9645\u5165\u6837\u6570",
+            "default": false
+          },
           "compare": {
             "items": {
               "type": "string"
@@ -7174,6 +7311,94 @@
         ],
         "title": "ProgramCoverage"
       },
+      "ProgramDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "evaluated": {
+            "type": "integer",
+            "title": "Evaluated"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "matched_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Pct",
+            "description": "\u547d\u4e2d\u6570\u5360\u53ef\u5224\u65ad\u6570\u7684\u767e\u5206\u6bd4\uff0c\u65e0\u53ef\u5224\u65ad\u6210\u5458\u65f6\u4e3a\u7a7a"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible",
+            "description": "\u662f\u5426\u5141\u8bb8\u5728\u8fd9\u4e00\u5929\u91c7\u6837"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events",
+            "description": "\u6309\u91c7\u6837\u89c4\u5219\u5b9e\u9645\u5165\u6837\u7684\u4e3b\u4e8b\u4ef6\u6570"
+          },
+          "previous_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Date"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayChanges"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codes": {
+            "$ref": "#/components/schemas/DayCodes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "total",
+          "evaluated",
+          "missing",
+          "matched",
+          "matched_pct",
+          "eligible",
+          "events",
+          "previous_date",
+          "changes",
+          "codes"
+        ],
+        "title": "ProgramDay"
+      },
       "ProgramExample": {
         "properties": {
           "id": {
@@ -7289,16 +7514,6 @@
             "format": "date",
             "title": "First Date"
           },
-          "analysis": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ResearchReport"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "coverage": {
             "$ref": "#/components/schemas/ProgramCoverage"
           },
@@ -7332,6 +7547,16 @@
             },
             "type": "array",
             "title": "Execution"
+          },
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "program": {
             "$ref": "#/components/schemas/ResearchProgram"
@@ -8049,6 +8274,22 @@
             },
             "type": "array",
             "title": "Explanations"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramDay"
+            },
+            "type": "array",
+            "title": "Timeline",
+            "description": "\u6309\u5e02\u573a\u4ea4\u6613\u65e5\u5347\u5e8f\uff0c\u5305\u542b\u4e0d\u53ef\u5165\u6837\u65e5"
+          },
+          "timeline_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Timeline Names",
+            "description": "\u9010\u65e5\u540d\u5355\u68c0\u7d22\u7528\u7684\u76ee\u5f55\u7b80\u79f0\uff0c\u5386\u53f2\u8303\u56f4\u53d6\u622a\u6b62\u65e5\u4ecd\u5728\u8303\u56f4\u5185\u7684\u7b80\u79f0"
           }
         },
         "additionalProperties": false,
@@ -8144,6 +8385,35 @@
               }
             ],
             "title": "Group"
+          },
+          "from_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Day"
+          },
+          "from_change": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "matched",
+                  "entered",
+                  "continued",
+                  "exited"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Change"
           }
         },
         "additionalProperties": false,

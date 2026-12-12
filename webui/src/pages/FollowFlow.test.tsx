@@ -152,6 +152,31 @@ it("requires an experiment group and an explicit run, retaining missing members 
   expect(api.followMatches).toHaveBeenCalledOnce();
 });
 
+it("导入逐日结果后可以改用指定日的退出名单，切换对照组清除日期选择", async () => {
+  mount();
+  const previous = {
+    analysis: {
+      comparisons: [{ name: "其他条件" }],
+      timeline: [{ date: source.event_date, codes: { exited: source.codes } }],
+    },
+  };
+  upload(previous);
+  await screen.findByLabelText("名单日期");
+  enter("名单日期", source.event_date);
+  await screen.findByLabelText("名单变化");
+  enter("名单变化", "exited");
+  await waitFor(() => expect(api.programSource).toHaveBeenLastCalledWith({
+    result: previous, from_day: source.event_date, from_change: "exited",
+  }));
+  await screen.findByText(/固定 2 只股票/);
+  enter("追踪分组", "其他条件");
+  await waitFor(() => expect(api.programSource).toHaveBeenLastCalledWith({
+    result: previous, group: "其他条件",
+  }));
+  expect(screen.queryByLabelText("名单日期")).toBeNull();
+  expect(api.followMatches).not.toHaveBeenCalled();
+});
+
 it("lets the user switch from an empty main event to a comparison, and resets sync on a new file", async () => {
   mount();
   vi.mocked(api.programSource).mockRejectedValueOnce(new Error("主事件没有命中股票"));

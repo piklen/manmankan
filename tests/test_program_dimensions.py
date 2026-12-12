@@ -64,6 +64,20 @@ def test_scope_changes_preserve_delisted_members_and_original_peer_counts(panel)
         freeze_program_scope(p)
 
 
+def test_historical_timeline_distinguishes_scope_from_condition_changes(panel):
+    result = run_program(ResearchProgram(
+        **panel, event="close > 门槛", analysis={"timeline": True},
+        sweep={"axes": {"门槛": [0, 99]}},
+    ))
+    rows = result.analysis.timeline
+    assert [r.total for r in rows] == [2, 3, 3, 2, 2]
+    assert rows[0].codes.baseline == ["000001", "000002"]
+    assert rows[1].codes.joined == ["000003"]
+    assert rows[3].codes.left == ["000002"]
+    assert all(not row.codes.entered and not row.codes.exited for row in rows)
+    assert sum(r.events for r in rows) == result.sweep.trials[0].events == 12
+
+
 def test_market_uses_full_cross_section_and_only_observed_dates(panel):
     p = ResearchProgram(
         **panel, universe="codes", codes=["000001"], event="上涨 > 0",

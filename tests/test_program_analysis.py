@@ -96,6 +96,63 @@ def test_groups_need_no_forward_window_and_can_follow_page_offsets(market, group
     assert result.events[0].date == DAYS[1] and result.events[0].paths == []
 
 
+@pytest.mark.parametrize(("policy", "events"), [
+    ("first", [3, 0, 1, 0]), ("every", [3, 1, 2, 1]), ("non_overlapping", [3, 0, 0, 0]),
+])
+def test_timeline_counts_all_changes_before_sampling_or_paging(market, policy, events):
+    program = ResearchProgram.model_validate({
+        **CASE, "sample_policy": policy, "analysis": {"timeline": True},
+    })
+    assert plan_program(program).sources[0].sessions == 5
+    result = run_program(program)
+    days = result.analysis.timeline
+    assert len(market) == 1
+    assert [d.date for d in days] == DAYS[1:]
+    assert days[0].previous_date == DAYS[0]
+    assert days[0].codes.entered == CODES
+    assert days[1].codes.exited == CODES[1:]
+    assert days[2].codes.continued == [CODES[0]]
+    assert [d.events for d in days] == events
+    assert [d.matched for d in days] == [3, 1, 2, 1]
+    assert [d.changes.comparable for d in days] == [3, 3, 3, 2]
+    assert days[-1].matched_pct == 50 and days[-1].missing == 1
+    assert sum(d.events for d in days) == result.coverage.events
+    assert len(result.events) == 1
+    assert result.analysis.timeline_names == {code: code + "样本" for code in CODES}
+    summary = programs.program_output(result, summary=True)
+    assert programs.ProgramSummary.model_validate(summary).matched_codes == [CODES[0]]
+    assert all("codes" not in d for d in summary["analysis"]["timeline"])
+    assert "timeline_names" not in summary["analysis"]
+    counts = programs.program_output(result, counts_only=True)
+    assert counts["analysis"]["timeline"] == summary["analysis"]["timeline"]
+    assert all(code not in json.dumps(counts) for code in CODES)
+
+
+def test_timeline_flag_preserves_other_analysis_options(market):
+    cli = CliRunner().invoke(app, ["program", "-", "--timeline"], input=json.dumps(CASE))
+    assert cli.exit_code == 0
+    result = json.loads(cli.stdout)
+    assert result["program"]["analysis"] == {**CASE["analysis"], "timeline": True, "sample_dates": []}
+    assert len(result["analysis"]["timeline"]) == 4
+    assert result["analysis"]["comparisons"][0]["name"] == "上界"
+
+
+def test_timeline_preserves_unknown_and_ineligible_days(market):
+    program = ResearchProgram.model_validate({
+        "event": "lag(close, 2) >= 10", "analysis": {"timeline": True, "sample_dates": DAYS[2:4]},
+        "lookback_days": 5,
+    })
+    result = run_program(program)
+    days = result.analysis.timeline
+    assert days[0].previous_date is days[0].changes is days[0].matched_pct is None
+    assert days[2].matched_pct == 0
+    assert [d.eligible for d in days] == [False, False, True, True, False]
+    assert days[-1].codes.current_unknown == [CODES[2]]
+    assert days[-1].codes.exited == [CODES[1]]
+    assert days[-1].changes.comparable == 2
+    assert sum(d.matched for d in days if d.eligible) == result.coverage.historical_matched
+
+
 def test_date_filter_does_not_compress_time_or_trigger_first_again(market):
     dates = [DAYS[2], DAYS[3]]
     query = ResearchProgram.model_validate({**CASE, "analysis": {"sample_dates": dates}})

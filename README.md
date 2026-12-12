@@ -35,8 +35,9 @@ kan program study.json --counts-only
 
 ## 从上一次的结果继续研究
 
-以下功能已进入主线。用 `kan ai` 确认当前安装包含 `follow`。可通过 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"` 体验主线。
+逐日变化已进入主线。用 `kan follow --help` 确认当前安装包含 `--from-day`。可通过 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"` 体验主线。
 
+- 想知道命中数增加时有多少是新面孔，在「研究程序 → 对照、分组与逐股核查」勾选[逐日变化](docs/programs.md#逐日变化)。运行后点一天，选「新增」「持续」或「退出」，可以查看两天的日线，或直接点「追踪这组」。资料缺失、范围变化单列。
 - 需要当时的股票范围和行业，展开「市场、财务与研究实验」，选择[按历史时点还原](docs/historical-scope.md)。可同时加入[财报、估值、资金流与跨周期变量](docs/research-inputs.md)。
 - 想检验改动是否稳定，可用[市场环境与参数实验](docs/parameter-research.md)设置多组数值与验证期，再按自己的[成交和成本假设](docs/execution.md)核对每个窗口。
 - 想比较改一条公式前后的差异，在第一次计算前点「固定范围」并下载程序。也可用 [`kan program study.json --freeze-scope`](docs/programs.md#固定研究范围) 保留成员、简称和行业。
@@ -46,6 +47,7 @@ kan program study.json --counts-only
 
 ```bash
 kan program study.json --plan
+kan program study.json --timeline > days.json
 kan program study.json --summary > result.json
 kan follow result.json --windows 1,5,20 --summary
 ```

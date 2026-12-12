@@ -95,6 +95,8 @@ def plan_program(payload: programs.ResearchProgram) -> programs.ProgramPlan:
 class SavedSource(StudyModel):
     result: dict[str, Any]
     group: str | None = None
+    from_day: date | None = None
+    from_change: follow.DayChange | None = None
 
 
 class MatchedSource(StudyModel):
@@ -109,10 +111,12 @@ class FollowPayload(StudyModel):
 
 @router.post("/programs/source")
 def program_source(payload: SavedSource) -> MatchedSource:
-    """导入只解析命中日期和名单，绝不执行文件中的条件或请求外部数据。"""
+    """导入只解析选定的事件日和名单，不执行文件中的条件或请求外部数据。"""
     try:
         raw = json.dumps(payload.result, allow_nan=False).encode()
-        day, codes = follow.source_matches(raw, group=payload.group)
+        day, codes = follow.source_matches(
+            raw, group=payload.group, from_day=payload.from_day, from_change=payload.from_change,
+        )
         return MatchedSource(event_date=day, codes=codes)
     except ValueError as exc:
         _value_error(exc)

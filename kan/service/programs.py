@@ -24,7 +24,6 @@ from kan.domain.programs import (
     ProgramRequest,
     ProgramResult,
     ProgramRow,
-    ProgramStats,
     ProgramSummary,
     ProgramTemplate,
     ResearchProgram,
@@ -133,6 +132,7 @@ def program_catalog() -> dict[str, Any]:
             "指标定义见 kan schema --section metrics，形态距离仅用于形态搜索。",
             "窗口 n 为 1–360 日的整数常量，缺数据或除数为零记为未知。同日对照读取 peer_counts 核对有效分母。",
             "first 只采前日明确未满足、今日满足的事件。当前匹配独立于历史取样。",
+            "analysis.timeline 逐日核对主条件的命中、可判断数、名单变化和实际入样数。完整输出包含每天各组代码。",
             "analysis.compare 独立采样，breakdown 对主事件分组，common_windows 按所有窗口完整的共同样本重算。",
             "analysis.explain 核查指定股票，sample_dates 只限制入样日期。传入 benchmark 还可统计事件之后相对指数或 ETF 的超额变化。",
             "freeze_scope 记录本机筛选前的研究范围、名称与行业，可改公式和日期。使用固定范围时仍按需读取价格与事件。",
@@ -148,7 +148,10 @@ def program_output(
     if not (summary or counts_only):
         output = result.model_dump(mode="json")
     else:
-        output = result.model_dump(mode="json", include=set(ProgramStats.model_fields))
+        output = result.model_dump(
+            mode="json", include=set(ProgramSummary.model_fields),
+            exclude={"analysis": {"timeline_names": True, "timeline": {"__all__": {"codes"}}}},
+        )
     if counts_only and output.get("analysis"):
         output["analysis"].pop("explanations", None)
         for comparison in output["analysis"]["comparisons"]:
@@ -247,7 +250,7 @@ def _schedule(program: ResearchProgram, *, sync: bool) -> _Schedule:
     bars = max((c.history_bars for c in columns), default=1)
     if any(c.field.endswith("_days") and c.window is None for c in columns):
         bars = max(bars, 180)
-    size = program.lookback_days + history + int(program.sample_policy == "first")
+    size = program.lookback_days + history + int(program.needs_previous_day)
     warmup = max(input_history(program), market_history(program.market))
     points = sessions[-(size + warmup):]
     eligible = sample_mask(program, points)

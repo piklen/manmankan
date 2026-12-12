@@ -56,6 +56,7 @@ export function programDraft(program: ResearchProgram) {
     limit: String(program.detail_limit ?? 200),
     offset: String(program.detail_offset ?? 0),
     hasAnalysisObject: analysis != null,
+    timeline: Boolean(analysis?.timeline),
     compare: analysis?.compare ?? [],
     grouping,
     bucketMetric: groups?.metric ?? "",
@@ -99,7 +100,8 @@ export function pathWindowsError(windows: number[]) {
 
 export function hasAnalysis(draft: ProgramDraft) {
   return Boolean(
-    draft.compare.length ||
+    draft.timeline ||
+      draft.compare.length ||
       draft.grouping !== "none" ||
       draft.commonWindows ||
       draft.explain.trim() ||
@@ -215,6 +217,7 @@ export function compileProgram(draft: ProgramDraft): ResearchProgram {
     analysis:
       draft.hasAnalysisObject || hasAnalysis(draft)
         ? {
+            timeline: draft.timeline,
             compare: draft.compare,
             breakdown:
               draft.grouping === "buckets"

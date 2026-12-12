@@ -117,7 +117,7 @@ export interface paths {
         put?: never;
         /**
          * Program Source
-         * @description 导入只解析命中日期和名单，绝不执行文件中的条件或请求外部数据。
+         * @description 导入只解析选定的事件日和名单，不执行文件中的条件或请求外部数据。
          */
         post: operations["program_source_api_v1_programs_source_post"];
         delete?: never;
@@ -896,6 +896,71 @@ export interface components {
             /** Cash */
             cash: number;
         };
+        /** DayChanges */
+        DayChanges: {
+            /**
+             * Comparable
+             * @description 两个交易日均在范围内且可判断的股票数
+             */
+            comparable: number;
+            /**
+             * Entered
+             * @description 未命中转为命中
+             */
+            entered: number;
+            /**
+             * Continued
+             * @description 两日都命中
+             */
+            continued: number;
+            /**
+             * Exited
+             * @description 命中转为未命中
+             */
+            exited: number;
+            /**
+             * Previous Unknown
+             * @description 前日未知，当日命中
+             */
+            previous_unknown: number;
+            /**
+             * Current Unknown
+             * @description 前日命中，当日未知
+             */
+            current_unknown: number;
+            /**
+             * Joined
+             * @description 前日在范围外，当日命中
+             */
+            joined: number;
+            /**
+             * Left
+             * @description 前日命中，当日在范围外
+             */
+            left: number;
+        };
+        /** DayCodes */
+        DayCodes: {
+            /**
+             * Baseline
+             * @description 仅无前一交易日时列出当日全部命中
+             */
+            baseline: string[];
+            /** Entered */
+            entered: string[];
+            /** Continued */
+            continued: string[];
+            /** Exited */
+            exited: string[];
+            /** Previous Unknown */
+            previous_unknown: string[];
+            /** Current Unknown */
+            current_unknown: string[];
+            /** Joined */
+            joined: string[];
+            /** Left */
+            left: string[];
+        };
         /** DeleteResponse */
         DeleteResponse: {
             /** Deleted */
@@ -1540,14 +1605,14 @@ export interface components {
             /**
              * Event Date
              * Format: date
-             * @description 原结果的 as_of，按这一天的收盘核对之后的变化
+             * @description 原结果截止日或选定的逐日变化日期，按这一天的收盘核对之后的变化
              */
             event_date: string;
             /** Benchmark */
             benchmark?: string | null;
             /**
              * Codes
-             * @description 原结果实际命中的六位代码
+             * @description 原结果选定名单中的六位代码
              */
             codes: string[];
             /**
@@ -1581,7 +1646,7 @@ export interface components {
             /**
              * Event Date
              * Format: date
-             * @description 原结果的 as_of，按这一天的收盘核对之后的变化
+             * @description 原结果截止日或选定的逐日变化日期，按这一天的收盘核对之后的变化
              */
             event_date: string;
             /** Benchmark */
@@ -2342,6 +2407,12 @@ export interface components {
         /** ProgramAnalysis */
         ProgramAnalysis: {
             /**
+             * Timeline
+             * @description 逐日核对主条件、前一交易日的名单变化和实际入样数
+             * @default false
+             */
+            timeline: boolean;
+            /**
              * Compare
              * @description 对照的布尔步骤，各自独立取样
              */
@@ -2424,6 +2495,41 @@ export interface components {
             /** Events */
             events: number;
         };
+        /** ProgramDay */
+        ProgramDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Total */
+            total: number;
+            /** Evaluated */
+            evaluated: number;
+            /** Missing */
+            missing: number;
+            /** Matched */
+            matched: number;
+            /**
+             * Matched Pct
+             * @description 命中数占可判断数的百分比，无可判断成员时为空
+             */
+            matched_pct: number | null;
+            /**
+             * Eligible
+             * @description 是否允许在这一天采样
+             */
+            eligible: boolean;
+            /**
+             * Events
+             * @description 按采样规则实际入样的主事件数
+             */
+            events: number;
+            /** Previous Date */
+            previous_date: string | null;
+            changes: components["schemas"]["DayChanges"] | null;
+            codes: components["schemas"]["DayCodes"];
+        };
         /** ProgramExample */
         ProgramExample: {
             /** Id */
@@ -2483,7 +2589,6 @@ export interface components {
              * Format: date
              */
             first_date: string;
-            analysis?: components["schemas"]["ResearchReport"] | null;
             coverage: components["schemas"]["ProgramCoverage"];
             /** Summaries */
             summaries: components["schemas"]["PathSummary"][];
@@ -2492,6 +2597,7 @@ export interface components {
             sweep?: components["schemas"]["SweepResult"] | null;
             /** Execution */
             execution?: components["schemas"]["ExecutionSummary"][];
+            analysis?: components["schemas"]["ResearchReport"] | null;
             program: components["schemas"]["ResearchProgram"];
             /** Scope Codes */
             scope_codes: string[];
@@ -2742,6 +2848,18 @@ export interface components {
             common_summaries: components["schemas"]["PathSummary"][];
             /** Explanations */
             explanations: components["schemas"]["ProgramCheck"][];
+            /**
+             * Timeline
+             * @description 按市场交易日升序，包含不可入样日
+             */
+            timeline?: components["schemas"]["ProgramDay"][];
+            /**
+             * Timeline Names
+             * @description 逐日名单检索用的目录简称，历史范围取截止日仍在范围内的简称
+             */
+            timeline_names?: {
+                [key: string]: string;
+            };
         };
         /** RuleReport */
         RuleReport: {
@@ -2774,6 +2892,10 @@ export interface components {
             };
             /** Group */
             group?: string | null;
+            /** From Day */
+            from_day?: string | null;
+            /** From Change */
+            from_change?: ("matched" | "entered" | "continued" | "exited") | null;
         };
         /** SavedTrendSearch */
         SavedTrendSearch: {

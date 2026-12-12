@@ -9,6 +9,11 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.3.1] - 主线构建
+
+- 研究程序新增「逐日变化」。按交易日查看命中占比和分母，核对新增、持续、退出以及资料或范围变化。点击前后两日状态可查日线。
+- 支持直接追踪某天的一组股票，也可用 `kan follow --from-day` 和 `--from-change` 读取含逐日名单的完整结果。取原日、原名单，不重跑条件。
+
 ## [0.1.3] - 2026-12-12
 
 - 在「我的研究」按历史时点还原股票范围，或锁定一批成员反复比较条件。可按行业与市场环境分组，在指定日期之前和之后分别验证参数。
@@ -924,7 +929,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.3.1...HEAD
+[0.1.3.1]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.1.3.1
 [0.1.3]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.3
 [0.1.2.3]: https://github.com/piklen/manmankan/pull/323
 [0.1.2.2]: https://github.com/piklen/manmankan/pull/322
