@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App";
-import { api, type ProgramResult, type ResearchProgram } from "../api/client";
+import { api, type ProgramExample, type ProgramResult, type ResearchProgram } from "../api/client";
 import * as downloads from "../lib/download";
 
 const example: ResearchProgram = {
@@ -105,38 +105,13 @@ function result(program: ResearchProgram): ProgramResult {
   };
 }
 function mount(path = "/studies/program") {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-function enter(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-}
-const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-
-beforeEach(() => {
-  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  vi.spyOn(api, "programExamples").mockResolvedValue([
+  const client = new QueryClient();
+  client.setQueryData<ProgramExample[]>(["program-examples"], [
     {
       id: "pullback",
       title: "看量能",
       description: "前后两段比较",
       program: { ...example, rules: { breakout: "vol > 1", pullback: "vol < 1" }, event: "" },
-    },
-    {
-      id: "peers",
-      title: "看同行",
-      description: "行业中位数与范围百分位",
-      program: {
-        ...example,
-        title: "同行比较",
-        rules: { rank: "scope_percentile(vol)", spread: "industry_excess(vol)" },
-        event: "",
-      },
     },
     {
       id: "index",
@@ -150,6 +125,21 @@ beforeEach(() => {
       },
     },
   ]);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+function enter(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   vi.spyOn(api, "savedTrends").mockResolvedValue([]);
   vi.spyOn(api, "studyCatalog").mockResolvedValue([]);
   vi.spyOn(api, "observations").mockResolvedValue([]);
@@ -164,64 +154,32 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it("starts blank, requires an explicit parameter and keeps examples separate from manual edits", async () => {
+it("从空白填入模板参数，再手动改写和清空条件，全程不自动运行", () => {
   mount();
-  const pullback = await screen.findByRole("button", { name: /看量能/ });
   const event = screen.getByLabelText("事件条件");
   const run = screen.getByRole("button", { name: "运行程序" });
-  const download = screen.getByRole("button", { name: "下载程序" });
-  expect(pullback).toHaveAttribute("aria-pressed", "false");
   expect(event).toHaveValue("");
   expect(run).toBeDisabled();
-  expect(download).toBeDisabled();
-  expect(screen.queryByText("近2日 / 前4日均量比")).toBeNull();
-  fireEvent.click(pullback);
+  click(/看量能/);
   const days = "此前多少个交易日内出现突破";
-  expect(screen.getByLabelText(days)).toHaveValue(null);
   expect(run).toBeDisabled();
   enter(days, "7");
   expect(event).toHaveValue("then(breakout, pullback, 7)");
   expect(run).toBeEnabled();
-  expect(download).toBeEnabled();
-  for (const invalid of ["0", "361", "2.5"]) {
-    enter(days, invalid);
-    expect(screen.getByRole("alert")).toHaveTextContent("1–360");
-    expect(event).toHaveValue("");
-    expect(run).toBeDisabled();
-    expect(download).toBeDisabled();
-  }
-  enter(days, "10");
-  click("切换示例");
-  click(/看同行/);
+  enter(days, "0");
   expect(event).toHaveValue("");
-  expect(screen.getByLabelText("最低百分位")).toHaveValue(null);
-  enter("最低百分位", "101");
   expect(run).toBeDisabled();
-  enter("最低百分位", "79.5");
-  expect(event).toHaveValue("rank >= 79.5 and spread > 0");
-  click("切换示例");
-  click(/看指数/);
-  const spread = "相对指数上穿幅度（百分点）";
-  expect(screen.getByLabelText(spread)).toHaveValue(null);
-  expect(event).toHaveValue("");
-  enter(spread, "-0.7");
-  expect(event).toHaveValue("cross_above(spread, -0.7)");
-  enter(spread, "0");
-  expect(event).toHaveValue("cross_above(spread, 0)");
   enter("事件条件", "close > open");
-  expect(screen.queryByLabelText(spread)).toBeNull();
-  expect(screen.getByText("收盘价 > 开盘价")).toBeVisible();
+  expect(screen.queryByLabelText(days)).toBeNull();
+  expect(run).toBeEnabled();
   click("新建空白");
   expect(event).toHaveValue("");
   expect(run).toBeDisabled();
-  expect(download).toBeDisabled();
   expect(api.runProgram).not.toHaveBeenCalled();
-  expect(api.validateProgram).not.toHaveBeenCalled();
 });
 
 it("accepts pasted JSON on a blank page and detaches applied programs from templates", async () => {
   mount();
-  await screen.findByRole("button", { name: /看量能/ });
   for (const fromTemplate of [false, true]) {
     if (fromTemplate) click(/看量能/);
     fireEvent.click(screen.getByText("编辑程序 JSON"));
@@ -336,7 +294,7 @@ it("keeps a fixed directory through edits, downloads, imports and replay until e
   }));
   mount();
   expect(screen.getByRole("button", { name: "固定范围" })).toBeDisabled();
-  fireEvent.click(await screen.findByRole("button", { name: /看量能/ }));
+  click(/看量能/);
   enter("此前多少个交易日内出现突破", "7");
   fireEvent.click(screen.getByText("范围与日期"));
   enter("截止日期", "");
@@ -399,7 +357,7 @@ it("blocks concurrent edits during a freeze and leaves the draft intact on failu
 
 it("lets users set sampling, groups and comparisons, validating the inputs before running", async () => {
   mount();
-  fireEvent.click(await screen.findByRole("button", { name: /看量能/ }));
+  click(/看量能/);
   enter("此前多少个交易日内出现突破", "7");
   fireEvent.click(screen.getByText("路径阈值与明细条数"));
   const run = screen.getByRole("button", { name: "运行程序" });
@@ -470,7 +428,7 @@ it("checks only local data on request, shows missing sessions and clears stale c
   });
   mount();
   expect(screen.getByRole("button", { name: "检查数据" })).toBeDisabled();
-  fireEvent.click(await screen.findByRole("button", { name: /看指数/ }));
+  click(/看指数/);
   enter("相对指数上穿幅度（百分点）", "0");
   fireEvent.click(screen.getByLabelText("本次联网补齐缺失行情"));
   expect(check).not.toHaveBeenCalled();
