@@ -1,4 +1,4 @@
-# 在同一份程序里核对财报、资金、周月线与盘中走势
+# 核对财报、资金、周月线、盘中走势与自带序列
 
 在[研究程序](programs.md)的 `inputs` 中定义额外的数值。每个键都是公式里的变量名，可以与 `metrics`、`rules`、`market` 和日线字段一起计算、分组或逐股核查。公式中的 `lag(变量,1)` 始终向前移动一个交易日。
 
@@ -46,6 +46,53 @@ kan program study.json --sync > result.json
 | `moneyflow` | `net_amount`、`buy_elg_amount`、`buy_lg_amount`、`buy_md_amount`、`buy_sm_amount` | [个股资金流向](https://tushare.pro/document/2?doc_id=170)中的合计净流入以及特大、大、中、小单的各自净额，单位万元。后四项在本机按买入额减卖出额计算 |
 | `period` | `open`、`high`、`low`、`close`、`volume`、`ma_close`、`return_pct` | 从日线合成前若干个已经结束的周或月 |
 | `minute` | `open`、`high`、`low`、`close`、`volume`、`amount`、`return_pct`、`amplitude_pct`、`vwap` | 以分钟柱的原始价格聚合区间，量用股，额用元，涨幅和振幅用百分数 |
+| `series` | 无需 `field` | 自带数值序列，按股票代码与明确的可见交易日匹配，单位由输入方说明 |
+
+### 自带数值序列
+
+当资料来自自行整理的历史记录、文字计数或外部计算时，每条序列各取一个输入名。下面用合成的记录数和修订次数演示。原观测日相同，可见日可以不同。
+
+```json
+{
+  "as_of": "2026-12-11",
+  "universe": "codes",
+  "codes": ["000001", "000002"],
+  "lookback_days": 5,
+  "sample_policy": "every",
+  "inputs": {
+    "记录数": {
+      "kind": "series",
+      "source": "合成记录 v1",
+      "unit": "条",
+      "rows": [
+        {"symbol": "000001", "date": "2026-12-07", "available_date": "2026-12-08", "value": 4},
+        {"symbol": "000002", "date": "2026-12-08", "available_date": "2026-12-08", "value": 0}
+      ]
+    },
+    "修订数": {
+      "kind": "series",
+      "source": "合成修订日志 v1",
+      "unit": "条",
+      "rows": [
+        {"symbol": "000001", "date": "2026-12-07", "available_date": "2026-12-08", "value": 1},
+        {"symbol": "000002", "date": "2026-12-08", "available_date": "2026-12-08", "value": null}
+      ]
+    }
+  },
+  "rules": {"未修订": "记录数 - 修订数"},
+  "event": "未修订 > 0",
+  "paths": {"windows": [1, 3]}
+}
+```
+
+保存为 `series.json`。用 `kan program series.json --plan` 逐个查看 `series/记录数` 和 `series/修订数` 所需的日期，包含公式预热期。只要逐股范围中有成员缺值，当天就列入对应输入的 `missing_dates`。没有有效日线的股票日即使提供了数值，运行时也保留未知。
+
+用 `kan program series.json` 查看历史事件的 `values`。日线完整时，例中第一只股票只在 12 月 8 日得到 `未修订 = 3`，第二只股票的修订次数未知，无法计算差值。扩大样本后，可把 `记录数`、`未修订` 等数值名直接放入[因子验证](factor-study.md)的 `fields`。
+
+- `source` 是必填的来源或版本说明（1–200 个字符），可选 `unit` 为原值单位（1–32 个字符）。程序只读取自带的 `rows`，不访问来源地址或自动换算数值。`--sync` 也不会替换这些记录。
+- `date` 记录原始观测日。`available_date` 指截至哪个交易日收盘已能使用该值，不得早于原始观测日。盘后才收到的记录应填写下一可用交易日。程序无法替输入方验证实际发布时间。
+- 仅当股票代码和可见交易日都匹配时才使用这条记录。未到可见日不会提前使用，之后不会自动沿用，填写非交易日也不会顺延。需要前一个交易日的值时可用 `lag(记录数, 1)`。
+- 每条序列允许 1–100,000 行。同一序列中同一代码的可见日不能重复。若多条资料在同一天可用，先按研究口径合并或分成多个命名输入。`value` 为有限数值或 `null`，0 是有效记录。
 
 ### 披露日期与历史修订
 

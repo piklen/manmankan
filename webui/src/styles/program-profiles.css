@@ -1,0 +1,22 @@
+.profile-editor .program-settings { margin-block: 12px; }
+.profile-editor .program-settings .program-wide { grid-column: span 2; }
+.profile-editor .program-choices, .profile-heading, .profile-select {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+}
+.profile-editor .program-choices, .profile-editor h3 { margin-top: 12px; }
+.profile-heading { justify-content: space-between; }
+.profile-select { flex-direction: row; font-size: 13px; max-width: 100%; gap: 8px; }
+.profile-select select { width: auto; max-width: 100%; }
+.program-profiles p + .profile-select { margin-top: 10px; }
+.program-profiles .program-ratio { font-size: 12px; margin-top: 4px; }
+.profile-pair .program-ratio:first-child i { background: #8597b6; }
+.profile-proof .table-scroll { display: block; background: white; }
+.profile-proof .profile-evidence { gap: 14px 28px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.profile-proof h4 { font-size: 14px; }
+.profile-proof > section { margin-top: 20px; }
+.profile-proof header { justify-content: space-between; }
+.profile-proof dd small { font-weight: 400; }
+@media (max-width: 760px) {
+  .profile-proof .profile-evidence { grid-template-columns: minmax(0,1fr); }
+  .profile-editor .program-settings label.program-wide { grid-column: 1/-1; }
+}

@@ -1,8 +1,8 @@
 # 慢慢看 · manmankan
 
-**一份研究程序，查今天哪些股票符合，也查过去每次发生后怎样变化。**
+**让 AI 把问题写成研究程序，你可以逐条核对条件、反例和历史表现。**
 
-慢慢看是运行在本机的可编程 A 股研究引擎。用网页查看市场、对照条件、核对日线。用 CLI、MCP 或 Python 把问题写成可修改、可重跑的研究程序。四个入口共用行情和计算。
+慢慢看是开源、本机运行的 A 股研究引擎。AI 通过 [CLI](docs/ai-quickstart.md)、[MCP](docs/mcp.md) 或 [Python](docs/programs.md) 调用同一套计算。你也可以直接在网页看市场、管理自选、筛选或修改程序。无需绑定模型。
 
 [打开交互历史样本](https://piklen.github.io/manmankan/example.html) · [查看发布说明](https://github.com/piklen/manmankan/releases)
 
@@ -21,9 +21,31 @@ kan
 
 已安装可用 `uv tool upgrade manmankan` 更新。首次没有行情可先看历史样本，再到“数据”配置自己的来源并补齐日线。无需注册慢慢看账号。
 
+## 同一批样本，加一条条件会改变什么？
+
+假设先看收盘高于开盘的股票日，再加一条「收盘高于前收」。留下的样本与原池相比，后续涨跌分布变了多少？被剔除的股票里，有哪些后来仍然上涨？可以让 AI 同时交付**程序、完整结果和反例**。
+
+下列专项分析已进入开发主线。先用 `kan replay --help` 确认安装版支持。需要体验主线可用 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"`。
+
+```bash
+kan program --example audit --event "close > open" > audit.json
+kan program audit.json --plan
+kan program audit.json --report audit --save-run run.json
+kan replay run.json --report trace
+```
+
+示例提供收涨和量增加两个附加条件。要单独研究收涨，看「单独加入」或只保留这一条。默认只读本机，先检查所需日期和资料缺口。网页进入「我的研究 → 研究程序」，用「导入程序」修改条件，用「导入结果」检查当时的分母、分项值和后续窗口。详见[条件贡献](docs/condition-audit.md)和[结果复查](docs/replay.md)。
+
+| 研究问题 | 入口 |
+|---|---|
+| 已有一组筛选条件，哪几条重复剔除了相同样本？ | [原筛选转程序](docs/trend-audit.md) · [逐项与组合对照](docs/condition-audit.md) |
+| 变化集中在哪些交易日？同行和产业链有多少成员同步？ | [走势与同行](docs/profiles.md) · [风格与题材](docs/segments.md) |
+| 不同日期上，变量关系是否稳定？过去出现过相似路径吗？ | [因子验证](docs/factor-study.md) · [相似案例](docs/similar.md) |
+| 怎样复核多次入选与落选、财务披露和外部记录？ | [原池与分组](docs/cohorts.md) · [多季财务与事件](docs/dossier.md) · [自带数据](docs/research-inputs.md) |
+
 ## 把问题写成可以复查的条件
 
-比如「收盘突破此前 20 日高点后，5 日内出现缩量回落，之后 5、10、20 日分别怎样变化？」在「我的研究 → 研究程序」打开第一个示例，填入间隔天数 5，修改范围和时间，运行后点开事件看原始数值。程序和结果都可下载。换个问题时，可以只改一条公式。
+比如「收盘突破此前 20 日高点后，5 日内出现缩量回落，之后 5、10、20 日分别怎样变化？」在「我的研究 → 研究程序」查看全部示例，选择「突破后缩量回落」，填入间隔天数 5，修改范围和时间，运行后点开事件看原始数值。程序和结果都可下载。换个问题时，可以只改一条公式。
 
 ```bash
 kan program --example pullback --event "then(breakout, pullback, 5)" > study.json
@@ -35,7 +57,7 @@ kan program study.json --counts-only
 
 ## 从上一次的结果继续研究
 
-逐日变化已进入主线。用 `kan follow --help` 确认当前安装包含 `--from-day`。可通过 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"` 体验主线。
+逐日变化已进入主线。用 `kan follow --help` 确认当前安装包含 `--from-day`。
 
 - 想知道命中数增加时有多少是新面孔，在「研究程序 → 对照、分组与逐股核查」勾选[逐日变化](docs/programs.md#逐日变化)。运行后点一天，选「新增」「持续」或「退出」，可以查看两天的日线，或直接点「追踪这组」。资料缺失、范围变化单列。
 - 需要当时的股票范围和行业，展开「市场、财务与研究实验」，选择[按历史时点还原](docs/historical-scope.md)。可同时加入[财报、估值、资金流与跨周期变量](docs/research-inputs.md)。

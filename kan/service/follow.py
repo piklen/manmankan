@@ -79,6 +79,7 @@ class _OriginalScope(BaseModel):
 
 
 class _SavedResult(_ProgramSnapshot):
+    engine_version: str | None = None
     current: list[_CurrentMatch]
     program: _OriginalScope
     scope_codes: list[_Code]

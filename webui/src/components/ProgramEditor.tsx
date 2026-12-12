@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   barNames,
   groupingLabels,
-  hasAnalysis,
+  hasStandardAnalysis,
   metricTitle,
   readableFormula,
   type ProgramDraft,
@@ -12,6 +12,7 @@ import { FIELDS, MAX_METRICS, SAMPLE_LABELS, SWING_FIELDS } from "../lib/study";
 import { SwingSettings } from "./SwingSettings";
 import { MetricWindows } from "./MetricWindows";
 import { ProgramDimensions } from "./ProgramDimensions";
+import { ProgramResearch } from "./ProgramResearch";
 import { TrendScopeEditor } from "./TrendScopeEditor";
 
 type Props = { draft: ProgramDraft; update: (patch: Partial<ProgramDraft>) => void };
@@ -179,7 +180,7 @@ function AnalysisOptions({ draft, update }: Props) {
   return (
     <details className="program-options program-analysis">
       <summary>
-        对照、分组与逐股核查 {hasAnalysis(draft) && <span>已设置</span>}
+        对照、分组与逐股核查 {hasStandardAnalysis(draft) && <span>已设置</span>}
         <ChevronDown size={14} />
       </summary>
       <div className="program-choices">
@@ -476,6 +477,29 @@ export function ProgramEditor({
         </div>
       )}
       <AnalysisOptions draft={draft} update={update} />
+      <details className="program-options">
+        <summary><ChevronDown size={15} />研究备注与版本 {draft.note && <span>{draft.note.revision}</span>}</summary>
+        <p>随程序和完整结果保存，不参与计算。分享前请检查备注和来源是否适合公开。</p>
+        {draft.note ? <>
+          <div className="program-settings">
+            <label className="program-wide">研究问题
+              <input maxLength={500} value={draft.note.question}
+                onChange={e => update({ note: { ...draft.note!, question: e.target.value } })} />
+            </label>
+            <label>实验版本
+              <input maxLength={80} value={draft.note.revision}
+                onChange={e => update({ note: { ...draft.note!, revision: e.target.value } })} />
+            </label>
+            <label className="program-wide">什么证据会削弱假设
+              <input maxLength={1000} value={draft.note.counterevidence ?? ""}
+                onChange={e => update({ note: { ...draft.note!, counterevidence: e.target.value || null } })} />
+            </label>
+          </div>
+          {draft.note.sources?.map((s, i) => <p key={i}>来源 · {s}</p>)}
+          <button type="button" className="small-link" onClick={() => update({ note: null })}>移除研究备注</button>
+        </> : <button type="button" className="small-link" onClick={() => update({ note: { question: "", revision: "1" } })}>添加研究备注</button>}
+      </details>
+      <ProgramResearch draft={draft} update={update} />
     </>
   );
 }

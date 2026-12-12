@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/programs/from-trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert Trend */
+        post: operations["convert_trend_api_v1_programs_from_trend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/programs/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Program */
+        post: operations["replay_program_api_v1_programs_replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/programs/validate": {
         parameters: {
             query?: never;
@@ -825,6 +859,206 @@ export interface components {
             /** Capabilities */
             capabilities: string[];
         };
+        /** AuditComparison */
+        AuditComparison: {
+            /**
+             * Total
+             * @description 这一步的全部股票日，等于 kept + removed + unknown
+             */
+            total: number;
+            /** Kept */
+            kept: number;
+            /** Removed */
+            removed: number;
+            /** Unknown */
+            unknown: number;
+            /** Windows */
+            windows: components["schemas"]["AuditWindow"][];
+        };
+        /** AuditReport */
+        AuditReport: {
+            /** @description 在已入样的主事件上合取全部审查条件，有任一未知时单列 */
+            overall: components["schemas"]["AuditComparison"];
+            /** Rules */
+            rules: components["schemas"]["RuleAudit"][];
+            /** Pairs */
+            pairs: components["schemas"]["RuleOverlap"][];
+            trace?: components["schemas"]["AuditTracePage"] | null;
+        };
+        /** AuditStats */
+        AuditStats: {
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /** Positive */
+            positive: number;
+            /** Positive Ratio Pct */
+            positive_ratio_pct: number | null;
+            /** Mean Return Pct */
+            mean_return_pct: number | null;
+            /** Median Return Pct */
+            median_return_pct: number | null;
+        };
+        /** AuditTracePage */
+        AuditTracePage: {
+            /** Total */
+            total: number;
+            /** Offset */
+            offset: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Rows */
+            rows: components["schemas"]["AuditTraceRow"][];
+        };
+        /** AuditTraceQuery */
+        AuditTraceQuery: {
+            /**
+             * Codes
+             * @description 逐股排查，可包括范围外或未入样的代码。留空只查已入样的主事件
+             */
+            codes?: string[];
+            /**
+             * Dates
+             * @description 研究区间内的市场交易日，留空包括整个区间
+             */
+            dates?: string[];
+            /**
+             * Rule
+             * @description 只看一项条件。留空看所有审查条件合取
+             */
+            rule?: string | null;
+            /**
+             * Mode
+             * @description 单独加入、依次加入或其余都通过后加入。后两种需指定 rule
+             * @default standalone
+             * @enum {string}
+             */
+            mode: "standalone" | "funnel" | "marginal";
+            /**
+             * Status
+             * @description 当前视角下的保留、剔除、未知，或主事件未入样（需 codes）
+             * @default all
+             * @enum {string}
+             */
+            status: "all" | "kept" | "removed" | "unknown" | "unselected";
+            /**
+             * Window
+             * @description 选择 paths.windows 内的一个窗口
+             */
+            window?: number | null;
+            /**
+             * Outcome
+             * @description 按窗口结果复查反例，不影响任何统计。需 window
+             */
+            outcome?: ("positive" | "flat" | "negative" | "pending" | "missing") | null;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Limit
+             * @default 25
+             */
+            limit: number;
+        };
+        /** AuditTraceRow */
+        AuditTraceRow: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Name */
+            name: string | null;
+            /** Industry */
+            industry: string | null;
+            /** In Scope */
+            in_scope: boolean;
+            /** Eligible */
+            eligible: boolean;
+            /**
+             * Matched
+             * @description 基础事件是否成立，未知或范围外为空
+             */
+            matched: boolean | null;
+            /**
+             * Sampled
+             * @description 是否进入基础样本，独立于附加条件
+             */
+            sampled: boolean;
+            /**
+             * Status
+             * @description 指定视角的分组。unselected 表示基础未入样。unreached 表示未进入该步对照池
+             * @enum {string}
+             */
+            status: "kept" | "removed" | "unknown" | "unselected" | "unreached";
+            /** Reason */
+            reason: string | null;
+            /**
+             * Failed
+             * @description 所有明确不满足的审查条件，按声明顺序
+             */
+            failed: string[];
+            /**
+             * Unknown
+             * @description 所有无法判断的审查条件，按声明顺序
+             */
+            unknown: string[];
+            /** Values */
+            values: {
+                [key: string]: number | boolean | null;
+            };
+            /** Peer Counts */
+            peer_counts: {
+                [key: string]: number;
+            };
+            /** Windows */
+            windows: components["schemas"]["AuditTraceWindow"][];
+        };
+        /** AuditTraceWindow */
+        AuditTraceWindow: {
+            /** Window */
+            window: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "pending" | "missing";
+            /** Return Pct */
+            return_pct: number | null;
+        };
+        /** AuditWindow */
+        AuditWindow: {
+            /** Window */
+            window: number;
+            /** @description 当前对照池中可判定的保留与剔除两组之和 */
+            known: components["schemas"]["AuditStats"];
+            kept: components["schemas"]["AuditStats"];
+            removed: components["schemas"]["AuditStats"];
+            /** @description 筛选条件未知，单列路径且不参与差值 */
+            unknown: components["schemas"]["AuditStats"];
+            /**
+             * Positive Delta Pp
+             * @description 保留组减去可判断原池的上涨占比差，百分点
+             */
+            positive_delta_pp: number | null;
+            /**
+             * Mean Delta Pp
+             * @description 保留组减去可判断原池的平均涨跌幅差，百分点
+             */
+            mean_delta_pp: number | null;
+            /**
+             * Median Delta Pp
+             * @description 保留组减去可判断原池的涨跌幅中位数差，百分点
+             */
+            median_delta_pp: number | null;
+        };
         /** Candidate */
         Candidate: {
             /** List Id */
@@ -895,6 +1129,28 @@ export interface components {
         CashUpdateRequest: {
             /** Cash */
             cash: number;
+        };
+        /** ConditionAudit */
+        ConditionAudit: {
+            /**
+             * Rules
+             * @description 附加审查条件，按顺序引用命名布尔步骤。主事件应为加条件前的基础范围
+             */
+            rules: string[];
+            /**
+             * Detail
+             * @description 哪些逐项视角需要窗口明细。counts 仅留各项计数，整体窗口不变
+             * @default all
+             * @enum {string}
+             */
+            detail: "all" | "standalone" | "funnel" | "marginal" | "counts";
+            /**
+             * Pairs
+             * @description 另列每两条条件在共同可判断样本中的重复剔除情况
+             * @default false
+             */
+            pairs: boolean;
+            trace?: components["schemas"]["AuditTraceQuery"] | null;
         };
         /** DayChanges */
         DayChanges: {
@@ -1488,6 +1744,295 @@ export interface components {
             near_miss: number;
             comparison: components["schemas"]["TrendComparisonCoverage"] | null;
         };
+        /** FactorBucket */
+        FactorBucket: {
+            /**
+             * Bucket
+             * @description 事件日因子值由低到高，最低组为 1
+             */
+            bucket: number;
+            /**
+             * Assigned
+             * @description 按事件日可见资料分组，含等待和缺口
+             */
+            assigned: number;
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /**
+             * Days
+             * @description 当组至少有一条完整路径的交易日数
+             */
+            days: number;
+            /**
+             * Mean Return Pct
+             * @description 先按当日完整成员平均，再对有效交易日等权平均
+             */
+            mean_return_pct: number | null;
+            /**
+             * Positive Ratio Pct
+             * @description 按日计算完整成员中上涨占比，再对有效交易日等权平均
+             */
+            positive_ratio_pct: number | null;
+        };
+        /** FactorDay */
+        FactorDay: {
+            /**
+             * Events
+             * @description 入样主事件数，等于 missing_factor + missing_control + singleton + usable
+             */
+            events: number;
+            /** Missing Factor */
+            missing_factor: number;
+            /**
+             * Missing Control
+             * @description 因子可用但缺少指定行业或正市值的事件数
+             */
+            missing_control: number;
+            /**
+             * Singleton
+             * @description 按行业去均值时，行业内当日只有自身一名有效成员的事件数
+             */
+            singleton: number;
+            /**
+             * Usable
+             * @description 因子和控制项可用的样本，等于 complete + pending + missing
+             */
+            usable: number;
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Field */
+            field: string;
+            /** Window */
+            window: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "all" | "train" | "crossing" | "validation";
+            /** Ic */
+            ic: number | null;
+            /** Rank Ic */
+            rank_ic: number | null;
+            /**
+             * Assigned
+             * @description 各分组的事件日人数，按因子从低到高排列
+             */
+            assigned: number[];
+            /**
+             * Counts
+             * @description 各分组的完整路径数
+             */
+            counts: number[];
+            /**
+             * Means Pct
+             * @description 各分组在该日的完整路径涨跌幅均值
+             */
+            means_pct: (number | null)[];
+            /** Spread Pp */
+            spread_pp: number | null;
+        };
+        /** FactorDistribution */
+        FactorDistribution: {
+            /**
+             * Days
+             * @description 可计算的交易日数，各日等权
+             */
+            days: number;
+            /** Mean */
+            mean: number | null;
+            /**
+             * Std
+             * @description 日值的样本标准差
+             */
+            std: number | null;
+            /**
+             * Ir
+             * @description 日均值除以日值样本标准差，未年化
+             */
+            ir: number | null;
+            /**
+             * Positive Ratio Pct
+             * @description 严格为正的日值占可计算交易日的百分比
+             */
+            positive_ratio_pct: number | null;
+        };
+        /** FactorOptions */
+        FactorOptions: {
+            /**
+             * Fields
+             * @description 日线字段、命名指标、研究输入或数值步骤
+             */
+            fields: string[];
+            /**
+             * Buckets
+             * @description 按事件日因子值由低到高分组，并列不拆分
+             * @default 5
+             */
+            buckets: number;
+            /**
+             * Min Members
+             * @description 每日分组、相关系数各自所需的最少有效成员数
+             * @default 3
+             */
+            min_members: number;
+            /**
+             * Industry Neutral
+             * @description 按事件日行业去均值，单成员行业单列
+             * @default false
+             */
+            industry_neutral: boolean;
+            /**
+             * Size Field
+             * @description 引用正市值指标的别名，移除同日对数市值的线性影响
+             */
+            size_field?: string | null;
+            /**
+             * Validation Start
+             * @description 从此交易日起单列验证样本，跨界窗口仅计入全期
+             */
+            validation_start?: string | null;
+            /**
+             * Pairs
+             * @description 另算每对因子在同日共同样本上的数值及秩相关
+             * @default false
+             */
+            pairs: boolean;
+            /**
+             * Daily
+             * @description 列出逐日 IC、各组完整数和均值。精简输出省略此表
+             * @default false
+             */
+            daily: boolean;
+        };
+        /** FactorPair */
+        FactorPair: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "all" | "train" | "validation";
+            /** Dates */
+            dates: number;
+            /** Events */
+            events: number;
+            /**
+             * Matched
+             * @description 两因子同日均可用的事件数，无需后续行情
+             */
+            matched: number;
+            pearson: components["schemas"]["FactorDistribution"];
+            spearman: components["schemas"]["FactorDistribution"];
+        };
+        /** FactorReport */
+        FactorReport: {
+            /** Fields */
+            fields: string[];
+            /** Windows */
+            windows: number[];
+            /** Buckets */
+            buckets: number;
+            /** Min Members */
+            min_members: number;
+            /** Industry Neutral */
+            industry_neutral: boolean;
+            /** Size Field */
+            size_field: string | null;
+            /** Validation Start */
+            validation_start: string | null;
+            /** Results */
+            results: components["schemas"]["FactorResult"][];
+            /** Correlations */
+            correlations: components["schemas"]["FactorPair"][];
+            /** Daily */
+            daily?: components["schemas"]["FactorDay"][];
+            /** Notes */
+            notes: string[];
+        };
+        /** FactorResult */
+        FactorResult: {
+            /**
+             * Events
+             * @description 入样主事件数，等于 missing_factor + missing_control + singleton + usable
+             */
+            events: number;
+            /** Missing Factor */
+            missing_factor: number;
+            /**
+             * Missing Control
+             * @description 因子可用但缺少指定行业或正市值的事件数
+             */
+            missing_control: number;
+            /**
+             * Singleton
+             * @description 按行业去均值时，行业内当日只有自身一名有效成员的事件数
+             */
+            singleton: number;
+            /**
+             * Usable
+             * @description 因子和控制项可用的样本，等于 complete + pending + missing
+             */
+            usable: number;
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /** Field */
+            field: string;
+            /** Window */
+            window: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "all" | "train" | "validation";
+            /**
+             * Dates
+             * @description 该时段允许入样的交易日数，含无事件日
+             */
+            dates: number;
+            /**
+             * Crossing
+             * @description 可用样本中按窗口长度跨验证起点的事件数，仅全期有值
+             */
+            crossing: number;
+            /** Crossing Complete */
+            crossing_complete: number;
+            /**
+             * Too Few
+             * @description 当日可用成员不足，未分组的可用事件数
+             */
+            too_few: number;
+            /**
+             * Constant
+             * @description 当日人数达标但因子无横截面差异，未分组的可用事件数
+             */
+            constant: number;
+            ic: components["schemas"]["FactorDistribution"];
+            rank_ic: components["schemas"]["FactorDistribution"];
+            /** Buckets */
+            buckets: components["schemas"]["FactorBucket"][];
+            /** @description 当日最高组与最低组均有完整路径时的均值差，单位百分点 */
+            spread_pp: components["schemas"]["FactorDistribution"];
+        };
         /** FinanceInput */
         FinanceInput: {
             /**
@@ -1800,6 +2345,41 @@ export interface components {
             };
             /** Valid Stocks */
             valid_stocks: number | null;
+        };
+        /** MatchEvidence */
+        MatchEvidence: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Fields */
+            fields: {
+                [key: string]: number;
+            };
+        };
+        /** MatchOutcome */
+        MatchOutcome: {
+            /** Window */
+            window: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "missing";
+            /** Return Pct */
+            return_pct: number | null;
         };
         /** MatchedSource */
         MatchedSource: {
@@ -2404,8 +2984,367 @@ export interface components {
             /** @description 以完整且曾跌破事件收盘的样本为分母，天数自首次跌破算起 */
             recovery: components["schemas"]["PathRate"];
         };
+        /** ProfileBreadth */
+        ProfileBreadth: {
+            /** Window */
+            window: number;
+            /** Available */
+            available: number;
+            /** Positive */
+            positive: number;
+            /** Positive Pct */
+            positive_pct: number | null;
+            /** Median Return Pct */
+            median_return_pct: number | null;
+            /**
+             * Relative Pp
+             * @description 行业涨跌幅中位数减原范围中位数，百分点
+             */
+            relative_pp: number | null;
+            /**
+             * Max Gain Share Pct
+             * @description 最大单股正涨幅占同组所有正涨幅之和的百分比，不是指数权重
+             */
+            max_gain_share_pct: number | null;
+            /**
+             * Paired
+             * @description 前后两段均完整且两段期末均在组内的成员数
+             */
+            paired: number;
+            /** Previous Positive Pct */
+            previous_positive_pct: number | null;
+            /** Current Positive Pct */
+            current_positive_pct: number | null;
+            /** Breadth Delta Pp */
+            breadth_delta_pp: number | null;
+            /** Became Positive */
+            became_positive: number;
+            /** Ceased Positive */
+            ceased_positive: number;
+        };
+        /** ProfileColumn */
+        ProfileColumn: {
+            /** Value */
+            value: number | null;
+            /** Reference Delta */
+            reference_delta: number | null;
+            scope: components["schemas"]["ProfilePosition"];
+            industry: components["schemas"]["ProfilePosition"] | null;
+        };
+        /** ProfileGroup */
+        ProfileGroup: {
+            /** Industry */
+            industry: string | null;
+            /** Total */
+            total: number;
+            /** Evaluated */
+            evaluated: number;
+            /** Matched */
+            matched: number;
+            /** Windows */
+            windows: components["schemas"]["ProfileBreadth"][];
+        };
+        /** ProfileLeg */
+        ProfileLeg: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Days */
+            days: number;
+            /** Return Pct */
+            return_pct: number;
+            /**
+             * Confirmed At
+             * @description 结束转折点的确认日，未完成段为空
+             */
+            confirmed_at: string | null;
+        };
+        /** ProfileOptions */
+        ProfileOptions: {
+            /**
+             * Columns
+             * @description 额外对比的日线字段、已命名的指标或数值步骤
+             */
+            columns?: string[];
+            /**
+             * Codes
+             * @description 仅改变展示对象，默认展示截止日命中。可查未命中和范围外代码
+             */
+            codes?: string[];
+            /**
+             * Reference
+             * @description 单独对照的股票，不受分页限制。范围外不计算差值
+             */
+            reference?: string | null;
+            /**
+             * Windows
+             * @description 每项为 N 次收盘变化，完整前后两段需要 2N+1 个连续收盘
+             */
+            windows?: number[];
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Limit
+             * @description 只限制逐股结果，同行分母保持不变
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Details
+             * @description 逐股展开动能来源、回撤修复及量价证据
+             * @default true
+             */
+            details: boolean;
+            /**
+             * Swings
+             * @description 按程序 swing_reversal_pct 拆分已确认波段和未完成段
+             * @default false
+             */
+            swings: boolean;
+            /**
+             * Industries
+             * @description 另列各行业参与变化与集中度，未开启仍提供个股同行对照
+             * @default false
+             */
+            industries: boolean;
+        };
+        /** ProfilePath */
+        ProfilePath: {
+            /** Up Days */
+            up_days: number;
+            /** Down Days */
+            down_days: number;
+            /** Efficiency */
+            efficiency: number;
+            /** Volatility Pct */
+            volatility_pct: number | null;
+            /**
+             * Best Date
+             * Format: date
+             */
+            best_date: string;
+            /** Best Day Pct */
+            best_day_pct: number;
+            /** Without Best Pct */
+            without_best_pct: number | null;
+            /** Overnight Pct */
+            overnight_pct: number | null;
+            /** Intraday Pct */
+            intraday_pct: number | null;
+            /** Max Drawdown Pct */
+            max_drawdown_pct: number;
+            /** Peak Date */
+            peak_date: string | null;
+            /** Trough Date */
+            trough_date: string | null;
+            /** Recovery Date */
+            recovery_date: string | null;
+            /**
+             * Recovery Days
+             * @description 最深回撤谷底至首次收复对应前高的交易日数
+             */
+            recovery_days: number | null;
+            /** End Drawdown Pct */
+            end_drawdown_pct: number;
+            /**
+             * Volume Days
+             * @description 窗口内有效成交量天数，不含基日
+             */
+            volume_days: number;
+            /**
+             * Volume Ratio
+             * @description 当日成交量除以前 N 日均量
+             */
+            volume_ratio: number | null;
+            /**
+             * Volume Percentile
+             * @description 当日在含当日 N 日内成交量的升序平均秩百分位
+             */
+            volume_percentile: number | null;
+            /**
+             * Up Down Volume Ratio
+             * @description 上涨日均量除以下跌日均量，平盘不入组
+             */
+            up_down_volume_ratio: number | null;
+        };
+        /** ProfilePosition */
+        ProfilePosition: {
+            /** Count */
+            count: number;
+            /**
+             * Rank
+             * @description 从大到小，并列取最小名次
+             */
+            rank: number | null;
+            /**
+             * Percentile
+             * @description 升序平均秩百分位，至少两项有效
+             */
+            percentile: number | null;
+            /**
+             * Median Delta
+             * @description 本值减同组中位数，至少两项有效；涨跌幅差的单位为百分点
+             */
+            median_delta: number | null;
+        };
+        /** ProfileReport */
+        ProfileReport: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "current" | "frozen" | "historical";
+            /** Total */
+            total: number;
+            /** Matched */
+            matched: number;
+            /** Unclassified */
+            unclassified: number;
+            /**
+             * Selected
+             * @description 分页前请求展示的代码数量，显式代码包括范围外对象
+             */
+            selected: number;
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Truncated */
+            truncated: boolean;
+            scope: components["schemas"]["ProfileGroup"];
+            /** Industries */
+            industries: components["schemas"]["ProfileGroup"][];
+            reference: components["schemas"]["ProfileRow"] | null;
+            /** Rows */
+            rows: components["schemas"]["ProfileRow"][];
+        };
+        /** ProfileReturnPosition */
+        ProfileReturnPosition: {
+            /** Count */
+            count: number;
+            /**
+             * Rank
+             * @description 从大到小，并列取最小名次
+             */
+            rank: number | null;
+            /**
+             * Percentile
+             * @description 升序平均秩百分位，至少两项有效
+             */
+            percentile: number | null;
+            /**
+             * Median Delta
+             * @description 本值减同组中位数，至少两项有效；涨跌幅差的单位为百分点
+             */
+            median_delta: number | null;
+            /**
+             * Paired
+             * @description 两段均可判断且两段期末同组的人数
+             */
+            paired: number;
+            /**
+             * Percentile Change Pp
+             * @description 在同一批可比成员内，本段百分位减前段百分位
+             */
+            percentile_change_pp: number | null;
+        };
+        /** ProfileRow */
+        ProfileRow: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string | null;
+            /** Industry */
+            industry: string | null;
+            /** In Scope */
+            in_scope: boolean;
+            /** Matched */
+            matched: boolean | null;
+            /** Close */
+            close: number | null;
+            /** Columns */
+            columns: {
+                [key: string]: components["schemas"]["ProfileColumn"];
+            };
+            /** Windows */
+            windows: components["schemas"]["ProfileWindow"][];
+        };
+        /** ProfileSwings */
+        ProfileSwings: {
+            /** Reversal Pct */
+            reversal_pct: number;
+            /** Direction */
+            direction: number;
+            /** Structure */
+            structure: number | null;
+            /** Completed */
+            completed: components["schemas"]["ProfileLeg"][];
+            current: components["schemas"]["ProfileLeg"] | null;
+            /** Current Extreme Date */
+            current_extreme_date: string | null;
+            /**
+             * Start Confirmed
+             * @description 未完成段的起点是否为确认转折
+             */
+            start_confirmed: boolean;
+        };
+        /** ProfileWindow */
+        ProfileWindow: {
+            /** Window */
+            window: number;
+            /** Start Date */
+            start_date: string | null;
+            /** Previous Start Date */
+            previous_start_date: string | null;
+            /** Return Pct */
+            return_pct: number | null;
+            /** Previous Return Pct */
+            previous_return_pct: number | null;
+            /**
+             * Change Pp
+             * @description 最近 N 日涨跌幅减紧邻前 N 日涨跌幅
+             */
+            change_pp: number | null;
+            /** Reference Pp */
+            reference_pp: number | null;
+            scope: components["schemas"]["ProfileReturnPosition"];
+            industry: components["schemas"]["ProfileReturnPosition"] | null;
+            /**
+             * Missing Date
+             * @description 最近 N+1 个收盘中第一个缺口，日历不足时看 start_date
+             */
+            missing_date: string | null;
+            path: components["schemas"]["ProfilePath"] | null;
+            swings: components["schemas"]["ProfileSwings"] | null;
+        };
         /** ProgramAnalysis */
         ProgramAnalysis: {
+            /**
+             * Only
+             * @description 只做专项分析，保留截止日名单与覆盖，省去主事件路径和历史明细
+             * @default false
+             */
+            only: boolean;
+            audit?: components["schemas"]["ConditionAudit"] | null;
+            profiles?: components["schemas"]["ProfileOptions"] | null;
+            factors?: components["schemas"]["FactorOptions"] | null;
+            similar?: components["schemas"]["SimilarOptions"] | null;
+            segments?: components["schemas"]["SegmentOptions"] | null;
             /**
              * Timeline
              * @description 逐日核对主条件、前一交易日的名单变化和实际入样数
@@ -2597,6 +3536,11 @@ export interface components {
             sweep?: components["schemas"]["SweepResult"] | null;
             /** Execution */
             execution?: components["schemas"]["ExecutionSummary"][];
+            /**
+             * Engine Version
+             * @description 生成结果的软件版本
+             */
+            engine_version?: string | null;
             analysis?: components["schemas"]["ResearchReport"] | null;
             program: components["schemas"]["ResearchProgram"];
             /** Scope Codes */
@@ -2685,6 +3629,7 @@ export interface components {
              * @default 日线研究程序
              */
             title: string;
+            note?: components["schemas"]["ResearchNote"] | null;
             /**
              * Lookback Days
              * @description 含截止日的市场交易日数
@@ -2706,7 +3651,7 @@ export interface components {
              * @description 公告财务、估值、资金、已结束周月和分钟区间
              */
             inputs?: {
-                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"];
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"];
             };
             /**
              * Market
@@ -2742,6 +3687,32 @@ export interface components {
             detail_limit: number;
             /** @description 固定本机成员、名称和行业。仅使用固定范围操作生成。 */
             frozen_scope?: components["schemas"]["FrozenScope"] | null;
+        };
+        /**
+         * ResearchNote
+         * @description 仅随程序存档，不参与任何计算或选样。
+         */
+        ResearchNote: {
+            /**
+             * Question
+             * @description 本次想验证的问题
+             */
+            question: string;
+            /**
+             * Revision
+             * @description 调用方定义的实验版本，与软件版本独立
+             */
+            revision: string;
+            /**
+             * Counterevidence
+             * @description 什么观察会削弱该假设
+             */
+            counterevidence?: string | null;
+            /**
+             * Sources
+             * @description 可核对的数据来源或上次实验的摘要标识，仅存文本
+             */
+            sources?: string[];
         };
         /** ResearchProgram */
         ResearchProgram: {
@@ -2780,6 +3751,7 @@ export interface components {
              * @default 日线研究程序
              */
             title: string;
+            note?: components["schemas"]["ResearchNote"] | null;
             /**
              * Lookback Days
              * @description 含截止日的市场交易日数
@@ -2801,7 +3773,7 @@ export interface components {
              * @description 公告财务、估值、资金、已结束周月和分钟区间
              */
             inputs?: {
-                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"];
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"];
             };
             /**
              * Market
@@ -2840,6 +3812,11 @@ export interface components {
         };
         /** ResearchReport */
         ResearchReport: {
+            audit?: components["schemas"]["AuditReport"] | null;
+            profiles?: components["schemas"]["ProfileReport"] | null;
+            factors?: components["schemas"]["FactorReport"] | null;
+            similar?: components["schemas"]["SimilarReport"] | null;
+            segments?: components["schemas"]["SegmentReport"] | null;
             /** Comparisons */
             comparisons: components["schemas"]["RuleReport"][];
             /** Groups */
@@ -2860,6 +3837,41 @@ export interface components {
             timeline_names?: {
                 [key: string]: string;
             };
+        };
+        /** RuleAudit */
+        RuleAudit: {
+            /** Name */
+            name: string;
+            /** @description 只加此条件 */
+            standalone: components["schemas"]["AuditComparison"];
+            /** @description 前面条件都明确通过后加入此条件 */
+            funnel: components["schemas"]["AuditComparison"];
+            /** @description 其他条件都明确通过后加回此条件，removed 是仅此项未通过的样本 */
+            marginal: components["schemas"]["AuditComparison"];
+        };
+        /** RuleOverlap */
+        RuleOverlap: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Known */
+            known: number;
+            /** Unknown */
+            unknown: number;
+            /** Both Kept */
+            both_kept: number;
+            /** Both Removed */
+            both_removed: number;
+            /** Only Left Removed */
+            only_left_removed: number;
+            /** Only Right Removed */
+            only_right_removed: number;
+            /**
+             * Overlap Pct
+             * @description 在共同可判断事件内，两者都剔除的数量占至少一项剔除数量的百分比
+             */
+            overlap_pct: number | null;
         };
         /** RuleReport */
         RuleReport: {
@@ -2905,6 +3917,216 @@ export interface components {
             /** Id */
             id: string;
         };
+        /** SegmentDay */
+        SegmentDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Eligible */
+            eligible: boolean;
+            scope: components["schemas"]["SegmentStats"];
+            /** Market */
+            market: {
+                [key: string]: number | null;
+            };
+            /** Groups */
+            groups: {
+                [key: string]: components["schemas"]["SegmentStats"];
+            };
+        };
+        /** SegmentDefinition */
+        SegmentDefinition: {
+            /**
+             * Rule
+             * @description 引用已有布尔步骤，按当日取值判断成员身份
+             */
+            rule?: string | null;
+            /** Source */
+            source?: string | null;
+            /**
+             * Members
+             * @description 自带完整名册，必须注明 source。start、end 均包含，end 留空持续生效。
+             */
+            members?: components["schemas"]["SegmentPeriod"][] | null;
+        };
+        /** SegmentLink */
+        SegmentLink: {
+            /** Field */
+            field: string;
+            /** Days */
+            days: number;
+            /** Relative Correlation */
+            relative_correlation: number | null;
+            /** Breadth Correlation */
+            breadth_correlation: number | null;
+        };
+        /** SegmentOptions */
+        SegmentOptions: {
+            /** Groups */
+            groups: {
+                [key: string]: components["schemas"]["SegmentDefinition"];
+            };
+            /**
+             * Window
+             * @description 截至每个交易日收盘的滚动涨跌幅窗口
+             * @default 1
+             */
+            window: number;
+            /**
+             * Market
+             * @description 用于同日对照的市场环境变量别名
+             */
+            market?: string[];
+            /**
+             * Daily
+             * @description 返回回看期逐日分组统计
+             * @default false
+             */
+            daily: boolean;
+            /**
+             * Overlaps
+             * @description 返回截止日各组两两交集与并集
+             * @default false
+             */
+            overlaps: boolean;
+        };
+        /** SegmentOverlap */
+        SegmentOverlap: {
+            /** Left */
+            left: string;
+            /** Right */
+            right: string;
+            /** Known */
+            known: number;
+            /** Intersection */
+            intersection: number;
+            /** Union */
+            union: number;
+            /** Overlap Pct */
+            overlap_pct: number | null;
+        };
+        /** SegmentPeriod */
+        SegmentPeriod: {
+            /** Code */
+            code: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** End */
+            end?: string | null;
+        };
+        /** SegmentReport */
+        SegmentReport: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /** Days */
+            days: number;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "current" | "frozen" | "historical";
+            /** Window */
+            window: number;
+            scope: components["schemas"]["SegmentStats"];
+            /** Market */
+            market: {
+                [key: string]: number | null;
+            };
+            /** Groups */
+            groups: components["schemas"]["SegmentSummary"][];
+            /** Overlaps */
+            overlaps?: components["schemas"]["SegmentOverlap"][];
+            /** Daily */
+            daily?: components["schemas"]["SegmentDay"][];
+            /** Notes */
+            notes: string[];
+        };
+        /** SegmentStats */
+        SegmentStats: {
+            /**
+             * Total
+             * @description 当日明确属于此组且在研究范围内的成员数
+             */
+            total: number;
+            /**
+             * Unknown
+             * @description 研究范围内无法判断分组条件的股票数
+             */
+            unknown: number;
+            /**
+             * Outside
+             * @description 自带名册当日生效但不在研究范围内的股票数
+             */
+            outside: number;
+            /** Evaluated */
+            evaluated: number;
+            /** Matched */
+            matched: number;
+            /** Available */
+            available: number;
+            /** Positive */
+            positive: number;
+            /** Positive Pct */
+            positive_pct: number | null;
+            /** Median Return Pct */
+            median_return_pct: number | null;
+            /**
+             * Relative Pp
+             * @description 组内中位涨跌幅减同日原范围中位涨跌幅
+             */
+            relative_pp: number | null;
+            /** Max Gain Share Pct */
+            max_gain_share_pct: number | null;
+            /**
+             * Paired
+             * @description 本日、前一个研究交易日均在组内且两个滚动窗口均完整的成员数
+             */
+            paired: number;
+            /** Became Positive */
+            became_positive: number;
+            /** Ceased Positive */
+            ceased_positive: number;
+            /**
+             * Breadth Delta Pp
+             * @description 同一批可比成员的上涨占比较前一交易日变化
+             */
+            breadth_delta_pp: number | null;
+        };
+        /** SegmentSummary */
+        SegmentSummary: {
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
+            /** Rule */
+            rule: string | null;
+            /** Expression */
+            expression: string | null;
+            latest: components["schemas"]["SegmentStats"];
+            /** Valid Days */
+            valid_days: number;
+            /** Stronger Days */
+            stronger_days: number;
+            /** Mean Relative Pp */
+            mean_relative_pp: number | null;
+            /** Mean Positive Pct */
+            mean_positive_pct: number | null;
+            /** Links */
+            links: components["schemas"]["SegmentLink"][];
+        };
         /** Sensitivity */
         Sensitivity: {
             /** Parameter */
@@ -2921,6 +4143,51 @@ export interface components {
             validation_pairs: number;
             /** Validation Mean Abs Change Pp */
             validation_mean_abs_change_pp: number | null;
+        };
+        /** SeriesInput */
+        SeriesInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "series";
+            /**
+             * Source
+             * @description 序列来源或版本说明，用于复核，不据此下载数据
+             */
+            source: string;
+            /**
+             * Unit
+             * @description 原值单位，仅记录，不做换算
+             */
+            unit?: string | null;
+            /**
+             * Rows
+             * @description 按股票代码和可见日精确匹配，每个股票日最多一条。不向前或向后填充。
+             */
+            rows: components["schemas"]["SeriesRow"][];
+        };
+        /** SeriesRow */
+        SeriesRow: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Date
+             * Format: date
+             * @description 该数值的原始观测日
+             */
+            date: string;
+            /**
+             * Available Date
+             * Format: date
+             * @description 截至该交易日收盘已可见。仅在这一天匹配，盘后才收到的记录请填下一可用交易日
+             */
+            available_date: string;
+            /**
+             * Value
+             * @description 有限数值或 null，缺失不补零
+             */
+            value: number | null;
         };
         /** SettingsFactsResponse */
         SettingsFactsResponse: {
@@ -2958,6 +4225,154 @@ export interface components {
             token?: string | null;
             /** Endpoint */
             endpoint?: string | null;
+        };
+        /** SimilarCase */
+        SimilarCase: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Fields */
+            fields: {
+                [key: string]: number;
+            };
+            /** Distance */
+            distance: number;
+            /** Price Rmse Pp */
+            price_rmse_pp: number;
+            /** Volume Rmse Pp */
+            volume_rmse_pp: number | null;
+            /** Field Deltas */
+            field_deltas: {
+                [key: string]: number;
+            };
+            /** Outcomes */
+            outcomes: components["schemas"]["MatchOutcome"][];
+        };
+        /** SimilarOptions */
+        SimilarOptions: {
+            /**
+             * Reference
+             * @description 研究范围内的参照代码，参照日为程序截止日
+             */
+            reference: string;
+            /**
+             * Window
+             * @description 以 N 次复权收盘变化为价格路径
+             */
+            window: number;
+            /**
+             * Mode
+             * @default history
+             * @enum {string}
+             */
+            mode: "current" | "history";
+            /**
+             * Price Scale
+             * @description 单日涨跌差多少个百分点算 1 个距离单位
+             * @default 1
+             */
+            price_scale: number;
+            /**
+             * Volume Scale
+             * @description 可选。量占各自窗口均量的百分数差，以百分点为尺度
+             */
+            volume_scale?: number | null;
+            /**
+             * Fields
+             * @description 截止时点的数值变量与尺度。适合市场环境、行业位置及换手等
+             */
+            fields?: {
+                [key: string]: number;
+            };
+            /**
+             * Same Industry
+             * @default false
+             */
+            same_industry: boolean;
+            /**
+             * Limit
+             * @description 仅在比较距离后截取，未来表现不参与选取
+             * @default 20
+             */
+            limit: number;
+            /**
+             * One Per Symbol
+             * @description 历史中每只股票只取距离最近的一次
+             * @default false
+             */
+            one_per_symbol: boolean;
+            /** Max Distance */
+            max_distance?: number | null;
+        };
+        /** SimilarReport */
+        SimilarReport: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "history" | "current";
+            reference: components["schemas"]["MatchEvidence"];
+            /** Candidates */
+            candidates: number;
+            /**
+             * Excluded Time
+             * @description 命中但窗口或后续路径与参照区间重叠
+             */
+            excluded_time: number;
+            /** Excluded Industry */
+            excluded_industry: number;
+            /** Missing Industry */
+            missing_industry: number;
+            /** Missing Values */
+            missing_values: number;
+            /** Comparable */
+            comparable: number;
+            /** Within Distance */
+            within_distance: number;
+            /** Distinct Symbols */
+            distinct_symbols: number;
+            /** Returned */
+            returned: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Cases */
+            cases: components["schemas"]["SimilarCase"][];
+            /** Windows */
+            windows: components["schemas"]["SimilarWindow"][];
+            /** Notes */
+            notes: string[];
+        };
+        /** SimilarWindow */
+        SimilarWindow: {
+            /** Window */
+            window: number;
+            /** Complete */
+            complete: number;
+            /** Missing */
+            missing: number;
+            /** Positive */
+            positive: number;
+            /** Negative */
+            negative: number;
+            /** Flat */
+            flat: number;
+            /** Median Return Pct */
+            median_return_pct: number | null;
+            /** Mean Return Pct */
+            mean_return_pct: number | null;
         };
         /** SourcePlan */
         SourcePlan: {
@@ -3633,6 +5048,32 @@ export interface components {
             /** Close */
             close: number | null;
         };
+        /** TrendProgramRequest */
+        TrendProgramRequest: {
+            /**
+             * Source
+             * @description 原趋势筛选请求、完整结果或含 query 的精简结果。始终使用原筛选范围
+             */
+            source: components["schemas"]["TrendSearchQuery"] | components["schemas"]["TrendSearchResult"] | components["schemas"]["TrendSummary"];
+            /**
+             * Mode
+             * @description screen 将全部条件作为事件；audit 以有行情的股票日为基础核对条件贡献
+             * @default screen
+             * @enum {string}
+             */
+            mode: "screen" | "audit";
+            /**
+             * Lookback Days
+             * @description 含截止日的研究天数，默认只核对截止日
+             * @default 1
+             */
+            lookback_days: number;
+            /**
+             * Windows
+             * @description 可选的后续交易日窗口，不会延后截止日
+             */
+            windows?: number[] | null;
+        };
         /** TrendSearchComparison */
         TrendSearchComparison: {
             /**
@@ -4143,6 +5584,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProgramExample"][];
+                };
+            };
+        };
+    };
+    convert_trend_api_v1_programs_from_trend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrendProgramRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchProgram"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_program_api_v1_programs_replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

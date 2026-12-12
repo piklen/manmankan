@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
         [str(command), "ai", "--format", "json"], cwd=state, env=env,
         stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
     )
-    assert {"trend", "study run", "discover", "experiment", "program", "follow"} <= {
+    assert {"trend", "study run", "discover", "experiment", "program", "follow", "replay", "cohorts", "dossier"} <= {
         item["name"] for item in json.loads(catalog.stdout)["commands"] if item["json_option"]
     }
     example = subprocess.check_output([str(command), "program", "--example", "pullback", "--event", "then(breakout, pullback, 5)"], cwd=state, env=env)
@@ -68,6 +68,15 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
     )
     program = json.loads(validated.stdout)["program"]
     assert program["historical_scope"] is not None and program["market"] and program["sweep"]["axes"]
+    audit = subprocess.check_output(
+        [str(command), "program", "--example", "audit", "--event", "close > open"], cwd=state, env=env,
+    )
+    options = json.loads(audit)["analysis"]
+    assert options["only"] and options["audit"]["trace"]["status"] == "removed"
+    schema = subprocess.check_output(
+        [str(command), "program", "--schema", "--report", "trace"], cwd=state, env=env,
+    )
+    assert {"outcome", "status", "rule"} <= json.loads(schema)["properties"].keys()
     planned = subprocess.run(
         [str(command), "find", "--codes", "600519,000858", "--format", "json", "--dry-run"],
         cwd=state, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,

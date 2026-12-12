@@ -8,10 +8,15 @@ from pydantic import AwareDatetime, Field, model_validator
 
 from kan.core.event_paths import EventPath, PathOptions, PathSummary
 from kan.core.formulas import BARS, Plan, compile_program
+from kan.domain.condition_audit import AuditReport, ConditionAudit
 from kan.domain.execution import ExecutionOptions, ExecutionPath, ExecutionSummary
+from kan.domain.factor_study import FactorOptions, FactorReport
 from kan.domain.historical_scope import HistoricalScopeOptions
 from kan.domain.market_study import MemberSelection, StudyColumn, StudyModel, TrendScope
-from kan.domain.research_inputs import ResearchInput
+from kan.domain.profiles import ProfileOptions, ProfileReport
+from kan.domain.research_inputs import ResearchInput, ValuationInput
+from kan.domain.segments import SegmentOptions, SegmentReport
+from kan.domain.similar import SimilarOptions, SimilarReport
 from kan.domain.trials import Sweep, SweepResult
 
 BenchmarkCode = Annotated[str, Field(
@@ -58,6 +63,12 @@ class ProgramBuckets(StudyModel):
 
 
 class ProgramAnalysis(StudyModel):
+    only: bool = Field(default=False, strict=True, description="只做专项分析，保留截止日名单与覆盖，省去主事件路径和历史明细")
+    audit: ConditionAudit | None = None
+    profiles: ProfileOptions | None = None
+    factors: FactorOptions | None = None
+    similar: SimilarOptions | None = None
+    segments: SegmentOptions | None = None
     timeline: bool = Field(default=False, strict=True, description="逐日核对主条件、前一交易日的名单变化和实际入样数")
     compare: list[str] = Field(default_factory=list, max_length=12, description="对照的布尔步骤，各自独立取样")
     breakdown: Literal["industry", "month", "date"] | ProgramBuckets | None = Field(
@@ -104,10 +115,22 @@ class FrozenScope(StudyModel):
         return self
 
 
+class ResearchNote(StudyModel):
+    """仅随程序存档，不参与任何计算或选样。"""
+
+    question: str = Field(min_length=1, max_length=500, description="本次想验证的问题")
+    revision: str = Field(min_length=1, max_length=80, description="调用方定义的实验版本，与软件版本独立")
+    counterevidence: str | None = Field(default=None, min_length=1, max_length=1000, description="什么观察会削弱该假设")
+    sources: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
+        default_factory=list, max_length=32, description="可核对的数据来源或上次实验的摘要标识，仅存文本",
+    )
+
+
 class ProgramTemplate(TrendScope):
     """模板载入计算步骤，事件由使用者明确填写。"""
 
     title: str = Field(default="日线研究程序", min_length=1, max_length=120)
+    note: ResearchNote | None = None
     lookback_days: int = Field(default=60, ge=1, le=252, description="含截止日的市场交易日数")
     sample_policy: Literal["first", "every", "non_overlapping"] = "first"
     metrics: dict[str, StudyColumn] = Field(default_factory=dict, max_length=32)
@@ -134,8 +157,23 @@ class ResearchProgram(ProgramTemplate):
         return self.sample_policy == "first" or bool(self.analysis and self.analysis.timeline)
 
     @property
+    def analysis_only(self) -> bool:
+        return bool(self.analysis and self.analysis.only)
+
+    @property
+    def needs_industry(self) -> bool:
+        options = self.analysis
+        return bool(options and (options.profiles or (options.factors and options.factors.industry_neutral)
+                                 or (options.similar and options.similar.same_industry)))
+
+    @property
     def daily_factors(self) -> bool:
-        return bool(self.historical_scope or self.sweep or self.inputs or self.execution or self.market)
+        # 跨日考察绝对价格、排名或门槛时，未来除权不能改变既有样本。
+        a = self.analysis
+        historical_test = self.lookback_days > 1 and a and (
+            a.audit or a.factors or a.segments or (a.similar and a.similar.mode == "history")
+        )
+        return bool(self.historical_scope or self.sweep or self.inputs or self.execution or self.market or historical_test)
 
     def member_selection(self) -> MemberSelection:
         return MemberSelection.model_validate({k: getattr(self, k) for k in MemberSelection.model_fields})
@@ -170,6 +208,39 @@ class ResearchProgram(ProgramTemplate):
         plan = self.compiled_trials()[0][1]
         if self.analysis:
             options = self.analysis
+            numeric = BARS | set(self.metrics) | set(self.inputs) | set(self.market)
+            numeric.update(key for key, step in plan.rules.items() if not step.boolean)
+            if options.audit:
+                options.audit.check(plan, self.paths)
+            if options.profiles:
+                options.profiles.validate_fields(numeric)
+            if options.segments:
+                options.segments.validate_fields((k for k, step in plan.rules.items() if step.boolean), self.market)
+            if options.factors:
+                if not self.paths:
+                    raise ValueError("因子研究需要指定 paths.windows")
+                cap = {name for name, col in self.metrics.items() if col.field == "market_cap_yi"}
+                cap.update(name for name, item in self.inputs.items()
+                           if isinstance(item, ValuationInput) and item.field in {"total_mv", "circ_mv"})
+                options.factors.validate_fields(numeric, cap)
+                if self.as_of and options.factors.validation_start and options.factors.validation_start > self.as_of:
+                    raise ValueError("因子验证起点不能晚于截止日")
+            if options.similar:
+                for name in options.similar.fields:
+                    if name not in numeric:
+                        raise ValueError(f"相似特征必须引用已定义的数值变量 · {name[:64]}")
+                if self.universe == "codes" and options.similar.reference not in self.codes:
+                    raise ValueError("相似参照代码须在研究范围内")
+            if options.only:
+                if not (options.audit or options.factors or options.profiles or options.timeline or options.explain
+                        or options.similar or options.segments):
+                    raise ValueError("仅做专项分析需要至少一项分析设置")
+                if self.sweep or self.execution or options.compare or options.common_windows or options.breakdown:
+                    raise ValueError("独立对照、事件分组、共同样本、参数实验和成交模拟需要关闭 analysis.only")
+                if self.paths and any((self.paths.rise_pct, self.paths.fall_pct, self.paths.drawdown_pct)):
+                    raise ValueError("核对主事件的路径阈值需要关闭 analysis.only")
+                if self.benchmark and not plan.uses_index:
+                    raise ValueError("仅做专项分析时基准必须在公式中使用，核对主事件的超额变化请关闭 analysis.only")
             if options.common_windows and not self.paths:
                 raise ValueError("共同样本统计需要指定 paths.windows")
             for name in options.compare:
@@ -313,6 +384,11 @@ class ProgramDay(ProgramDayStats):
 
 
 class _AnalysisStats(StudyModel):
+    audit: AuditReport | None = None
+    profiles: ProfileReport | None = None
+    factors: FactorReport | None = None
+    similar: SimilarReport | None = None
+    segments: SegmentReport | None = None
     comparisons: list[RuleReport]
     groups: list[GroupReport]
     common_summaries: list[PathSummary]
@@ -344,6 +420,7 @@ class ProgramSummary(ProgramStats):
 
 
 class ProgramResult(ProgramStats):
+    engine_version: str | None = Field(default=None, max_length=64, description="生成结果的软件版本")
     analysis: ResearchReport | None = None
     program: ResearchProgram
     scope_codes: list[str]

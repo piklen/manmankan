@@ -32,6 +32,7 @@ const columns = {
 };
 export const marketNames: Record<string, string> = { ...breadth, ...indices };
 export function inputName(item: Input): string {
+  if (item.kind === "series") return item.unit ? `${item.source}（${item.unit}）` : item.source;
   const fields: Record<string, string> = columns[item.kind];
   return fields[item.field] ?? item.field;
 }
@@ -108,6 +109,9 @@ function NamedRows<T>({ items, label, edit, children }: {
 }
 
 function FieldInput({ item, change, title }: { item: Input; change: (v: Input) => void; title: string }) {
+  if (item.kind === "series") return <span>
+    {inputName(item)} · 自带 {item.rows.length} 条 · 按可见日对齐，在程序 JSON 中编辑
+  </span>;
   const rows = "rows" in item && item.rows;
   return <>
     <select aria-label={title + " 字段"} value={item.field} disabled={Boolean(rows && item.kind === "finance")}

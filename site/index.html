@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>慢慢看 · 在本机筛选和复查 A 股</title>
+    <title>慢慢看 · AI 可调用的本地 A 股研究引擎</title>
     <meta
       name="description"
       content="在本机比较 A 股筛选条件，按历史时点还原股票与行业，核对财报、分钟走势和成交费用。网页、命令行和 AI 共用一份研究程序。"
@@ -72,9 +72,9 @@
     </header>
     <main id="main">
       <section class="hero">
-        <h1>改一个条件，还剩哪些股票？</h1>
+        <h1>加一条条件，漏掉了什么？</h1>
         <p class="hero-copy">
-          从市场和行业里找线索，在同一批股票上对照几组条件。<br />查它们过去何时出现过，再追踪当时那份名单。
+          让 AI 在本机跑一份研究程序，核对入选和落选的样本。<br />在网页改条件、看日线，也能从市场观察直接开始。
         </p>
         <div class="hero-actions">
           <a class="button" href="example.html">打开交互历史样本 <span>→</span></a
@@ -187,13 +187,13 @@
       </section>
       <section class="interfaces">
         <div>
-          <h2>换个条件，结果还成立吗？</h2>
+          <h2>AI 跑研究，你来核对证据</h2>
           <p>
-            在「我的研究」打开研究程序，试着更改均量天数和市场上涨占比。对照每组多了哪些事件、多少样本已有完整行情，再单独检查验证期的变化。
+            在「我的研究」打开研究程序，导入 AI 写好的条件。核对每组的样本数、行情缺口，再改一个条件，检查历史表现有没有变化。
           </p>
           <p>
-            也可以让 AI 写好程序，导入网页核对每个条件。网页、命令行、Python 与 MCP 使用同一套计算。
-            <a href="https://github.com/piklen/manmankan/blob/main/docs/parameter-research.md">查看参数实验示例 ↗</a>
+            网页、命令行、Python 和 MCP 共用计算。开发主线还支持查看哪些样本被剔除，按当时的价格和条件逐条复查。
+            <a href="https://github.com/piklen/manmankan/blob/main/docs/condition-audit.md">查看条件贡献示例 ↗</a>
           </p>
         </div>
         <div class="interface-commands">

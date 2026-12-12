@@ -1,5 +1,14 @@
 # manmankan Skill · AI Agent 能力清单
 
+## 先选研究入口
+
+1. 用 `kan ai --format json` 核对本机能力。研究条件贡献优先保留基础事件和原范围。已有筛选用 `kan program query.json --from-trend audit --lookback 20 --windows 3,5` 转成可编辑程序。查看如何选样、处理未知和定位反例见[条件贡献](../docs/condition-audit.md)。
+2. 用 `kan program --schema --report audit` 或 MCP `kan_program` 的 `{"catalog":"audit"}` 只查一项定义。按需组合 [走势与同行](../docs/profiles.md)、[多因子验证](../docs/factor-study.md)、[相似案例](../docs/similar.md)、[风格与题材](../docs/segments.md)。跨日研究注意原价与复权变化的区别。
+3. 独立做专项分析时设置 `analysis.only=true`。用 `--report audit --save-run run.json` 取统计并在本机保留完整结果。用 `kan replay run.json --report trace` 复看已采集的反例，`--verify` 才按原截止日复算。保留分母、日期、未到期和未知。参见[证据与版本](../docs/replay.md)。
+4. 多批原始候选和独立分组使用 [kan cohorts](../docs/cohorts.md)，季度财务与事件使用 [kan dossier](../docs/dossier.md)。自带数值按明确可见日期传入 [series](../docs/research-inputs.md)。程序与完整结果都可能含私人数据，交付前检查范围和来源。
+
+## 其他任务的调用方式
+
 裸 `kan` 和 `kan 600519` 启动网页。AI 先查 `kan ai --format json`，再直接调用命令。比较几种日线条件、解释差异或追踪进出名单，用 [`kan experiment`](../docs/ai-quickstart.md#多组条件对照) 或 MCP `kan_experiment`。大范围先用 `--counts-only`，需要逐组代码时用 `--summary`，核对实际值时用完整 JSON。组内全部通过才命中，资料不足不算差一项或退出。需交给用户编辑时提供条件文件或用 `--open` 预填，不替用户执行写入。
 
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。

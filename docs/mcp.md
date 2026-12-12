@@ -4,6 +4,34 @@
 
 MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`tools/call` 返回可读的 text content；工具结果为 JSON object 时同时返回 `structuredContent`，客户端可以直接校验和读取结构。
 
+## 让 AI 按需查看证据
+
+`kan_program` 空参数返回目录，单独传 `{"catalog":"audit"}` 仅取该项的输入约束。用 `program` 传入定义，`report` 取一项。下例为输入示意。
+
+```json
+{
+  "program": {
+    "lookback_days": 20,
+    "event": "close > open",
+    "sample_policy": "every",
+    "metrics": {"日变化": {"field": "change_pct"}},
+    "rules": {"收涨": "日变化 > 0"},
+    "paths": {"windows": [3]},
+    "analysis": {"only": true, "audit": {"rules": ["收涨"]}}
+  },
+  "report": "audit"
+}
+```
+
+其他 `report` 值见[专项报告表](programs.md#一次计算按需取证)。`analysis.only` 跳过主事件历史明细与路径汇总。`report` 限制返回内容。
+
+| 工具 | 用途 |
+|---|---|
+| `kan_trend_program` | `source` 传趋势定义或结果，`mode: "audit"` 保留筛选前范围，[转换为程序](trend-audit.md) |
+| `kan_replay` | `record` 接收完整结果，按 `report` [读取已有证据](replay.md)。不接受路径 |
+| `kan_cohorts` | [多批名单对照](cohorts.md)，输入 `batches`。只看全期用 `counts_only`，保留逐日统计用 `summary` |
+| `kan_dossier` | [财务和事件](dossier.md)，输入 `codes` 和 `as_of`。用 `view` 选择 `full`、`latest` 或 `timeline` |
+
 ## 市场观察与持续核对
 
 `kan_discover` 接收 `DiscoveryQuery`，直接返回当前分布、行业、固定成员轨迹与完整成员。先读`as_of`和各自覆盖分母，不从一个比例推断全体或未来。

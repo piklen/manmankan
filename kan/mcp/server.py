@@ -19,13 +19,17 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from typer.testing import CliRunner
 
 from kan import __version__
+from kan.domain.cohorts import CohortRequest
 from kan.domain.discovery import DiscoveryQuery, DiscoveryResult
+from kan.domain.dossier import DossierReport, DossierRequest
 from kan.domain.observation import ObservationSaveRequest
 from kan.domain.research import ResearchBundle, ResearchRequest
 from kan.infra.log import redact_text
 from kan.infra.stdio import utf8_pipes
 from kan.service import follow, observation, programs
+from kan.service.cohorts import cohort_output, run_cohorts
 from kan.service.discovery import discover_market
+from kan.service.dossier import run_dossier
 from kan.service.experiments import (
     ExperimentRequest,
     ExperimentResult,
@@ -33,7 +37,9 @@ from kan.service.experiments import (
     run_experiment,
     summarize_experiment,
 )
+from kan.service.replay import replay_output
 from kan.service.schema_service import VALID_SCHEMA_SECTIONS
+from kan.service.trend_audit import TrendProgramRequest
 from kan.service.trend_search import TrendSearchQuery, TrendSearchResult, search_trends
 from kan.service.trend_summary import TrendCounts, TrendSummary, summarize_trends
 
@@ -236,6 +242,8 @@ def _model_result(value: BaseModel | dict[str, Any]) -> dict[str, Any]:
 
 class _ProgramToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
+    catalog: programs.ProgramSection | None = Field(default=None, description="单独传此参数，只查一项分析的输入结构。trace 位于 analysis.audit.trace。")
+    report: programs.ProgramSection | None = Field(default=None, description="只返回指定分析与覆盖。audit 统计，trace 反例，profiles 对比，factors 因子，similar 相似案例，segments 产业或风格，timeline 逐日统计")
     program: dict[str, Any] | None = Field(
         default=None, description="研究程序 JSON 对象。无参数调用本工具可获取函数、示例和完整输入 schema。",
     )
@@ -247,13 +255,64 @@ class _ProgramToolInput(BaseModel):
     counts_only: bool = Field(default=False, description="只输出统计和覆盖情况，省略代码名单。优先于 summary。")
 
 
+class _ReplayInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
+    record: dict[str, Any] = Field(description="已保存的程序完整结果对象，不接受本机路径")
+    report: programs.ProgramSection | None = None
+    verify: bool = False
+    definition: bool = False
+    summary: bool = False
+    counts_only: bool = False
+
+
+def _kan_replay(payload: dict[str, Any]) -> dict[str, Any]:
+    opts = _ReplayInput.model_validate(payload)
+    output = replay_output(opts.record, **opts.model_dump(exclude={"record"}))
+    return _model_result(output)
+
+
+class _CohortInput(CohortRequest):
+    sync: bool = Field(default=False, strict=True, description="显式补齐日线，默认只读本机")
+    summary: bool = Field(default=False, strict=True, description="含逐日统计，不列代码、理由和逐股明细")
+    counts_only: bool = Field(default=False, strict=True, description="只看全期统计，优先于 summary")
+
+
+def _kan_cohorts(payload: dict[str, Any]) -> dict[str, Any]:
+    options = _CohortInput.model_validate(payload)
+    result = run_cohorts(options, sync=options.sync)
+    return _model_result(cohort_output(result, summary=options.summary, counts_only=options.counts_only))
+
+
+class _DossierInput(DossierRequest):
+    sync: bool = Field(default=False, strict=True, description="显式补齐所选财务来源，默认只读本机")
+
+
+def _kan_dossier(payload: dict[str, Any]) -> dict[str, Any]:
+    options = _DossierInput.model_validate(payload)
+    result = run_dossier(options, sync=options.sync)
+    response = _model_result(result.model_dump(mode="json", exclude_none=True))
+    response["exit_code"] = 0 if result.ok else 1
+    return response
+
+
+def _kan_trend_program(payload: dict[str, Any]) -> dict[str, Any]:
+    program = TrendProgramRequest.model_validate(payload).to_program()
+    return _model_result(program.model_dump(mode="json", exclude_defaults=True))
+
+
 def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
     if not payload:
         return _model_result(programs.program_catalog())
     options = _ProgramToolInput.model_validate(payload)
+    if options.catalog:
+        if len(payload) != 1:
+            raise ValueError("catalog 只用于单独查询分析定义")
+        return _model_result(programs.report_schema(options.catalog))
     if options.program is None:
         raise ValueError("请提供 program 对象；查询目录请使用空参数 {}")
     mode_count = sum((options.check, options.plan, options.freeze_scope))
+    if options.report and (mode_count or options.summary):
+        raise ValueError("report 只用于执行分析，不与 check、plan、freeze_scope 或 summary 混用")
     if mode_count > 1 or (mode_count and (options.sync or options.summary or options.counts_only)):
         raise ValueError("check、plan 和 freeze_scope 请分别使用，不能同时开启 sync、summary 或 counts_only")
     try:
@@ -271,8 +330,11 @@ def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
         return _model_result(programs.plan_program(program).model_dump(mode="json"))
     if options.freeze_scope:
         return _model_result(programs.freeze_program_scope(program))
+    programs.check_section(program, options.report, options.counts_only)
     result = programs.run_program(program, sync=options.sync)
-    return _model_result(programs.program_output(result, summary=options.summary, counts_only=options.counts_only))
+    return _model_result(programs.program_output(
+        result, summary=options.summary, counts_only=options.counts_only, report=options.report,
+    ))
 
 
 class _FollowToolInput(follow.FollowRequest):
@@ -433,9 +495,41 @@ TOOLS = {
         handler=_kan_discover,
         output_schema=DiscoveryResult.model_json_schema(),
     ),
+    "kan_replay": ToolSpec(
+        name="kan_replay",
+        description="重读完整程序结果。默认只返回覆盖与摘要标识。report 提取已有单项证据，definition 提取固定实际截止日的程序，verify 才用本机资料复算并列出变化部分。大文件在本机用 kan replay 直接读取。",
+        input_schema=_ReplayInput.model_json_schema(),
+        handler=_kan_replay,
+    ),
+    "kan_cohorts": ToolSpec(
+        name="kan_cohorts",
+        description="跨多个原始日期核对原池、指定分组和同日其余成员的后续路径。允许分组重叠，保留当时的理由和反证，统计同批等权变化与完整率。按日期传 batches，每批含 date、pool 和 groups。",
+        input_schema=_CohortInput.model_json_schema(),
+        handler=_kan_cohorts,
+    ),
+    "kan_dossier": ToolSpec(
+        name="kan_dossier",
+        description="按 as_of 核对一至二十只股票的多季财务变化与披露时间线。只看截止日前披露的资料。可另传有来源的 events。view 选 latest 查看最近一期，timeline 只核对披露和事件。",
+        input_schema=_DossierInput.model_json_schema(),
+        handler=_kan_dossier,
+        output_schema=DossierReport.model_json_schema(),
+    ),
+    "kan_trend_program": ToolSpec(
+        name="kan_trend_program",
+        description="只做转换。source 传趋势筛选请求、完整结果或摘要，mode 为 screen 保留联合条件，audit 核对每项贡献。输出可直接作为 kan_program 的 program。保留筛选前范围。",
+        input_schema={
+            "type": "object", "additionalProperties": False, "required": ["source"],
+            "properties": {
+                "source": {"type": "object"}, "mode": {"type": "string", "enum": ["screen", "audit"]},
+                "lookback_days": {"type": "integer", "minimum": 1, "maximum": 252},
+                "windows": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 120}},
+            },
+        },
+        handler=_kan_trend_program,
+    ),
     "kan_program": ToolSpec(
         name="kan_program",
-        description="按明确条件组合指标、时序、历史事件，支持 historical_scope、market、inputs（财报、估值、资金、周月及分钟）、sweep 参数实验和 execution 成交成本。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。analysis.timeline=true 核对每天的名单变化。大范围先用 counts_only=true 看统计，summary=true 保留截止日命中代码，逐日代码只在完整结果中。",
+        description="可编程日线研究。空参数 {} 查看函数和模板。按明确条件填写 program.event。支持历史名册、市场环境、财报、估值、资金、周月及分钟、参数实验与成交模拟。analysis 内可启用 audit 条件贡献和反例、profiles 走势与同行、factors 因子检验、similar 相似案例、segments 风格与题材、timeline 名单变化。大样本用 analysis.only=true 跳过主事件明细，report 只取单项。check、plan、freeze_scope 分别校验、预检、固定范围。默认只读，sync=true 才补数据。counts_only 只看统计，summary 保留命中代码，逐日代码只在完整结果中。",
         input_schema=_ProgramToolInput.model_json_schema(),
         handler=_kan_program,
         output_schema=DEFAULT_OUTPUT_SCHEMA,
@@ -737,6 +831,11 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
                 "id": req_id,
                 "result": _text_result(spec.handler(arguments)),
             }
+        except ValidationError as e:
+            # 避免将整份研究记录、原始代码池或自由文本回显到错误里。
+            issue = e.errors(include_input=False, include_url=False)[0]
+            location = str(issue["loc"][0]) if issue["loc"] else str(name)
+            return _error(req_id, -32603, f"{location} · {issue['msg']}")
         except Exception as e:
             return _error(req_id, -32603, f"{type(e).__name__}: {e}")
     return _error(req_id, -32601, f"method not found: {method}")

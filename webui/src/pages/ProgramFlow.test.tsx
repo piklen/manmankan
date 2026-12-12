@@ -498,6 +498,7 @@ it("retains imported analysis and shows the right denominators, code checks and 
     benchmark: "000300.SH",
     detail_offset: 1,
     analysis: {
+      only: false,
       timeline: true,
       compare: ["above"],
       breakdown: "industry",

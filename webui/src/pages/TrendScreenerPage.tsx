@@ -110,6 +110,31 @@ function summary(query: TrendSearchQuery) {
   return "浏览当前股票池";
 }
 
+function TrendProgramActions({ source, asOf, disabled }: {
+  source: TrendSearchQuery; asOf: string; disabled: boolean;
+}) {
+  const navigate = useNavigate();
+  const convert = useMutation({ mutationFn: api.trendProgram });
+  function open(mode: "screen" | "audit") {
+    // 带入原范围与实际截止日，避免把界面搜索、分页或本次命中名单误当成基础范围。
+    convert.mutate({ source: { ...source, as_of: asOf }, mode, lookback_days: 1 }, {
+      onSuccess: trendProgram => void navigate("/studies/program", { state: { trendProgram } }),
+    });
+  }
+  return <>
+    <div className="screen-history-action">
+      <Button variant="secondary" disabled={disabled || convert.isPending} onClick={() => open("screen")}>
+        转为研究程序 <ArrowRight size={14} />
+      </Button>
+      <Button variant="secondary" disabled={disabled || convert.isPending} onClick={() => open("audit")}>
+        核对条件贡献 <ArrowRight size={14} />
+      </Button>
+      <p>带入原范围和 {asOf} 的筛选条件，可先编辑再运行。{source.compare_to && "不带入两日名单变化。"}</p>
+    </div>
+    {!disabled && convert.error && <Notice error>{errorMessage(convert.error)}</Notice>}
+  </>;
+}
+
 export function TrendScreenerPage() {
   const navigate = useNavigate(),
     client = useQueryClient();
@@ -1057,6 +1082,14 @@ export function TrendScreenerPage() {
                   </Button>
                   <p>先确认历史范围与观察窗口，再运行并保存研究。</p>
                 </div>
+              )}
+              {Boolean(result.query.conditions?.length) && (
+                <TrendProgramActions
+                  key={query.dataUpdatedAt}
+                  source={result.query}
+                  asOf={result.as_of}
+                  disabled={dirty || busy}
+                />
               )}
               {result.warnings.length ? (
                 <details className="screen-warnings">

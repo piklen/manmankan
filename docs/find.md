@@ -1,5 +1,7 @@
 # kan find 数据契约
 
+AI 的研究入口见[快速开始](ai-quickstart.md)。已有筛选需要保留筛选前范围时，用 [趋势筛选转程序](trend-audit.md)。输入和输出的分支见[报告选择](programs.md#一次计算按需取证)。`kan replay` 只接收程序完整结果，多批原池与独立分组用 [cohorts](cohorts.md)。
+
 带先后顺序、相对比较和后续统计的条件见[研究程序](programs.md)。趋势、实验或程序结果可交给 [`kan follow`](programs.md#追踪原名单) 核对原名单，`find` 的查询计划不含这类命中证据。
 
 研究程序传入 `analysis.timeline: true` 后，输出的 `analysis.timeline[]` 按日返回覆盖、命中、采样与变化计数。仅完整输出带 `codes` 分组名单，字段和选取规则见[逐日变化](programs.md#逐日变化)。

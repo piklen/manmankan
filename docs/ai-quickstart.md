@@ -2,6 +2,25 @@
 
 先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
 
+## 从一份研究程序查到反例
+
+先看本机 `kan program --help` 是否列出 `--report`。下面的例子使用调用方填写的基础事件，对照收涨和量增加。想检查额外条件的影响，应先保留加条件前的原池。此例需要本机存在相应日期的日线截面。
+
+```bash
+kan program --schema --report audit
+kan program --example audit --event "close > open" > audit.json
+kan program audit.json --plan
+kan program audit.json --report audit --save-run run.json
+kan replay run.json --report trace
+kan replay run.json --verify
+```
+
+先核对 `coverage.events` 和 `analysis.audit.overall` 的保留、剔除、未知。检查后续完整数，再看保留组相对可判断原池改变了多少。需要不同角度时按[报告选择表](programs.md#一次计算按需取证)读取。已保存程序完整结果就用 [replay](replay.md)，无需重复读行情。输入和结果可能含私人名单，请在本机处理。
+
+- 已有趋势筛选定义或结果时用 [`--from-trend audit`](trend-audit.md) 保留筛选前范围。只想沿用命中代码可用 `--from-result`。
+- 需要按日验证多个数值变量时，一次传 `analysis.factors.fields`。用 `profiles` 对比少量股票，`segments` 对比交叉分组，`similar` 查询按历史特征选出的案例。可将自带数值以 `inputs` 的 [series](research-inputs.md) 输入。
+- 多轮人工或模型选择记录按日期传给 [`kan cohorts`](cohorts.md)，保留同批原池和可重叠的组。多季财报与披露记录用 [`kan dossier`](dossier.md)，留意可见日。
+
 ## 让一次提问可以继续修改
 
 涉及先后顺序、行业比较、指数差值或事件后多个窗口时，用[研究程序](programs.md)。示例、校验、执行和复筛可以直接通过标准输入串联。

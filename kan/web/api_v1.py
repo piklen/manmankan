@@ -25,6 +25,8 @@ from kan.domain.workspace import Candidate, CandidateList
 from kan.service import focus_service, follow, job_service, market_study, programs
 from kan.service.experiments import ExperimentRequest, ExperimentResult, run_experiment
 from kan.service.hold_service import build_hold_summary
+from kan.service.replay import read_result
+from kan.service.trend_audit import TrendProgramRequest
 from kan.storage import positions, watchlist, workspace_db
 from kan.web.api_models import (
     ApiMeta,
@@ -69,6 +71,22 @@ def meta() -> ApiMeta:
 @router.get("/programs/examples")
 def program_examples() -> list[programs.ProgramExample]:
     return programs.program_examples()
+
+
+@router.post("/programs/from-trend")
+def convert_trend(payload: TrendProgramRequest) -> programs.ResearchProgram:
+    try:
+        return payload.to_program()
+    except ValueError as exc:
+        _value_error(exc)
+
+
+@router.post("/programs/replay")
+def replay_program(payload: dict[str, Any]) -> programs.ProgramResult:
+    try:
+        return read_result(payload)
+    except ValueError as exc:
+        _value_error(exc)
 
 
 @router.post("/programs/validate")

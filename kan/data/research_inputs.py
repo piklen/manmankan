@@ -1,4 +1,4 @@
-"""把财报、日截面、完整周期与分钟区间对齐到研究日。未知值永不从临近日回填。"""
+"""把财报、日截面、完整周期、分钟区间与自带序列对齐到研究日。未知值永不从临近日回填。"""
 from __future__ import annotations
 
 from datetime import date
@@ -11,7 +11,14 @@ from kan.core.returns import change_pct
 from kan.data import fundamentals, metrics, moneyflow
 from kan.data.minute_history import minute_values
 from kan.data.tushare import _normalize_symbol_to_ts, _post_tushare_api, _resolve_config
-from kan.domain.research_inputs import FinanceInput, MinuteInput, PeriodInput
+from kan.domain.research_inputs import (
+    FinanceInput,
+    MinuteInput,
+    MoneyflowInput,
+    PeriodInput,
+    SeriesInput,
+    ValuationInput,
+)
 from kan.storage.paths import atomic_write_parquet
 
 if TYPE_CHECKING:
@@ -166,7 +173,26 @@ def _by_code(
     minute = {k: v for k, v in program.inputs.items() if isinstance(v, MinuteInput)}
     values = _financial(finance, codes, days, sync)
     values.update(minute_values(minute, codes, days, sync=sync))
+    supplied = {k: v for k, v in program.inputs.items() if isinstance(v, SeriesInput)}
+    if supplied:
+        symbols = {code: i for i, code in enumerate(codes)}
+        positions = {day: j for j, day in enumerate(days)}
+        for key, item in supplied.items():
+            # 只对齐明确声明的可见日，不能把迟到的数值回写到观测日。
+            data = np.full((len(codes), len(days)), np.nan)
+            for row in item.rows:
+                i, j = symbols.get(row.symbol), positions.get(row.available_date)
+                if i is not None and j is not None and row.value is not None:
+                    data[i, j] = row.value
+            values[key] = data
     return values
+
+
+def _date_fields(program: ResearchProgram, kind: str) -> dict[str, str]:
+    return {
+        k: v.field for k, v in program.inputs.items()
+        if isinstance(v, (ValuationInput, MoneyflowInput)) and v.kind == kind
+    }
 
 
 def _by_date(
@@ -174,7 +200,7 @@ def _by_date(
 ) -> dict[str, np.ndarray]:
     values: dict[str, np.ndarray] = {}
     for kind in ("valuation", "moneyflow"):
-        fields = {k: v.field for k, v in program.inputs.items() if v.kind == kind}
+        fields = _date_fields(program, kind)
         if not fields:
             continue
         for name in fields:
@@ -214,6 +240,8 @@ def load_inputs(
         count = int((tradable[:, -len(dates):] & np.isnan(series[:, -len(dates):])).sum())
         if count:
             notes.append(f"输入 {key} 有 {count} 个有日线的股票日缺少有效值（含公式预热日），已保留未知。")
+    if any(isinstance(item, SeriesInput) for item in program.inputs.values()):
+        notes.append("自带序列按股票代码和可见日精确匹配，不回填、顺延或换算单位。可见日和来源由输入方声明。")
     if any(isinstance(item, FinanceInput) for item in program.inputs.values()):
         notes.append("财务输入使用公告日之后可见的最新报告期。未取得公告的成员保留未知，请核对范围和权限。供应商若覆盖历史修订，不能恢复已丢失的旧版本。")
     if any(isinstance(item, MinuteInput) for item in program.inputs.values()):
@@ -229,7 +257,7 @@ def input_plan(
     program: ResearchProgram, points: list[date], days: list[date], *, history: int | None = None,
     codes: list[str] | None = None,
 ) -> tuple[list[SourcePlan], list[str]]:
-    """按真实可见日期检查附加源。分钟与财报的缺失日期表示当天至少一个成员没有完整值。"""
+    """按可见日期检查附加源。逐股输入的缺失日期表示当天至少一个成员没有完整值。"""
     from kan.domain.programs import SourcePlan
 
     if not program.inputs:
@@ -241,11 +269,13 @@ def input_plan(
         notes.append("周月输入使用日线合成，只采用此前已结束的自然周期。")
     if codes is None and program.frozen_scope:
         codes = list(program.frozen_scope.members)
-    if codes is None and program.universe == "codes":
+    if (codes is None and program.universe == "codes" and not program.historical_scope
+            and not (program.industries or program.boards or program.exclude_st)):
         codes = program.codes
-    if codes is None and any(isinstance(v, (FinanceInput, MinuteInput)) for v in program.inputs.values()):
+    needs_members = any(isinstance(v, (FinanceInput, MinuteInput, SeriesInput)) for v in program.inputs.values())
+    if codes is None and needs_members:
         if program.historical_scope:
-            notes.append("历史成员尚未解析，逐股财报或分钟资料需在运行时核查。")
+            notes.append("历史成员尚未解析，逐股输入资料需在运行时核查。")
         else:
             from kan.service.trend_search import _trend_scope
 
@@ -253,18 +283,22 @@ def input_plan(
     if codes is not None:
         for name, values in _by_code(program, codes, dates, sync=False).items():
             item = program.inputs[name]
-            if isinstance(item, (MinuteInput, FinanceInput)):
+            if isinstance(item, SeriesInput):
+                source = "series"
+            elif isinstance(item, (MinuteInput, FinanceInput)):
                 source = "fina_indicator" if isinstance(item, FinanceInput) else f"{item.source}/{item.freq}min"
                 if item.rows is not None:
                     source = "自带记录"
-                sources.append(SourcePlan(
-                    source=f"{source}/{name}", first_date=dates[0], last_date=dates[-1], sessions=len(dates),
-                    missing_dates=[day for j, day in enumerate(dates) if not np.isfinite(values[:, j]).all()],
-                ))
-        if any(isinstance(v, (MinuteInput, FinanceInput)) for v in program.inputs.values()):
+            else:
+                continue
+            sources.append(SourcePlan(
+                source=f"{source}/{name}", first_date=dates[0], last_date=dates[-1], sessions=len(dates),
+                missing_dates=[day for j, day in enumerate(dates) if not np.isfinite(values[:, j]).all()],
+            ))
+        if needs_members:
             notes.append(f"逐股输入核对 {len(codes)} 个成员。任一成员缺值都列出日期，停牌、上市前和未披露也可能导致缺值。")
     for kind, source in (("valuation", "daily_basic/valuation"), ("moneyflow", "moneyflow")):
-        fields: set[str] = {v.field for v in program.inputs.values() if v.kind == kind}
+        fields = set(_date_fields(program, kind).values())
         if fields:
             missing = []
             for day in dates:

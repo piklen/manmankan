@@ -1,0 +1,35 @@
+.factor-settings { margin-top: 12px; }
+.factor-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: 18px;
+}
+.factor-filters label { flex-direction: row; align-items: center; font-size: 13px; }
+.factor-filters select { min-width: 98px; width: auto; }
+.factor-name { max-width: 160px; white-space: normal; }
+.factor-mean { display: flex; align-items: center; gap: 8px; }
+.factor-mean span {
+  position: relative;
+  width: 86px;
+  height: 7px;
+  border-radius: 4px;
+  background: #e3eaf8;
+}
+.factor-mean span::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  height: 11px;
+  border-left: 1px solid var(--muted);
+}
+.factor-mean i { position: absolute; height: 100%; background: #527de8; border-radius: 4px; }
+@media (max-width: 540px) {
+  .factor-filters { gap: 10px; }
+  .factor-filters label { flex: 1; flex-direction: column; align-items: stretch; }
+  .factor-name { max-width: 98px; }
+  .factor-mean span { width: 54px; }
+  .factor-settings label { grid-column: 1 / -1; }
+}
