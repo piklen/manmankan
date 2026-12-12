@@ -29,6 +29,36 @@
 .experiment-breakdown { background:#f5f8ff; white-space:normal; }
 .experiment-breakdown > div { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:24px; margin-top:16px; }
 .experiment-breakdown section > div { display:grid; grid-template-columns:1fr auto auto; gap:14px; margin-top:10px; font-size:13px; }
+.experiments-page .long-rules {
+  position: sticky; bottom: 0; z-index: 2; padding-block: 12px;
+  background: white; box-shadow: 0 -7px 12px -10px #243c6b42;
+}
+.experiments-page .trend-condition-row :is(input,select) { scroll-margin-bottom: 150px; }
+.experiment-output { scroll-margin-top: 76px; }
+.experiment-overview { display: grid; gap: 12px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.experiment-overview :is(td,th) { vertical-align: top; padding: 8px 12px; }
+.experiment-overview th, .experiment-summary td:first-child {
+  white-space: normal; overflow-wrap: anywhere; min-width: 106px;
+}
+.experiment-overview .experiment-summary th:not(:first-child) { min-width: auto; white-space: nowrap; }
+.experiment-summary .experiment-group { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.experiment-group a { font-size: 12px; }
+.group-rules, .experiment-notes { font-size: 12px; line-height: 1.65; color: var(--muted); }
+.group-rules ol { padding-inline-start: 20px; margin-block: 6px; }
+.group-rules li { margin-top: 4px; }
+.group-rules summary, .experiment-notes summary { cursor: pointer; width: fit-content; }
+.group-rules summary:hover, .experiment-notes summary:hover { color: var(--blue); }
+.experiment-notes { margin-top: 8px; }
+.condition-differences { min-width: 0; }
+.condition-differences table { width: 100%; table-layout: fixed; }
+.condition-differences thead th:first-child { width: clamp(120px, 40%, 220px); }
+.condition-differences tbody th { background: white; color: var(--ink); font-weight: 400; }
+.condition-differences td { color: var(--blue); font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
+.condition-differences td span { color: var(--muted); font-weight: 400; }
+.condition-differences .small-link { margin-top: 6px; }
+@media (min-width: 1100px) {
+  .experiment-overview.paired:has(.condition-differences) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width:760px) {
   .experiments-page { padding-block:20px; }
   .experiment-results { padding:14px; }
@@ -36,6 +66,17 @@
   .experiment-tabs button { font-size:13px; padding:8px; }
   .experiments-page .rule-editor-title { flex-wrap:wrap; }
   .experiments-page .page-heading { gap:10px; }
+  .experiments-page .long-rules { bottom: calc(64px + env(safe-area-inset-bottom)); padding-block: 8px; }
+  .experiment-output { scroll-margin-top: 4px; }
+  .experiment-overview { gap: 8px; }
+  .experiment-overview :is(th,td) { padding: 6px; font-size: 12px; }
+  .experiment-summary .experiment-group { gap: 2px 8px; }
+  .experiment-actions .search-field { flex: 1 1 120px; min-width: 0; }
+  .experiment-actions .search-field input { width: 100%; }
+  .experiment-result-header { gap: 4px; margin-bottom: 10px; }
+  .experiment-result-header h2 { font-size: 16px; }
+  .experiment-result-header span { font-size: 12px; }
+  .experiment-results .experiment-tabs, .experiment-actions { margin: 9px 0; gap: 6px; }
 }
 
 .experiments-page .page-heading .button-row { flex-shrink:0; }

@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, type StudyCondition, type StudyQuery } from "../api/client";
 import { SwingSettings } from "./SwingSettings";
+import { MetricWindows } from "./MetricWindows";
 import { Button } from "./ui";
 import {
   draftError,
   ENUM_VALUES,
   SWING_FIELDS,
   FIELDS,
+  MAX_METRICS,
   OPERATORS,
   SAMPLE_LABELS,
   type StudyDraft,
@@ -130,7 +132,7 @@ export function StudyEditor({
           </div>
           <p className="field-hint">截止日期留空时，使用最近完整交易日。</p>
           <div className="editor-section-heading">
-            <h3>价格条件</h3>
+            <h3>研究条件</h3>
             <span>全部满足</span>
           </div>
           <div className="condition-editor-list">
@@ -153,6 +155,7 @@ export function StudyEditor({
                                 field: event.target
                                   .value as StudyCondition["field"],
                                 window: "",
+                                secondary: "",
                                 value: "",
                                 operator: ENUM_VALUES[event.target.value as StudyCondition["field"]] ? "eq" : "gte",
                               }
@@ -163,7 +166,7 @@ export function StudyEditor({
                   >
                     <option value="">选择一个字段</option>
                     {(
-                      catalog.data ??
+                      catalog.data?.length ? catalog.data :
                       Object.entries(FIELDS).map(([field, meta]) => ({
                         field,
                         ...meta,
@@ -190,31 +193,20 @@ export function StudyEditor({
                     <Trash2 size={15} />
                   </button>
                 </div>
-                {condition.field && FIELDS[condition.field].window ? (
-                  <label className="condition-window">
-                    区间窗口
-                    <span className="input-unit">
-                      <input
-                        type="number"
-                        aria-label={`条件 ${index + 1} 区间窗口`}
-                        min={2}
-                        max={360}
-                        value={condition.window}
-                        onChange={(event) =>
-                          update(
-                            "conditions",
-                            draft.conditions.map((item) =>
-                              item.id === condition.id
-                                ? { ...item, window: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                      <span>日</span>
-                    </span>
-                  </label>
-                ) : null}
+                {condition.field && (
+                  <MetricWindows
+                    field={condition.field}
+                    draft={condition}
+                    label={`条件 ${index + 1}`}
+                    mode="study"
+                    onChange={(patch) => update(
+                      "conditions",
+                      draft.conditions.map((item) =>
+                        item.id === condition.id ? { ...item, ...patch } : item,
+                      ),
+                    )}
+                  />
+                )}
                 {condition.field && ENUM_VALUES[condition.field] ? (
                   <select aria-label={`条件 ${index + 1} 波段状态`} value={condition.value}
                     onChange={(event) => update("conditions", draft.conditions.map((item) => item.id === condition.id ? { ...item, operator: "eq", value: event.target.value } : item))}>
@@ -281,7 +273,7 @@ export function StudyEditor({
           <button
             className="add-condition"
             type="button"
-            disabled={draft.conditions.length >= 12}
+            disabled={draft.conditions.length >= MAX_METRICS}
             onClick={() =>
               update("conditions", [
                 ...draft.conditions,

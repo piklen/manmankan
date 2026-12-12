@@ -531,10 +531,14 @@
 .display-columns { margin-top: 16px; }
 .display-columns select { width: 146px; height: 36px; padding: 6px 8px; }
 .display-columns > div {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-  min-height: 36px; padding: 3px 4px 3px 10px; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%;
+  position: relative; min-height: 36px; padding: 5px 34px 5px 10px; color: var(--ink);
   background: var(--soft); border-radius: 6px;
 }
+.display-columns .icon-button { position: absolute; right: 4px; top: 5px; }
+.display-columns strong { font-weight: 500; }
+.column-window { flex-direction: row; gap: 4px; align-items: center; }
+.column-window .input-unit { width: 86px; }
 .display-columns input { width: 66px; padding: 6px; }
 .narrowed-screen { margin-bottom: 14px; gap: 8px 16px; line-height: 1.6; }
 .narrowed-screen .small-link { display: inline-flex; align-items: center; gap: 6px; }
@@ -600,6 +604,7 @@
 .trend-condition-row select { width: auto; }
 .trend-condition-row .trend-window { flex-direction: row; align-items: center; color: var(--muted); font-size: 13px; }
 .trend-window .input-unit { width: 133px; }
+.trend-condition-row:has(.trend-window + .trend-window) .input-unit { width: 108px; }
 .trend-comparison { display: flex; gap: 10px; }
 .trend-comparison .input-unit { width: 165px; }
 .trend-condition-row input, .trend-condition-row select { font-size: 14px; }
@@ -684,6 +689,9 @@
   .board-picker button { padding: 8px 4px; flex: 1; }
   .display-columns { font-size: 12px; }
   .display-columns select { width: 130px; }
+  .display-columns > div:has(.column-window + .column-window) { width: 100%; }
+  .display-columns > div:has(.column-window + .column-window) strong { flex-basis: 100%; }
+  .column-window .input-unit { width: 76px; }
   .metric-library-tabs { gap: 4px; width: 100%; }
   .metric-library-tabs button { padding: 8px; font-size: 13px; }
   .metric-options button { padding: 12px; gap: 4px; }

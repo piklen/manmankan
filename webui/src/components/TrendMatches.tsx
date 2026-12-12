@@ -5,7 +5,12 @@ import type {
   TrendSearchRow,
 } from "../api/client";
 import { number, percent } from "../lib/format";
-import { conditionLabel, ENUM_VALUES, fieldValue } from "../lib/study";
+import {
+  conditionLabel,
+  ENUM_VALUES,
+  fieldValue,
+  metricKey,
+} from "../lib/study";
 import { PriceSparkline, segmentLabel } from "./TrendStockDetail";
 
 export type RowOrder = {
@@ -54,9 +59,7 @@ export function TrendMatches({
 }) {
   const metrics = new Map(
     [...(columns ?? []), ...conditions].map((condition) => [
-      condition.window
-        ? `${condition.field}.${condition.window}`
-        : condition.field,
+      metricKey(condition),
       condition,
     ]),
   );

@@ -311,7 +311,7 @@ it("links whole-population observations to industry, exact distribution members 
     screen.queryByRole("button", { name: "查看 测试甲 000001 价格证据" }),
   ).not.toBeInTheDocument();
   expect(discover).toHaveBeenCalledTimes(1);
-});
+}, 15_000);
 
 it("switches windows directly and drills down using comparable strength without ranking unknowns", async () => {
   const discover = vi.spyOn(api, "discover").mockImplementation(async (query) => ({

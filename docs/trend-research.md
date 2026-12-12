@@ -2,7 +2,7 @@
 
 ## 条件对照与复查
 
-网页“趋势筛选 → 对照条件”、`kan experiment`、MCP `kan_experiment`、Python `run_experiment` 和 `POST /api/v1/experiments` 共用 `ExperimentRequest`。[完整 JSON 示例](ai-quickstart.md#多组条件对照)可直接运行。每次 1–8 个命名组，每组 1–12 个条件，全部满足才计入本组。每组独立报告可判断数、命中数和资料不足，组间共用范围、交易日、复权序列及波段尺度。形态距离需要单独指定参照，使用单组趋势筛选。
+网页“趋势筛选 → 对照条件”、`kan experiment`、MCP `kan_experiment`、Python `run_experiment` 和 `POST /api/v1/experiments` 共用 `ExperimentRequest`。[完整 JSON 示例](ai-quickstart.md#多组条件对照)可直接运行。每次 1–8 个命名组，每组 1–32 个条件，全部满足才计入本组。每组独立报告可判断数、命中数和资料不足，组间共用范围、交易日、复权序列及波段尺度。形态距离需要单独指定参照，使用单组趋势筛选。
 
 - `union_codes` 是至少一组命中的代码，`intersection_codes` 是所有组均命中的代码。网页“各组有分歧”要求至少一组明确命中且另一组明确未命中。未知不能代替未命中。
 - `rows[].outcomes` 逐组提供当前与可选对照日的结果。逐项读取 `conditions[].actual/matched/bound`，下界按“至少”解释。多个条件全部可判断且恰好一项未通过，才计入 `near_miss`。它不衡量数值距离。单条件失败不算差一项。
@@ -14,7 +14,7 @@
 
 `boards` 同时用于趋势筛选和条件对照。按代码段识别主板 `main`、创业板 `chinext`、科创板 `star` 和北交所 `bse`。多选取并集，与原始范围和行业取交集。空列表不限板块。历史统计采用运行时名单与归属，不推断历史上市状态。
 
-`TrendSearchQuery.columns` 最多 12 项，每项填写 `field` 与该字段必需的 `window`。它与 `conditions` 共用指标，结果在 `rows[].values`。列缺值保留 `null`，不影响是否命中。形态距离需要在条件中填写参照。
+`TrendSearchQuery.columns` 最多 32 项，每项填写 `field` 及该字段所需的 `window`、`secondary`。它与 `conditions` 共用指标，结果在 `rows[].values`。列缺值保留 `null`，不影响是否命中。形态距离需要在条件中填写参照。
 
 | 指标 | 窗口和单位 |
 |---|---|
@@ -26,6 +26,27 @@
 市值和换手取同一交易日、同一代码的 daily_basic。换手区间内必须有完整日线和每日换手，资料不足、错日或重复代码不以邻日替补。普通换手率与自由流通换手率不可互换。CLI 或 MCP 显式同步时，单组和多组筛选只请求所需日期。Web 主动补齐走 `POST /api/v1/trends/sync`。历史研究使用本机已有截面并保存当次数值。
 
 「复筛」提取本次全部命中的代码，清空旧条件，可变更日期。网页在本机调用 `POST /api/v1/trends/recheck` 校验完整或精简结果，返回可编辑的代码池和原收盘日，导入不会发起筛选。「核对历史」仍用本次筛选前的完整池。若要研究放宽规则后哪些股票会新增，需返回原筛选范围再修改。
+
+## 可组合的日线指标
+
+`kan schema --section metrics --format json` 和 MCP `kan_schema(section="metrics")` 返回同一份目录。以 `window` 表示第一个窗口 N，以 `secondary` 表示第二个参数 M。返回值的键按参数顺序组成，如 `ma_spread_pct.5.10` 和 `ma_spread_pct.5.20` 可以同时存在。每条条件独立比较，使用原始精度。
+
+| 单独取值示例 | 含义 |
+|---|---|
+| `ma_close:20` | 含当日的 N 日收盘均价，单位元，沿用这次日线的复权基准 |
+| `ma_spread_pct:5:20` | (MA(N) / MA(M) − 1) × 100%，两个窗口独立且不能相同 |
+| `ma_change_pct:20:5` | MA(N) 相对 M 个交易日前 MA(N) 的变化百分比，两段均线均需完整 |
+| `past_return_pct:20:40` | 截至 M 个交易日前的 N 日收盘涨跌幅，需要该段 N+1 个完整收盘 |
+| `positive_segments:5:4` | 从截止日向前划 M 个相邻、不重叠的 N 日区间，统计严格上涨的段数。平盘不计上涨，需 NM+1 个完整收盘 |
+| `return_ex_top_pct:20:1` | 剔除最近 N 日中涨跌幅最高的 M 日，其余各日复合计算。全为下跌时也按涨跌幅排序。M 小于 N，M=2 与 `return_ex_top2_pct` 一致 |
+| `turnover_max_pct:20` | N 日普通换手率最高值 |
+| `free_turnover_rate`、`free_turnover_mean_pct:20`、`free_turnover_max_pct:20` | 分别为同日、N 日日均、N 日最高自由流通换手率，使用 `turnover_rate_f`，单位 % |
+| `top_list_days:20`、`hm_detail_days:20` | 窗口内有龙虎榜或游资明细记录的交易日数，同日多条只计一次 |
+| `limit_up_touch_days:20` | 未复权最高价触及或超过同日涨停价的交易日数，不要求收盘封板 |
+
+事件可直接使用窗口 1。普通区间为 2–360 个交易日，分段为 2–60 段，总跨度最多 1080 个交易日。均线比较的两个窗口均为 2–360，时间偏移为 1–360 个交易日。
+
+事件字段按交易日读取 [龙虎榜](https://tushare.pro/document/2?doc_id=106)、`hm_detail`、[涨跌停价](https://tushare.pro/document/2?doc_id=183) 的本机截面。仅在显式同步时按需获取，来源需要相应访问权限。龙虎榜和游资记录只要证券和日期，不保存席位资料。缺成交、缺事件日、榜单为空或疑似截断都不能算零次。没有有效涨停价时也无法判定触及。零次表示所查公开数据中未发现记录，无法证明没有某类资金交易。历史核对沿用已存日线和事件数据，事件按记录日期归集，未还原盘中信息的可获得时间。
 
 ## 多个区间的价格走势
 

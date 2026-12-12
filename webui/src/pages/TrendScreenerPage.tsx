@@ -41,7 +41,12 @@ import {
   type TrendPoint,
 } from "../components/TrendScatter";
 import { Button, Empty, Loading, Notice } from "../components/ui";
-import { conditionText, UNIVERSE_LABELS } from "../lib/study";
+import {
+  conditionText,
+  MAX_METRICS,
+  metricKey,
+  UNIVERSE_LABELS,
+} from "../lib/study";
 import {
   blankScreenDraft,
   BOARD_LABELS,
@@ -171,18 +176,18 @@ export function TrendScreenerPage() {
     retry: false,
   });
   const result = query.data;
-  const missingColumn = result?.query.columns?.some(({ field, window }) => {
-    const key = window ? `${field}.${window}` : field;
+  const missingColumn = result?.query.columns?.some((column) => {
+    const key = metricKey(column);
     return result.rows.some((row) => row.values[key] == null);
   });
   const validation = screenInputError(draft);
   const dirty = Boolean(
     result &&
       (validation ||
-        JSON.stringify(screenDraftToQuery(draft)) !==
-          JSON.stringify(
+        hashKey([screenDraftToQuery(draft)]) !==
+          hashKey([
             screenDraftToQuery(screenQueryToDraft(result.query, true)),
-          )),
+          ])),
   );
   const byCode = useMemo(
     () => orderedMatches(result?.rows ?? [], null),
@@ -425,8 +430,8 @@ export function TrendScreenerPage() {
     const existing = draft.conditions.find(
       (item) => item.field === "shape_distance",
     );
-    if (!existing && draft.conditions.length >= 12) {
-      setFeedback("已有 12 项条件。请先移除一项，再加入形态条件。");
+    if (!existing && draft.conditions.length >= MAX_METRICS) {
+      setFeedback(`已有 ${MAX_METRICS} 项条件。请先移除一项，再加入形态条件。`);
       setMobileDetail(false);
       return;
     }
@@ -949,7 +954,8 @@ export function TrendScreenerPage() {
                         variant="secondary"
                         disabled={
                           Boolean(dirty) ||
-                          (result.query.conditions?.length ?? 0) > 8
+                          (result.query.conditions?.length ?? 0) >
+                            MAX_METRICS - 4
                         }
                         onClick={applyRegion}
                       >

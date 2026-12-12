@@ -39,7 +39,7 @@ METRICS_REQUIRED = ["symbol"]
 METRICS_OPTIONAL = [
     "trade_date", "close",
     "pe_ttm", "pb", "ps_ttm", "dv_ttm",          # 估值
-    "turnover_rate", "volume_ratio",             # 量价
+    "turnover_rate", "turnover_rate_f", "volume_ratio",  # 普通、自由流通换手率和量比
     "total_mv", "circ_mv",                       # 市值
     "_source",
 ]
@@ -48,7 +48,7 @@ METRICS_COLUMNS = METRICS_REQUIRED + METRICS_OPTIONAL
 # 需数值清洗的列 (symbol / trade_date / _source 不进数值转换)
 _METRICS_NUMERIC = [
     "close", "pe_ttm", "pb", "ps_ttm", "dv_ttm",
-    "turnover_rate", "volume_ratio", "total_mv", "circ_mv",
+    "turnover_rate", "turnover_rate_f", "volume_ratio", "total_mv", "circ_mv",
 ]
 
 # 6 位纯数字代码 · 8 位 YYYYMMDD · 防 path traversal / 脏数据
@@ -62,7 +62,7 @@ _METRICS_TTL = 6 * 3600
 """
 
 _TUSHARE_METRICS_FIELDS = (
-    "ts_code,trade_date,close,turnover_rate,volume_ratio,"
+    "ts_code,trade_date,close,turnover_rate,turnover_rate_f,volume_ratio,"
     "pe_ttm,pb,ps_ttm,dv_ttm,total_mv,circ_mv"
 )
 _TUSHARE_HISTORY_FIELDS = "trade_date,pe_ttm,pb,ps_ttm,dv_ttm"
@@ -330,6 +330,18 @@ def fetch_metrics(
     return _filter_symbols(df, symbols)
 
 
+def _clean_requested_metrics(frame: pd.DataFrame, columns: set[str]) -> set[str]:
+    """仅清洗本次同步所需的市值和换手率。零换手有效，缺列不借用其他口径。"""
+    import numpy as np
+    import pandas as pd
+
+    for col in columns.intersection(frame.columns, {"total_mv", "turnover_rate", "turnover_rate_f"}):
+        values = pd.to_numeric(frame[col], errors="coerce")
+        valid = values.gt(0) if col == "total_mv" else values.ge(0)
+        frame[col] = values.where(valid & np.isfinite(values))
+    return {col for col in columns if col not in frame or not frame[col].notna().any()}
+
+
 def exact_market_metrics(
     day: date, columns: set[str], *, sync: bool = False,
 ) -> pd.DataFrame | None:
@@ -337,13 +349,18 @@ def exact_market_metrics(
     td = day.strftime("%Y%m%d")
     path = _metrics_cache_path(td)
     cached = _load_metrics_cache(path) if path.is_file() else None
+    existing = None
     if cached is not None and {"symbol", "trade_date"} <= set(cached.columns):
         exact = cached.trade_date.astype(str).isin([td, day.isoformat()])
-        usable = exact & ~cached.symbol.duplicated(keep=False)
+        symbols = cached.symbol.astype(str).str.strip()
+        usable = exact & symbols.str.fullmatch(_SYMBOL_PATTERN, na=False) & ~symbols.where(exact).duplicated(keep=False)
+        existing = cached.loc[usable].copy()
+        existing["symbol"] = symbols[usable]
         if not sync:
-            return cached.loc[usable]
-        if usable.all() and all(col in cached and cached[col].notna().any() for col in columns):
-            return cached
+            return existing
+        missing = _clean_requested_metrics(existing, columns)
+        if usable.all() and not missing:
+            return existing
 
     if not sync:
         return None
@@ -355,11 +372,23 @@ def exact_market_metrics(
     raw, source = result
     if "trade_date" not in raw or not raw.trade_date.astype(str).isin([td, day.isoformat()]).all():
         raise ValueError(f"daily_basic 返回的交易日与请求的 {day} 不符")
-    if "symbol" not in raw or raw.symbol.astype(str).str.strip().duplicated().any():
+    if "symbol" not in raw or raw.empty:
+        raise ValueError(f"{day} 的 daily_basic 缺少股票代码")
+    symbols = raw.symbol.astype(str).str.strip()
+    if not symbols.str.fullmatch(_SYMBOL_PATTERN, na=False).all() or symbols.duplicated().any():
         raise ValueError(f"{day} 的 daily_basic 股票代码缺失或重复")
     normalized = _normalize_metrics(raw.assign(trade_date=day), source=source)
-    if normalized.empty or any(not normalized[col].notna().any() for col in columns):
-        raise ValueError(f"{day} 的 daily_basic 缺少所需的市值或换手率数据")
+    if existing is not None and not existing.empty:
+        # 补列时来源可能只返回部分证券。按同日代码对齐，只填缺口，不替换已有值。
+        base = existing.assign(trade_date=day).set_index("symbol")
+        extra = normalized.set_index("symbol")
+        normalized = base.combine_first(extra).reindex(
+            index=base.index.union(extra.index, sort=False),
+            columns=extra.columns.union(base.columns, sort=False),
+        ).reset_index()
+    missing = _clean_requested_metrics(normalized, columns)
+    if missing:
+        raise ValueError(f"{day} 的 daily_basic 缺少有效字段 {', '.join(sorted(missing))}")
     atomic_write_parquet(normalized, path)
     return normalized
 

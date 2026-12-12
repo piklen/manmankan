@@ -7,10 +7,16 @@ import type {
 import {
   ENUM_VALUES,
   FIELDS,
+  MAX_METRICS,
+  metricKey,
+  windowDraft,
+  windowError,
+  windowValues,
   parseCodes,
   SWING_FIELDS,
   swingInputError,
   type ConditionDraft,
+  type MetricDraft,
 } from "./study";
 
 export const DAY_OPERATORS = { gte: "至少", eq: "恰好", lte: "最多" } as const;
@@ -21,7 +27,7 @@ export const BOARD_LABELS: Record<Board, string> = {
   star: "科创板",
   bse: "北交所",
 };
-export type ColumnDraft = { field: StudyCondition["field"]; window: string };
+export type ColumnDraft = MetricDraft & { field: StudyCondition["field"] };
 export type ScreenerDraft = {
   literal?: boolean;
   universe: StudyQuery["universe"];
@@ -67,6 +73,9 @@ export const countedDays = new Set<StudyCondition["field"]>([
   "falling_days",
   "bull_count",
   "bear_count",
+  "top_list_days",
+  "hm_detail_days",
+  "limit_up_touch_days",
 ]);
 
 export function blankCondition(
@@ -78,22 +87,13 @@ export function blankCondition(
     field,
     value: "",
     window: "",
+    secondary: "",
     operator: ENUM_VALUES[field]
       ? "eq"
       : field === "shape_distance"
         ? "lte"
         : "gte",
   };
-}
-
-function windowError({ field, window }: ColumnDraft): string | null {
-  if (!FIELDS[field].window) return null;
-  const days = Number(window);
-  if (!Number.isInteger(days) || days < 2 || days > 360)
-    return "窗口请填写 2–360 个交易日。";
-  return field === "return_ex_top2_pct" && days < 3
-    ? "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。"
-    : null;
 }
 
 export function conditionInputError(
@@ -109,7 +109,7 @@ export function conditionInputError(
       return "请选择明确的波段结构或方向。";
     if (!item.value.trim() || !Number.isFinite(Number(item.value)))
       return "请填写每个条件的数值。";
-    const error = windowError({ field: item.field, window: item.window });
+    const error = windowError(item.field, item);
     if (error) return error;
     // 外部条件逐条照原数值比较，包含“恰好 0 天”等明确指定的边界。
     if (literal) continue;
@@ -124,6 +124,11 @@ export function conditionInputError(
     if (item.field === "swing_count" && value < 0)
       return "已完成波段数量不能小于 0。";
     if (
+      item.field === "positive_segments" &&
+      (!Number.isInteger(value) || value < 0 || value > Number(item.secondary))
+    )
+      return "上涨段数请填写 0 到总段数之间的整数。";
+    if (
       directionalDays.has(item.field) &&
       (!Number.isInteger(value) || value < 1)
     )
@@ -134,7 +139,7 @@ export function conditionInputError(
       (countedDays.has(item.field) || item.field === "candle_balance") &&
       Math.abs(value) > Number(item.window)
     )
-      return "区间涨跌天数不能超过观察窗口。";
+      return "区间天数不能超过观察窗口。";
   }
   return null;
 }
@@ -146,10 +151,9 @@ export function compileConditions(
   return conditions.flatMap((item) => {
     const field = item.field as StudyCondition["field"];
     const condition: StudyCondition = {
-      field,
+      ...windowValues(field, item),
       operator: item.operator,
       value: Number(item.value),
-      window: FIELDS[field].window ? Number(item.window) : null,
     };
     // “最多 N 天的上涨段”仍须是上涨段，界面同时显示 1–N 天的范围。
     return !literal && directionalDays.has(field) && item.operator === "lte"
@@ -183,7 +187,7 @@ export function conditionsToDraft(
       field: item.field,
       operator: item.operator,
       value: String(item.value),
-      window: item.window ? String(item.window) : "",
+      ...windowDraft(item),
     }));
 }
 
@@ -205,11 +209,13 @@ export function screenInputError(
       parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code)))
   )
     return "请填写至少一个 6 位股票代码。";
+  if (draft.columns.length > MAX_METRICS)
+    return `最多支持 ${MAX_METRICS} 个展示列。`;
   const seen = new Set<string>();
   for (const column of draft.columns) {
-    const error = windowError(column);
+    const error = windowError(column.field, column);
     if (error) return `展示列 · ${FIELDS[column.field].label} · ${error}`;
-    const key = `${column.field}.${Number(column.window)}`;
+    const key = metricKey(windowValues(column.field, column));
     if (seen.has(key)) return "展示列重复，请调整窗口或移除重复列。";
     seen.add(key);
   }
@@ -227,8 +233,8 @@ export function screenInputError(
     (!/^\d{6}$/.test(draft.referenceSymbol) || !draft.referenceDate)
   )
     return "形态筛选需要明确的参照股票与日期。";
-  if (compileConditions(draft.conditions, literal).length > 12)
-    return "最多支持 12 项条件，请减少条件。";
+  if (compileConditions(draft.conditions, literal).length > MAX_METRICS)
+    return `最多支持 ${MAX_METRICS} 项条件，请减少条件。`;
   return null;
 }
 
@@ -246,10 +252,7 @@ export function screenDraftToQuery(
     universe: draft.universe,
     codes: draft.universe === "codes" ? parseCodes(draft.codes) : [],
     boards: draft.boards,
-    columns: draft.columns.map(({ field, window }) => ({
-      field,
-      window: FIELDS[field].window ? Number(window) : null,
-    })),
+    columns: draft.columns.map((item) => windowValues(item.field, item)),
     industries: [
       ...new Set(
         draft.industries
@@ -286,9 +289,9 @@ export function screenQueryToDraft(
     codes: (query.codes ?? []).join(", "),
     industries: (query.industries ?? []).join("、"),
     boards: query.boards ?? [],
-    columns: (query.columns ?? []).map(({ field, window }) => ({
-      field,
-      window: window ? String(window) : "",
+    columns: (query.columns ?? []).map((item) => ({
+      field: item.field,
+      ...windowDraft(item),
     })),
     excludeSt: Boolean(query.exclude_st),
     asOf: query.as_of ?? "",

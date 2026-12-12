@@ -2,6 +2,17 @@
 
 先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
 
+## 从单个指标开始
+
+先执行 `kan schema --section metrics --format json --compact` 或 MCP `kan_schema(section="metrics", compact=true)`。字段的 `window` 为真时填窗口，带 `secondary` 说明的字段还须填写第二参数。省略 `--compact` 可以读取完整定义。以下为语法示例，窗口与阈值均需按本次问题指定。
+
+```bash
+kan trend --codes 000001,600519 --show ma_spread_pct:5:20,ma_change_pct:20:5,positive_segments:5:4 --summary
+kan trend --codes 000001,600519 --where ma_spread_pct:5:20:gt:0 --show return_ex_top_pct:20:1 --summary
+```
+
+同一个指标可用来取值、设条件、对照组间变化及核对历史。例如 `ma_change_pct:20:5` 对应 `{"field":"ma_change_pct","window":20,"secondary":5}`，增加 `"operator":"gt","value":0` 可检验该均线是否较 5 个交易日前上升。上榜和触及涨停的天数支持窗口 1。资料不足时先核对缺口，事件同步可能需要按来源、按交易日多次请求。详见[指标口径](trend-research.md#可组合的日线指标)。
+
 ## 接着上次的结果筛
 
 先用 `kan study catalog` 读取指标、单位和是否需要窗口，命令默认输出 JSON。以下是一次历史查询的语法示例，需本机有对应交易日资料。首条命令限定主板和创业板，限制总市值，附带当日换手率与五日合计换手率。第二条只在首条的命中名单中检查新一天的条件。

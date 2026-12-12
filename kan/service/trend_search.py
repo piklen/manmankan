@@ -14,6 +14,7 @@ import pandas as pd
 from pydantic import Field, model_validator
 
 from kan.domain.market_study import (
+    EVENT_FIELDS,
     StudyBar,
     StudyCheck,
     StudyColumn,
@@ -22,13 +23,14 @@ from kan.domain.market_study import (
     StudyModel,
     StudyReference,
     SwingEvidence,
+    metric_key,
 )
 from kan.service.market_study import (
     FIELD_CATALOG,
     cached_history_reader,
     cached_reference_history,
     calculate_metrics,
-    evaluate_condition,
+    evaluate_values,
     prepare_reference,
     reference_sessions,
     resolve_market_calendar,
@@ -68,8 +70,8 @@ class TrendScope(StudyModel):
 
 
 class TrendSearchQuery(TrendScope):
-    conditions: list[StudyCondition] = Field(default_factory=list, max_length=12)
-    columns: list[StudyColumn] = Field(default_factory=list, max_length=12, description="只补充展示指标，不作为筛选条件，缺值仍保留该股")
+    conditions: list[StudyCondition] = Field(default_factory=list, max_length=32)
+    columns: list[StudyColumn] = Field(default_factory=list, max_length=32, description="只补充展示指标，不作为筛选条件，缺值仍保留该股")
     reference: StudyReference | None = None
 
     @model_validator(mode="after")
@@ -335,15 +337,23 @@ def _trend_reader(
 
 
 def _checks_at(conditions: list[StudyCondition], metrics: pd.DataFrame, exact: pd.DataFrame, days: list[datetime.date]) -> dict[datetime.date, list[StudyCheck]]:
-    """条件只判断一次完整序列，再摘取需要对照的日期。"""
+    """保留完整窗口计算指标，只对请求的一个或两个日期应用阈值。"""
     checks: dict[datetime.date, list[StudyCheck]] = {day: [] for day in days}
+    if not conditions:
+        return checks
+    positions = [metrics.index.get_loc(day) for day in days]
+    values = metrics.to_numpy(dtype=float)[positions]
+    bounds = exact.to_numpy(dtype=bool)[positions]
     for condition in conditions:
-        hits, known = evaluate_condition(condition, metrics, exact)
-        for day in days:
+        key = condition.key
+        actual = values[:, metrics.columns.get_loc(key)]
+        precise = bounds[:, exact.columns.get_loc(key)]
+        hits, known = evaluate_values(condition, actual, precise)
+        for i, day in enumerate(days):
             checks[day].append(StudyCheck(
-                condition=condition, actual=_number(metrics.at[day, condition.key]),
-                bound="exact" if exact.at[day, condition.key] else "at_least",
-                matched=bool(hits.at[day]) if known.at[day] else None,
+                condition=condition, actual=_number(actual[i]),
+                bound="exact" if precise[i] else "at_least",
+                matched=bool(hits[i]) if known[i] else None,
             ))
     return checks
 
@@ -383,10 +393,12 @@ def _snapshot(frame: pd.DataFrame, day: datetime.date, checks: list[StudyCheck])
     unknown, failed = [], []
     for check in checks:
         definition = _DEFINITIONS[check.condition.field]
-        label = f"{check.condition.window}日{definition['label']}" if check.condition.window else str(definition["label"])
+        label = check.condition.label(str(definition["label"]))
         if check.matched is None:
             detail = (f"仅能确认至少 {check.actual:g}{definition['unit']}，无法核对当前条件"
                       if check.actual is not None and check.bound == "at_least" else "缺少所需行情")
+            if check.condition.field in EVENT_FIELDS:
+                detail = "交易日行情或同日事件资料不完整"
             if check.condition.field == "swing_structure":
                 sample = frame.loc[:day].tail(check.condition.window)
                 if len(sample) == check.condition.window and sample.valid.all():
@@ -514,7 +526,7 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     points = [as_of, compared_at] if compared_at else [as_of]
     swing_fields = _swing_display_fields(query)
     requested = [*query.conditions, *query.columns]
-    fields = [*((item.field, item.window) for item in requested), *swing_fields]
+    fields = [*(item.spec for item in requested), *swing_fields]
     if not query.conditions:
         fields = [*_BASE_FIELDS, *fields]
     read = _trend_reader([symbol for symbol, _ in members], sessions, requested, compared_at)
@@ -540,7 +552,7 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
                             metrics = metrics.join(more_metrics[[key for key in more_metrics if key not in metrics]])
                             exact = exact.join(more_exact[[key for key in more_exact if key not in exact]])
                         display_fields = [*_BASE_FIELDS, *fields]
-                        keys = list(dict.fromkeys(f"{field}.{window}" if window else field for field, window in display_fields))
+                        keys = list(dict.fromkeys(metric_key(spec) for spec in display_fields))
                         metrics, exact = metrics[keys], exact[keys]
                     rows.append(_row(symbol, name, industries.get(symbol), frame, metrics, exact))
         except (ValueError, OSError) as exc:
@@ -585,7 +597,7 @@ def trend_search_evidence(query: TrendSearchQuery, symbol: str, at: datetime.dat
     frame = read(symbol).loc[:point]
     if frame.empty or frame.index[-1] != point or not frame.valid.iloc[-1]:
         raise ValueError("所选日期缺少有效行情，请先更新数据")
-    fields = [*_BASE_FIELDS, *((item.field, item.window) for item in requested), *_swing_display_fields(query)]
+    fields = [*_BASE_FIELDS, *(item.spec for item in requested), *_swing_display_fields(query)]
     metrics, exact = calculate_metrics(frame, fields, reference_prices, swing_reversal_pct=query.swing_reversal_pct, swing_points=[point])
     row = _row(symbol, names[symbol], _industries().get(symbol), frame, metrics, exact)
     bars = [TrendEvidenceBar(

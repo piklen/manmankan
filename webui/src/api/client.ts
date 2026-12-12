@@ -195,6 +195,7 @@ export const api = {
         label: string;
         unit: string;
         window: boolean;
+        secondary?: string;
         definition: string;
       }>
     >("/api/v1/studies/catalog"),

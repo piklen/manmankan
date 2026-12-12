@@ -289,6 +289,10 @@ TuShare endpoint 没有完整实现官方接口语义，不等同于“没有股
 
 `kan discover --format json` 与 HTTP `POST /api/v1/discovery`、MCP `kan_discover` 共用同一结果。`market.current.median_return` 是本期完整成员等权中位涨跌（%）。`members[].relative_return_pp` 为成员本期涨跌减该中位数，`industries[].relative_return_pp` 为行业中位涨跌减同一中位数，均以百分点计。每组的 `benchmark` 返回基准的 `total`、`available` 与 `median_return`；任一侧资料不足时差值为 `null`。行业聚合和成员下钻可在同一范围内对照，范围、窗口与截止日随查询返回。保存行业观察和固定成员复看的接口见[趋势研究](trend-research.md)。
 
+## 日线指标发现
+
+`kan schema --section metrics --format json` 的 `metrics.fields` 按字段返回单位、窗口要求、第二参数与定义。MCP 传 `kan_schema(section="metrics")`。指标值按 `field.window.secondary` 组合键返回，只保留用到的参数。多组对照、单组筛选与历史事件共用[指标定义](trend-research.md#可组合的日线指标)。
+
 ## 趋势与波段查询
 
 `kan trend --counts-only` 仅返回覆盖、日期、对照计数、缺口和提示。`--summary` 还返回查询、全部命中代码 `matched_codes`、精简明细及对照变化代码。完整 JSON 与精简结果均可用于 `--from-result`。板块、市值、换手率和仅展示列见[板块与复筛](trend-research.md#板块与复筛)。`kan find` 的原有估值字段沿用其自身单位。

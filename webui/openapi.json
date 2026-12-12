@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.1.3"
+    "version": "0.1.1.4"
   },
   "paths": {
     "/api/v1/health": {
@@ -3291,7 +3291,7 @@
               "$ref": "#/components/schemas/StudyCondition"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 32,
             "minItems": 1,
             "title": "Conditions"
           }
@@ -4530,6 +4530,19 @@
               "falling_days",
               "volume_ratio",
               "shape_distance",
+              "ma_close",
+              "ma_spread_pct",
+              "ma_change_pct",
+              "positive_segments",
+              "past_return_pct",
+              "return_ex_top_pct",
+              "turnover_max_pct",
+              "free_turnover_rate",
+              "free_turnover_mean_pct",
+              "free_turnover_max_pct",
+              "top_list_days",
+              "hm_detail_days",
+              "limit_up_touch_days",
               "market_cap_yi",
               "turnover_rate",
               "turnover_sum_pct",
@@ -4554,13 +4567,28 @@
               {
                 "type": "integer",
                 "maximum": 360.0,
-                "minimum": 2.0
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Window"
+            "title": "Window",
+            "description": "\u533a\u95f4\u4e3a 2\u2013360 \u65e5\u3002\u9f99\u864e\u699c\u3001\u6e38\u8d44\u660e\u7ec6\u3001\u89e6\u53ca\u6da8\u505c\u5929\u6570\u5141\u8bb8 1 \u65e5"
+          },
+          "secondary": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 360.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary",
+            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1ama_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
           }
         },
         "additionalProperties": false,
@@ -4593,6 +4621,19 @@
               "falling_days",
               "volume_ratio",
               "shape_distance",
+              "ma_close",
+              "ma_spread_pct",
+              "ma_change_pct",
+              "positive_segments",
+              "past_return_pct",
+              "return_ex_top_pct",
+              "turnover_max_pct",
+              "free_turnover_rate",
+              "free_turnover_mean_pct",
+              "free_turnover_max_pct",
+              "top_list_days",
+              "hm_detail_days",
+              "limit_up_touch_days",
               "market_cap_yi",
               "turnover_rate",
               "turnover_sum_pct",
@@ -4617,13 +4658,28 @@
               {
                 "type": "integer",
                 "maximum": 360.0,
-                "minimum": 2.0
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Window"
+            "title": "Window",
+            "description": "\u533a\u95f4\u4e3a 2\u2013360 \u65e5\u3002\u9f99\u864e\u699c\u3001\u6e38\u8d44\u660e\u7ec6\u3001\u89e6\u53ca\u6da8\u505c\u5929\u6570\u5141\u8bb8 1 \u65e5"
+          },
+          "secondary": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 360.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary",
+            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1ama_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
           },
           "operator": {
             "type": "string",
@@ -5272,7 +5328,7 @@
               "$ref": "#/components/schemas/StudyCondition"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 32,
             "minItems": 1,
             "title": "Conditions"
           },
@@ -6268,7 +6324,7 @@
               "$ref": "#/components/schemas/StudyCondition"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 32,
             "title": "Conditions"
           },
           "columns": {
@@ -6276,7 +6332,7 @@
               "$ref": "#/components/schemas/StudyColumn"
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 32,
             "title": "Columns",
             "description": "\u53ea\u8865\u5145\u5c55\u793a\u6307\u6807\uff0c\u4e0d\u4f5c\u4e3a\u7b5b\u9009\u6761\u4ef6\uff0c\u7f3a\u503c\u4ecd\u4fdd\u7559\u8be5\u80a1"
           },

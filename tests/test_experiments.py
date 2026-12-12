@@ -113,13 +113,14 @@ def test_overlap_near_miss_missing_and_changes_match_independent_searches(market
 def test_bound_and_same_metric_different_thresholds(market, monkeypatch):
     _, calls = market
     counts = []
-    evaluate = trend.evaluate_condition
+    evaluate = trend.evaluate_values
 
     def evaluate_once(condition, *args):
+        assert len(args[0]) == 1  # 只判断请求的截止日
         counts.append(condition.key)
         return evaluate(condition, *args)
 
-    monkeypatch.setattr(trend, "evaluate_condition", evaluate_once)
+    monkeypatch.setattr(trend, "evaluate_values", evaluate_once)
     result = run_experiment(
         ExperimentRequest.model_validate(
             {
@@ -185,7 +186,7 @@ def test_same_industry_st_and_unavailable_names(market, monkeypatch):
         [{"name": "空", "conditions": []}],
         [GROUPS[0], {**GROUPS[0], "name": " 连续 "}],
         [{"name": str(i), "conditions": [UP]} for i in range(9)],
-        [{"name": "过多", "conditions": [UP] * 13}],
+        [{"name": "过多", "conditions": [UP] * 33}],
         [{"name": "参照", "conditions": [{**RETURN, "field": "shape_distance"}]}],
     ],
 )

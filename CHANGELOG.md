@@ -9,6 +9,12 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.1.4] - 主线构建
+
+- 增加均线差、均线变化、前期涨跌、上涨区间数、剔除指定天数后的表现等可组合指标。区间换手支持最高值与自由流通口径，新增三类交易日事件计数。
+- `kan schema --section metrics` 与 MCP 可查指标参数。筛选、展示、对照与历史研究支持双参数和每组最多 32 项条件，长组突出显示变化的阈值。
+- 当日查询只在指定日期判断阈值，历史研究保留当次事件资料与换手率证据。
+
 ## [0.1.1.3] - 主线构建
 
 - 趋势筛选和条件对照支持按上市板块限定范围。总市值、当日和多日换手率与走势条件可以一起查询，按交易日核对缺口。
@@ -886,7 +892,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.3...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.4...HEAD
+[0.1.1.4]: https://github.com/piklen/manmankan/compare/v0.1.1.3...v0.1.1.4
 [0.1.1.3]: https://github.com/piklen/manmankan/compare/v0.1.1.2...v0.1.1.3
 [0.1.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1.1...v0.1.1.2
 [0.1.1.1]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.1.1

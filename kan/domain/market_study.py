@@ -12,11 +12,31 @@ StudyField = Literal[
     "up_days", "down_days", "bull_days", "bear_days", "joint_up_days",
     "previous_up_days", "previous_down_days", "rising_days", "falling_days",
     "volume_ratio", "shape_distance",
+    "ma_close", "ma_spread_pct", "ma_change_pct", "positive_segments", "past_return_pct", "return_ex_top_pct",
+    "turnover_max_pct", "free_turnover_rate", "free_turnover_mean_pct", "free_turnover_max_pct",
+    "top_list_days", "hm_detail_days", "limit_up_touch_days",
     "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct",
     "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
     "bull_count", "bear_count", "candle_balance", "trend_slope", "trend_efficiency",
     "swing_structure", "swing_direction", "swing_count",
 ]
+
+
+MetricSpec = tuple[StudyField, int | None] | tuple[StudyField, int, int]
+EVENT_FIELDS = {"top_list_days", "hm_detail_days", "limit_up_touch_days"}
+SECONDARY_PARAMETERS = {
+    "ma_spread_pct": "对照均线天数，2–360，与第一窗口不同",
+    "ma_change_pct": "均线回溯天数，1–360",
+    "positive_segments": "相邻区间段数，2–60，总跨度不超过 1080 个交易日",
+    "past_return_pct": "区间截止日向前偏移的交易日数，1–360",
+    "return_ex_top_pct": "剔除的交易日数，至少 1 且小于窗口",
+}
+
+
+def metric_key(spec: MetricSpec) -> str:
+    if len(spec) == 3:
+        return f"{spec[0]}.{spec[1]}.{spec[2]}"
+    return f"{spec[0]}.{spec[1]}" if spec[1] is not None else spec[0]
 
 
 class StudyModel(BaseModel):
@@ -27,11 +47,17 @@ class StudyColumn(StudyModel):
     """只取指标值时不需要给它虚设一个筛选阈值。"""
 
     field: StudyField
-    window: int | None = Field(default=None, ge=2, le=360)
+    window: int | None = Field(default=None, ge=1, le=360, description="区间为 2–360 日。龙虎榜、游资明细、触及涨停天数允许 1 日")
+    secondary: int | None = Field(
+        default=None, ge=1, le=360,
+        description="第二参数。仅以下字段必填：" + "、".join(f"{k}（{v}）" for k, v in SECONDARY_PARAMETERS.items()),
+    )
 
     @model_validator(mode="after")
     def window_matches_field(self) -> StudyColumn:
-        needs_window = self.field in {
+        needs_window = self.field in SECONDARY_PARAMETERS or self.field in {
+            "ma_close", "turnover_max_pct", "free_turnover_mean_pct", "free_turnover_max_pct",
+            "top_list_days", "hm_detail_days", "limit_up_touch_days",
             "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
             "turnover_sum_pct", "turnover_mean_pct",
             "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance",
@@ -40,13 +66,50 @@ class StudyColumn(StudyModel):
         }
         if needs_window != (self.window is not None):
             raise ValueError("区间指标与波段因子必须指定窗口；当日指标和连续段不使用窗口")
+        if self.window == 1 and self.field not in EVENT_FIELDS:
+            raise ValueError("窗口必须是 2 到 360 的整数，事件天数可查 1 日")
+        if self.field in SECONDARY_PARAMETERS:
+            if self.secondary is None:
+                raise ValueError(f"{self.field} 需要第二参数：{SECONDARY_PARAMETERS[self.field]}")
+            assert self.window is not None
+            if self.field == "positive_segments" and (
+                not 2 <= self.secondary <= 60 or self.window * self.secondary > 1080
+            ):
+                raise ValueError(SECONDARY_PARAMETERS[self.field])
+            if self.field == "ma_spread_pct" and self.secondary in {1, self.window}:
+                raise ValueError(SECONDARY_PARAMETERS[self.field])
+            if self.field == "return_ex_top_pct" and self.secondary >= self.window:
+                raise ValueError(SECONDARY_PARAMETERS[self.field])
+        elif self.secondary is not None:
+            raise ValueError(f"{self.field} 不需要第二参数")
         if self.field == "return_ex_top2_pct" and self.window is not None and self.window < 3:
             raise ValueError("剔除涨幅最大两日后的区间涨跌需要至少 3 个交易日")
         return self
 
     @property
+    def spec(self) -> MetricSpec:
+        if self.secondary is not None and self.window is not None:
+            return self.field, self.window, self.secondary
+        return self.field, self.window
+
+    @property
     def key(self) -> str:
-        return f"{self.field}.{self.window}" if self.window else self.field
+        return metric_key(self.spec)
+
+    def label(self, name: str) -> str:
+        """比较原因和终端共用，避免把同一指标的不同参数合并展示。"""
+        window, secondary = self.window, self.secondary
+        if secondary is None:
+            return f"{window}日{name}" if window else name
+        if self.field == "ma_spread_pct":
+            return f"{window}日/{secondary}日{name}"
+        if self.field == "positive_segments":
+            return f"{window}日×{secondary}段{name}"
+        if self.field == "return_ex_top_pct":
+            return f"{window}日剔除涨幅最高{secondary}日后的涨跌幅"
+        if self.field == "ma_change_pct":
+            return f"{window}日均线较{secondary}日前变化"
+        return f"{secondary}日前截止的{window}日涨跌幅"
 
     @property
     def history_bars(self) -> int:
@@ -54,7 +117,20 @@ class StudyColumn(StudyModel):
         window = self.window or 1
         if self.field == "min_segment_return_pct":
             return 3 * window + 1
-        if self.field in {"ma_bias_pct", "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct"}:
+        if self.secondary is not None:
+            if self.field == "ma_spread_pct":
+                return max(window, self.secondary)
+            if self.field == "ma_change_pct":
+                return window + self.secondary
+            if self.field == "past_return_pct":
+                return window + self.secondary + 1
+            if self.field == "positive_segments":
+                return window * self.secondary + 1
+        if self.field in {
+            "ma_close", "ma_bias_pct", "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct",
+            "turnover_max_pct", "free_turnover_rate", "free_turnover_mean_pct", "free_turnover_max_pct",
+            "top_list_days", "hm_detail_days", "limit_up_touch_days",
+        }:
             return window
         return window + 1
 
@@ -90,7 +166,7 @@ class StudyQuery(StudyModel):
     as_of: date | None = None
     forward_days: int = Field(default=5, ge=1, le=60)
     sample_policy: Literal["first", "every", "non_overlapping"] = "first"
-    conditions: list[StudyCondition] = Field(min_length=1, max_length=12)
+    conditions: list[StudyCondition] = Field(min_length=1, max_length=32)
     reference: StudyReference | None = None
     swing_reversal_pct: float = Field(default=5, gt=0, lt=100)
 

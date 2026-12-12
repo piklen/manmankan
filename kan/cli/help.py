@@ -54,6 +54,7 @@ class CatalogCommand(TyperCommand):
             "慢慢看 · AI 与脚本命令目录",
             "",
             "  kan ai --format json                     读取本机命令目录",
+            "  kan schema --section metrics --format json  日线指标、单位与窗口",
             "  kan schema --section find --format json  查询筛选字段与参数",
             "  kan examples --format json               获取完整示例",
             "  kan mcp install --dry-run                预览本机 MCP 注册",
@@ -78,6 +79,7 @@ def ai(
         payload = {
             "command": "ai",
             "package_version": __version__,
+            "metrics": "kan schema --section metrics --format json",
             "commands": _catalog(ctx.find_root().command),
         }
         typer.echo(json.dumps(payload, ensure_ascii=False))
