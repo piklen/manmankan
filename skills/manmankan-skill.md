@@ -2,6 +2,8 @@
 
 ## 先选研究入口
 
+**MCP 先用 `kan_program({})`**。将返回的 `example` 原样传回可离线校验。按用户问题修改 `program`，用 `view="check"` 校验、`view="plan"` 预检，去掉 `view` 运行。概览带 `run_id` 时，用 `kan_replay` 加编号和 `view="audit"` 等查看报告。若 `follow_up.dynamic_trace` 为真，可直接传编号和 `trace` 追问反例。仅在用户要求保存到网页时传 `send_to_web=true`（限 stdio）或用 CLI `--to-web`。见[连续追问](../docs/mcp.md#沿用同一次运行)。
+
 1. 用 `kan ai --format json` 核对本机能力。研究条件贡献优先保留基础事件和原范围。已有筛选用 `kan program query.json --from-trend audit --lookback 20 --windows 3,5` 转成可编辑程序。查看如何选样、处理未知和定位反例见[条件贡献](../docs/condition-audit.md)。
 2. 用 `kan program --schema --report audit` 或 MCP `kan_program` 的 `{"catalog":"audit"}` 只查一项定义。按需组合 [走势与同行](../docs/profiles.md)、[多因子验证](../docs/factor-study.md)、[相似案例](../docs/similar.md)、[风格与题材](../docs/segments.md)。跨日研究注意原价与复权变化的区别。
 3. 独立做专项分析时设置 `analysis.only=true`。用 `--report audit --save-run run.json` 取统计并在本机保留完整结果。用 `kan replay run.json --report trace` 复看已采集的反例，`--verify` 才按原截止日复算。保留分母、日期、未到期和未知。参见[证据与版本](../docs/replay.md)。
@@ -9,17 +11,17 @@
 
 ## 其他任务的调用方式
 
-裸 `kan` 和 `kan 600519` 启动网页。AI 先查 `kan ai --format json`，再直接调用命令。比较几种日线条件、解释差异或追踪进出名单，用 [`kan experiment`](../docs/ai-quickstart.md#多组条件对照) 或 MCP `kan_experiment`。大范围先用 `--counts-only`，需要逐组代码时用 `--summary`，核对实际值时用完整 JSON。组内全部通过才命中，资料不足不算差一项或退出。需交给用户编辑时提供条件文件或用 `--open` 预填，不替用户执行写入。
+裸 `kan` 和 `kan 600519` 启动网页。用 `kan ai --commands --format json` 查完整命令目录。比较几种日线条件、解释差异或追踪进出名单，用 [`kan experiment`](../docs/ai-quickstart.md#多组条件对照) 或 MCP `kan_experiment`。大范围先用 `--counts-only`，需要逐组代码时用 `--summary`，核对实际值时用完整 JSON。组内全部通过才命中，资料不足不算差一项或退出。需交给用户编辑时提供条件文件或用 `--open` 预填，不替用户执行写入。
 
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。
 
-涉及「先发生、几天内又发生」、多指标算术、行业百分位、对照指数或事件后多窗口统计时，先查 `kan schema --section program --format json --compact` 和 `kan schema --section metrics --format json --compact`。用 `kan program --example pullback` 取模板，按用户明确的条件填写 `event`，执行 `kan program study.json --check` 再运行 `kan program study.json --counts-only`。MCP 用 `kan_program`，空参数读取目录。摘要带 `matched_codes`，可用 `--from-result` 复筛。报告可判断数、有效样本和缺失，避免把股票日数当作独立事件数。详见[研究程序](../docs/programs.md)。
+涉及「先发生、几天内又发生」、多指标算术、行业百分位、对照指数或事件后多窗口统计时，先查 `kan schema --section program --format json --compact` 和 `kan schema --section metrics --format json --compact`。用 `kan program --example pullback` 取模板，按用户明确的条件填写 `event`，执行 `kan program study.json --check` 再运行 `kan program study.json --brief --save-run run.json`。用 `kan replay run.json --page current` 分页。需要复筛时，`--summary` 输出带 `matched_codes`，可用 `--from-result` 复筛。报告可判断数、有效样本和缺失，避免把股票日数当作独立事件数。详见[研究程序](../docs/programs.md)。
 
 若安装版的 `kan schema --section program --format json --compact` 含 `research`，可在同一程序里使用 `historical_scope` 逐日还原范围，`market` 指定全市场或独立指数变量，`inputs` 加入财务公告、估值、资金、已完成周月和分钟区间。参数敏感性见 `sweep.axes`，按 `validation_start` 分段。主名单取第一组。成交模拟要显式填写 `execution` 和 `paths.windows`，核对完整、阻断、缺资料与未到期的数量。见[扩展手册](../docs/parameter-research.md)。
 
-想查每日新增、持续、退出时，用 `kan program study.json --timeline` 或设置 `analysis.timeline: true`。先核对每天的可判断数和两天均可判断数。范围变化、未知单列，历史事件明细不能代替逐日名单。要继续追踪，保留完整结果，用 `kan follow full.json --from-day 2026-12-08 --from-change entered`。MCP 取同一行的 `date` 和对应组的 `codes` 数组。见[逐日变化](../docs/programs.md#逐日变化)。
+想查每日新增、持续、退出时，用 `kan program study.json --timeline` 或设置 `analysis.timeline: true`。先核对每天的可判断数和两天均可判断数。范围变化、未知单列，历史事件明细不能代替逐日名单。要继续追踪，保留完整结果，用 `kan follow full.json --from-day 2026-12-08 --from-change entered`。MCP 用 `view="full"` 取同一行的 `date` 和对应组的 `codes` 数组。见[逐日变化](../docs/programs.md#逐日变化)。
 
-跨次调整公式前先用 `kan program study.json --freeze-scope > fixed.json` 或 MCP `freeze_scope: true` 固定原范围、简称与行业，保留未命中的同业成员。固定时使用本机目录，仍有存续偏差，行情每次重新读取。
+跨次调整公式前先用 `kan program study.json --freeze-scope > fixed.json` 或 MCP `view="freeze_scope"` 固定原范围、简称与行业，保留未命中的同业成员。固定时使用本机目录，仍有存续偏差，行情每次重新读取。
 
 安装目录有 `follow` 时先用 `kan program study.json --plan` 检查缺口。比较多组条件用 `analysis.compare`，原事件的分层统计用 `analysis.breakdown`，共同窗口样本用 `common_windows`，逐股核查用 `explain`。涉及大量事件时用 `--events-jsonl 新文件` 输出全量主事件。复查已有名单后续表现用 `kan follow result.json --windows 1,5,20 --summary`，组名用 `--from-group`。MCP `kan_follow` 传原命中代码及事件日。指数和 ETF 的后续超额只计同一窗口内基准完整的事件。
 
@@ -350,7 +352,7 @@ Agent 可以通过以下方式发现 manmankan 的能力：
 
 1. **本文件**（`skills/manmankan-skill.md`）——完整的能力清单
 2. **`kan schema --format json`**——机器可读发现 CLI JSON、find DSL、MCP tools 和错误 envelope
-3. **`kan ai` / `kan ai --format json`**——按实际注册生成完整目录
+3. **`kan ai` / `kan ai --commands --format json`**——按实际注册生成完整目录
 4. **`kan examples`**——端到端工作流示例
 5. **`kan fields list --format json`**——字段 preset 和白名单
 6. **`kan mcp install --dry-run --format json`**——机器可读预览可注册的本机 MCP 客户端和目标配置

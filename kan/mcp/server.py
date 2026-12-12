@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -26,7 +27,8 @@ from kan.domain.observation import ObservationSaveRequest
 from kan.domain.research import ResearchBundle, ResearchRequest
 from kan.infra.log import redact_text
 from kan.infra.stdio import utf8_pipes
-from kan.service import follow, observation, programs
+from kan.mcp.research import ProgramInput, ReplayInput, ResearchSession
+from kan.service import follow, observation
 from kan.service.cohorts import cohort_output, run_cohorts
 from kan.service.discovery import discover_market
 from kan.service.dossier import run_dossier
@@ -37,7 +39,7 @@ from kan.service.experiments import (
     run_experiment,
     summarize_experiment,
 )
-from kan.service.replay import replay_output
+from kan.service.program_feedback import program_feedback
 from kan.service.schema_service import VALID_SCHEMA_SECTIONS
 from kan.service.trend_audit import TrendProgramRequest
 from kan.service.trend_search import TrendSearchQuery, TrendSearchResult, search_trends
@@ -192,7 +194,7 @@ def _kan_info(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _kan_examples(_payload: dict[str, Any]) -> dict[str, Any]:
-    return _run_kan(["examples"])
+    return _run_kan(["examples", "--format", "json"])
 
 
 def _kan_schema(payload: dict[str, Any]) -> dict[str, Any]:
@@ -240,37 +242,6 @@ def _model_result(value: BaseModel | dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class _ProgramToolInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
-    catalog: programs.ProgramSection | None = Field(default=None, description="单独传此参数，只查一项分析的输入结构。trace 位于 analysis.audit.trace。")
-    report: programs.ProgramSection | None = Field(default=None, description="只返回指定分析与覆盖。audit 统计，trace 反例，profiles 对比，factors 因子，similar 相似案例，segments 产业或风格，timeline 逐日统计")
-    program: dict[str, Any] | None = Field(
-        default=None, description="研究程序 JSON 对象。无参数调用本工具可获取函数、示例和完整输入 schema。",
-    )
-    plan: bool = Field(default=False, description="只查看所需数据和本机缺口，不补数或运行程序。请勿同时开启其他选项。")
-    check: bool = Field(default=False, description="只校验语法和参数，返回规范化程序。请勿同时开启其他选项。")
-    freeze_scope: bool = Field(default=False, description="固定本机当前成员、简称和行业，填入截止日。返回可直接作为 program 再运行的对象，不保存行情。请勿同时开启其他选项。")
-    sync: bool = Field(default=False, description="执行前补齐程序所需的缺失数据。默认只读本机缓存。")
-    summary: bool = Field(default=False, description="精简输出，保留命中代码与统计。")
-    counts_only: bool = Field(default=False, description="只输出统计和覆盖情况，省略代码名单。优先于 summary。")
-
-
-class _ReplayInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
-    record: dict[str, Any] = Field(description="已保存的程序完整结果对象，不接受本机路径")
-    report: programs.ProgramSection | None = None
-    verify: bool = False
-    definition: bool = False
-    summary: bool = False
-    counts_only: bool = False
-
-
-def _kan_replay(payload: dict[str, Any]) -> dict[str, Any]:
-    opts = _ReplayInput.model_validate(payload)
-    output = replay_output(opts.record, **opts.model_dump(exclude={"record"}))
-    return _model_result(output)
-
-
 class _CohortInput(CohortRequest):
     sync: bool = Field(default=False, strict=True, description="显式补齐日线，默认只读本机")
     summary: bool = Field(default=False, strict=True, description="含逐日统计，不列代码、理由和逐股明细")
@@ -298,43 +269,6 @@ def _kan_dossier(payload: dict[str, Any]) -> dict[str, Any]:
 def _kan_trend_program(payload: dict[str, Any]) -> dict[str, Any]:
     program = TrendProgramRequest.model_validate(payload).to_program()
     return _model_result(program.model_dump(mode="json", exclude_defaults=True))
-
-
-def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
-    if not payload:
-        return _model_result(programs.program_catalog())
-    options = _ProgramToolInput.model_validate(payload)
-    if options.catalog:
-        if len(payload) != 1:
-            raise ValueError("catalog 只用于单独查询分析定义")
-        return _model_result(programs.report_schema(options.catalog))
-    if options.program is None:
-        raise ValueError("请提供 program 对象；查询目录请使用空参数 {}")
-    mode_count = sum((options.check, options.plan, options.freeze_scope))
-    if options.report and (mode_count or options.summary):
-        raise ValueError("report 只用于执行分析，不与 check、plan、freeze_scope 或 summary 混用")
-    if mode_count > 1 or (mode_count and (options.sync or options.summary or options.counts_only)):
-        raise ValueError("check、plan 和 freeze_scope 请分别使用，不能同时开启 sync、summary 或 counts_only")
-    try:
-        program = programs.ResearchProgram.model_validate(options.program)
-    except ValidationError as exc:
-        # 避免把完整输入、代码池或公式内容带入协议错误。
-        error = exc.errors(include_input=False, include_url=False)[0]
-        field = ".".join(["program", *map(str, error["loc"])])
-        if error["loc"][:2] == ("frozen_scope", "members"):
-            field = "program.frozen_scope.members"
-        raise ValueError(f"{field} 无效：{error['msg']}") from None
-    if options.check:
-        return _model_result({"valid": True, "program": program.model_dump(mode="json")})
-    if options.plan:
-        return _model_result(programs.plan_program(program).model_dump(mode="json"))
-    if options.freeze_scope:
-        return _model_result(programs.freeze_program_scope(program))
-    programs.check_section(program, options.report, options.counts_only)
-    result = programs.run_program(program, sync=options.sync)
-    return _model_result(programs.program_output(
-        result, summary=options.summary, counts_only=options.counts_only, report=options.report,
-    ))
 
 
 class _FollowToolInput(follow.FollowRequest):
@@ -473,7 +407,25 @@ def _kan_hold(payload: dict[str, Any]) -> dict[str, Any]:
 
 _OBSERVATION_SAVE_SCHEMA = ObservationSaveRequest.model_json_schema()
 
+def _research_tools(session: ResearchSession) -> dict[str, ToolSpec]:
+    return {
+        "kan_program": ToolSpec(
+            name="kan_program",
+            description="研究明确的条件与历史事件。{} 取简短指南。program.event 必填，view=check 校验、plan 预检、freeze_scope 固定范围。默认返回概览与 run_id，后续用 kan_replay。analysis 支持 audit 条件贡献、profiles 走势同行、factors 因子、similar 相似案例、segments 风格、timeline 名单变化。sync 默认关闭。",
+            input_schema=ProgramInput.model_json_schema(),
+            handler=lambda payload: _model_result(session.program(payload)),
+        ),
+        "kan_replay": ToolSpec(
+            name="kan_replay",
+            description="传 run_id 继续同一次研究。view 选 current、events、codes 翻页或用专项名。传 trace 对象按条件、状态、窗口和结局追问，无需预设追溯。verify 才复算。仅在用户要求时用 send_to_web=true 留到本机网页，限 stdio。也可传完整 record 重读存档。",
+            input_schema=ReplayInput.model_json_schema(),
+            handler=lambda payload: _model_result(session.replay(payload)),
+        ),
+    }
+
+
 TOOLS = {
+    **_research_tools(ResearchSession()),
     "kan_observe": ToolSpec(
         name="kan_observe",
         description="保存用户明确要求保留的观察，或读取/复看已有观察。save需要固定日期query，保存行业下钻时保留原query并单独传industry；保存已浏览事实须传对应组的expected_fingerprint；review只比较原/新共同完整成员，不覆盖原事实。不得自动替用户创建观察、候选或判断。",
@@ -494,12 +446,6 @@ TOOLS = {
         input_schema=DiscoveryQuery.model_json_schema(),
         handler=_kan_discover,
         output_schema=DiscoveryResult.model_json_schema(),
-    ),
-    "kan_replay": ToolSpec(
-        name="kan_replay",
-        description="重读完整程序结果。默认只返回覆盖与摘要标识。report 提取已有单项证据，definition 提取固定实际截止日的程序，verify 才用本机资料复算并列出变化部分。大文件在本机用 kan replay 直接读取。",
-        input_schema=_ReplayInput.model_json_schema(),
-        handler=_kan_replay,
     ),
     "kan_cohorts": ToolSpec(
         name="kan_cohorts",
@@ -526,13 +472,6 @@ TOOLS = {
             },
         },
         handler=_kan_trend_program,
-    ),
-    "kan_program": ToolSpec(
-        name="kan_program",
-        description="可编程日线研究。空参数 {} 查看函数和模板。按明确条件填写 program.event。支持历史名册、市场环境、财报、估值、资金、周月及分钟、参数实验与成交模拟。analysis 内可启用 audit 条件贡献和反例、profiles 走势与同行、factors 因子检验、similar 相似案例、segments 风格与题材、timeline 名单变化。大样本用 analysis.only=true 跳过主事件明细，report 只取单项。check、plan、freeze_scope 分别校验、预检、固定范围。默认只读，sync=true 才补数据。counts_only 只看统计，summary 保留命中代码，逐日代码只在完整结果中。",
-        input_schema=_ProgramToolInput.model_json_schema(),
-        handler=_kan_program,
-        output_schema=DEFAULT_OUTPUT_SCHEMA,
     ),
     "kan_follow": ToolSpec(
         name="kan_follow",
@@ -702,7 +641,7 @@ TOOLS = {
     ),
     "kan_examples": ToolSpec(
         name="kan_examples",
-        description="Show end-to-end manmankan workflows.",
+        description="以 JSON 返回 CLI 使用示例。MCP 研究示例用 kan_program({})。",
         input_schema={"type": "object", "properties": {}},
         handler=_kan_examples,
         output_schema=DEFAULT_OUTPUT_SCHEMA,
@@ -799,7 +738,16 @@ def _text_result(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
+def _installed_version() -> str | None:
+    try:
+        return version("manmankan")
+    except PackageNotFoundError:
+        return None
+
+
+def _handle_request(
+    req: dict[str, Any], *, research: dict[str, ToolSpec] | None = None,
+) -> dict[str, Any] | None:
     method = req.get("method")
     req_id = req.get("id")
     if method == "notifications/initialized":
@@ -819,7 +767,13 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/call":
         params = req.get("params") or {}
         name = params.get("name")
-        spec = TOOLS.get(str(name))
+        installed = _installed_version()
+        if installed and installed != SERVER_VERSION:
+            return _error(req_id, -32603, (
+                f"MCP 进程版本 {SERVER_VERSION}，本机已安装 {installed}。请重新连接 manmankan MCP 并刷新工具列表。"
+                "重连前可直接使用本机 kan 命令。"
+            ))
+        spec = (research or {}).get(str(name)) or TOOLS.get(str(name))
         if spec is None:
             return _error(req_id, -32602, f"unknown tool: {name}")
         arguments = params.get("arguments") or {}
@@ -832,10 +786,25 @@ def _handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
                 "result": _text_result(spec.handler(arguments)),
             }
         except ValidationError as e:
+            if e.title in {"ResearchProgram", "AuditTraceQuery"}:
+                issue = program_feedback(e)
+                response = _error(req_id, -32602, f"{issue['field']} · {issue['message']} {issue['hint']}")
+                response["error"]["data"] = _redact_json_value(issue)
+                return response
             # 避免将整份研究记录、原始代码池或自由文本回显到错误里。
             issue = e.errors(include_input=False, include_url=False)[0]
+            if issue["type"] == "extra_forbidden":
+                hint = "用 view 选择操作或报告，例如 view=check、plan 或 audit。" if name == "kan_program" else "请核对工具的输入结构。"
+                return _error(req_id, -32602, f"{name} 包含不支持的参数。{hint}")
             location = str(issue["loc"][0]) if issue["loc"] else str(name)
-            return _error(req_id, -32603, f"{location} · {issue['msg']}")
+            message = issue["msg"].removeprefix("Value error, ")
+            if message.startswith("「"):
+                message = "每个股票代码请用六位数字字符串，保留前导零，去掉交易所后缀。"
+            return _error(req_id, -32602, f"{location} · {message}")
+        except ImportError:
+            return _error(req_id, -32603, "无法载入本机研究模块，请检查 kan --version 并重新连接 MCP。")
+        except ValueError as e:
+            return _error(req_id, -32602, str(e))
         except Exception as e:
             return _error(req_id, -32603, f"{type(e).__name__}: {e}")
     return _error(req_id, -32601, f"method not found: {method}")
@@ -918,6 +887,8 @@ def make_http_server(
     endpoint_path = _normalize_endpoint_path(path)
     allowed_origins = _allowed_origin_keys(host=host, port=port, allow_origins=allow_origins)
 
+    research = _research_tools(ResearchSession())
+
     class MCPHTTPHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = f"{SERVER_NAME}-mcp/{SERVER_VERSION}"
@@ -980,7 +951,7 @@ def make_http_server(
                 )
                 return
 
-            response = _handle_request(request)
+            response = _handle_request(request, research=research)
             if response is None:
                 self._send_empty(
                     HTTPStatus.ACCEPTED,
@@ -1041,13 +1012,14 @@ def serve(infile=None, outfile=None) -> None:
     if outfile is None:
         outfile = sys.stdout
         utf8_pipes(outfile)
+    research = _research_tools(ResearchSession(allow_save=True))
     for line in infile:
         raw = line.strip()
         if not raw:
             continue
         try:
             req = json.loads(raw)
-            resp = _handle_request(req)
+            resp = _handle_request(req, research=research)
         except Exception as e:
             resp = _error(None, -32700, f"{type(e).__name__}: {e}")
         if resp is None:

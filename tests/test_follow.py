@@ -226,12 +226,11 @@ def test_mcp_follow_accepts_only_explicit_codes_and_date(data):
 
 def test_mcp_plan_reads_local_requirements_without_running_program(data, monkeypatch):
     monkeypatch.setattr(programs, "run_program", lambda *_a, **_kw: pytest.fail("unexpected run"))
-    payload = {"program": {"event": "close > 0", "lookback_days": 2}, "plan": True}
+    payload = {"program": {"event": "close > 0", "lookback_days": 2}, "view": "plan"}
     response = _mcp("kan_program", payload)["result"]["structuredContent"]
     assert response["as_of"] == str(DAYS[-1]) and response["sample_days"] == 2
     assert response["sources"][0]["source"] == "daily+adj_factor"
-    for flag in ("check", "summary", "counts_only", "sync"):
-        assert _mcp("kan_program", {**payload, flag: True})["error"]
+    assert _mcp("kan_program", {**payload, "sync": True})["error"]
     assert data["calendar"] == [True] and not data["sync"]
 
 

@@ -50,6 +50,7 @@ export type WatchlistItem = components["schemas"]["WatchlistItem"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
 export type ResearchProgram = components["schemas"]["ResearchProgram"];
 export type ProgramResult = components["schemas"]["ProgramResult"];
+export type LocalProgram = components["schemas"]["LocalProgram"];
 export type ProgramPlan = components["schemas"]["ProgramPlan"];
 export type ProgramRow = ProgramResult["current"][number];
 export type ProgramExample = components["schemas"]["ProgramExample"];
@@ -109,6 +110,8 @@ const encode = encodeURIComponent;
 
 export const api = {
   programExamples: () => request<ProgramExample[]>("/api/v1/programs/examples"),
+  localPrograms: () => request<LocalProgram[]>("/api/v1/programs/local"),
+  localProgram: (id: string) => request<ProgramResult>(`/api/v1/programs/local/${encode(id)}`),
   trendProgram: (requestBody: components["schemas"]["TrendProgramRequest"]) =>
     request<ResearchProgram>("/api/v1/programs/from-trend", { method: "POST", body: body(requestBody) }),
   validateProgram: (value: unknown) =>

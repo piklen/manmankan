@@ -33,7 +33,7 @@ function mount(client = new QueryClient()) {
 }
 function upload(data: unknown = file, size = 2048) {
   const text = typeof data === "string" ? data : JSON.stringify(data);
-  fireEvent.change(screen.getByLabelText("选择完整研究结果"), {
+  fireEvent.change(screen.getByLabelText("选择程序或完整结果"), {
     target: { files: [{ size, text: async () => text }] },
   });
 }
@@ -58,6 +58,8 @@ it("按校验返回的实际截止日显示文件，编辑、恢复和离开后�
   expect(await screen.findByText(warning)).toBeInTheDocument();
   expect(screen.getByText(/无法证明数据/)).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "程序结果" })).toHaveTextContent(row.name);
+  expect(screen.queryByLabelText("事件条件")).toBeNull();
+  click("编辑程序");
   expect(screen.getByLabelText("截止日期")).toHaveValue(day);
   expect(api.replayProgram).toHaveBeenCalledWith(file);
   expect(api.runProgram).not.toHaveBeenCalled();
@@ -69,6 +71,10 @@ it("按校验返回的实际截止日显示文件，编辑、恢复和离开后�
   cleanup();
   mount(client);
   expect(screen.getByText(warning)).toBeInTheDocument();
+  click("编辑程序");
+  click("查看结果");
+  expect(screen.getByText(warning)).toBeInTheDocument();
+  click("编辑程序");
   click("运行程序");
   await waitFor(() => expect(api.runProgram).toHaveBeenCalledOnce());
   expect(vi.mocked(api.runProgram).mock.calls[0]?.[0]).toMatchObject({ sync: false, program: { as_of: day } });
@@ -91,6 +97,7 @@ it("导入前保护待校验的 JSON 草稿，明确载入后重置联网选项"
   await screen.findByRole("button", { name: "载入文件结果" });
   click("载入文件结果");
   expect(screen.getByText(warning)).toBeInTheDocument();
+  click("编辑程序");
   expect(screen.getByLabelText("程序名称")).toHaveValue(saved.program.title);
   expect(screen.getByLabelText("本次联网补齐缺失行情")).not.toBeChecked();
 });
@@ -110,4 +117,30 @@ it("错误文件不会覆盖当前内容，拒绝将精简文件当作可还原�
   await screen.findByText(/截止日名单/);
   expect(screen.getByLabelText("程序名称")).toHaveValue("本地草稿");
   expect(api.runProgram).not.toHaveBeenCalled();
+});
+
+it("手动载入本机研究时保护旧稿，不自动复算", async () => {
+  const list = vi.spyOn(api, "localPrograms").mockResolvedValue([
+    { id: "second", title: "较新记录", as_of: day, saved_at: "2026-12-09T06:00:00Z",
+      engine_version: null, matched: 1, events: 2 },
+  ]);
+  const open = vi.spyOn(api, "localProgram").mockResolvedValue(saved);
+  mount();
+  expect(list).not.toHaveBeenCalled();
+  edit("程序名称", "旧稿");
+  click("本机研究");
+  fireEvent.click(await screen.findByRole("button", { name: /较新记录/ }));
+  await screen.findByRole("button", { name: "载入本机结果" });
+  expect(screen.getByLabelText("程序名称")).toHaveValue("旧稿");
+  expect(open).toHaveBeenCalledWith("second");
+  click("载入本机结果");
+  expect(screen.getByText("本机研究 · 尚未复算")).toBeVisible();
+  expect(screen.queryByText(warning)).toBeNull();
+  expect(screen.getByRole("region", { name: "程序结果" })).toHaveTextContent(row.name);
+  expect(api.runProgram).not.toHaveBeenCalled();
+  expect(api.replayProgram).not.toHaveBeenCalled();
+  click("编辑程序");
+  expect(screen.getByLabelText("截止日期")).toHaveValue(day);
+  click("查看结果");
+  expect(screen.getByText("本机研究 · 尚未复算")).toBeVisible();
 });

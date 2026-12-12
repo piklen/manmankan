@@ -41,7 +41,7 @@ kan program factors.json --report factors > factor-report.json
 ```
 
 - 在 Web 研究程序的「专项研究 → 因子验证」中勾选字段，运行后选观察窗口、统计时段，点击因子名核对组内统计和明细。
-- 用 MCP 调用 `kan_program`，将同一 JSON 传入 `program`，设置 `report` 为 `factors`。先开 `counts_only` 查看汇总。Python 调用 `kan.api.run_program(ResearchProgram.model_validate(...))` 读取 `result.analysis.factors`。
+- 用 MCP 调用 `kan_program`，将同一 JSON 传入 `program`，先看默认概览，再给 `kan_replay` 传 `run_id` 和 `view="factors"` 读取因子报告。Python 调用 `kan.api.run_program(ResearchProgram.model_validate(...))` 读取 `result.analysis.factors`。
 - 读取 `analysis.factors.results[]` 时按 `field`、`window`、`period` 定位。精简输出省去 `daily`。`--report factors` 可单独保留该表，仍需在请求中启用 `daily`。`analysis.only` 省去主事件路径明细和普通汇总，因子验证仍然使用 `paths.windows`。
 
 ## 对准样本与分母

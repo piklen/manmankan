@@ -191,6 +191,7 @@ it("starts blank, requires an explicit parameter and keeps examples separate fro
     expect(download).toBeDisabled();
   }
   enter(days, "10");
+  click("切换示例");
   click(/看同行/);
   expect(event).toHaveValue("");
   expect(screen.getByLabelText("最低百分位")).toHaveValue(null);
@@ -198,6 +199,7 @@ it("starts blank, requires an explicit parameter and keeps examples separate fro
   expect(run).toBeDisabled();
   enter("最低百分位", "79.5");
   expect(event).toHaveValue("rank >= 79.5 and spread > 0");
+  click("切换示例");
   click(/看指数/);
   const spread = "相对指数上穿幅度（百分点）";
   expect(screen.getByLabelText(spread)).toHaveValue(null);
@@ -219,9 +221,9 @@ it("starts blank, requires an explicit parameter and keeps examples separate fro
 
 it("accepts pasted JSON on a blank page and detaches applied programs from templates", async () => {
   mount();
-  const pullback = await screen.findByRole("button", { name: /看量能/ });
+  await screen.findByRole("button", { name: /看量能/ });
   for (const fromTemplate of [false, true]) {
-    if (fromTemplate) fireEvent.click(pullback);
+    if (fromTemplate) click(/看量能/);
     fireEvent.click(screen.getByText("编辑程序 JSON"));
     const input = screen.getByLabelText("程序 JSON");
     expect(input).toHaveValue("");
@@ -230,7 +232,8 @@ it("accepts pasted JSON on a blank page and detaches applied programs from templ
     click("校验并应用");
     await screen.findByText(/校验通过/);
     expect(screen.getByLabelText("事件条件")).toHaveValue("above");
-    expect(pullback).toHaveAttribute("aria-pressed", "false");
+    if (fromTemplate) click("切换示例");
+    expect(screen.getByRole("button", { name: /看量能/ })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByLabelText("此前多少个交易日内出现突破")).toBeNull();
   }
   expect(api.validateProgram).toHaveBeenCalledTimes(2);
@@ -290,7 +293,7 @@ it("separates current and historical results and keeps the evidence open after n
 
 it("validates a local file and explicit JSON changes without running or silently syncing", async () => {
   mount();
-  const file = await screen.findByLabelText("选择研究程序");
+  const file = await screen.findByLabelText("选择程序或完整结果");
   const imported = { ...example, title: "导入的程序", swing_reversal_pct: 6 };
   fireEvent.change(file, { target: { files: [{ text: async () => JSON.stringify(imported) }] } });
   await screen.findByDisplayValue(imported.title);
@@ -360,12 +363,13 @@ it("keeps a fixed directory through edits, downloads, imports and replay until e
   const saved = vi.mocked(downloads.downloadJson).mock.calls[0]![0];
   expect(saved).toMatchObject({ frozen_scope: fixed, as_of: "2026-10-29", event: "close > open" });
   click("新建空白");
-  const file = screen.getByLabelText("选择研究程序");
+  const file = screen.getByLabelText("选择程序或完整结果");
   fireEvent.change(file, { target: { files: [{ text: async () => JSON.stringify(saved) }] } });
   await screen.findByText("已固定 2 只");
   click("运行程序");
   await screen.findByRole("table", { name: "截止日命中名单" });
   expect(vi.mocked(api.runProgram).mock.calls[0]![0].program).toEqual(saved);
+  click("编辑程序");
   click("解除固定");
   expect(screen.getByLabelText("股票代码")).toBeEnabled();
   expect(screen.queryByText("已固定 2 只")).toBeNull();

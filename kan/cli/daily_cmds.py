@@ -33,7 +33,8 @@ _GUIDE_TOPICS: dict[str, list[tuple[str, str]]] = {
         ("外部代码池", "kan scan --codes 600519,000858"),
     ],
     "ai": [
-        ("命令目录", "kan ai --format json"),
+        ("研究入口", "kan ai --format json"),
+        ("命令目录", "kan ai --commands --format json"),
         ("查询计划", "kan find --codes 600519,000858 --format json --dry-run"),
         ("真实坐标 JSON", "kan scan --codes 600519,000858 --format json"),
         ("字段清单", "kan fields list --format json"),

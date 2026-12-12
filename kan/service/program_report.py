@@ -27,6 +27,7 @@ from kan.domain.programs import (
     RuleReport,
 )
 from kan.domain.trials import Trial
+from kan.service.audit_capture import AuditCapture
 
 
 class _Sample:
@@ -216,7 +217,7 @@ class ProgramPanel:
 
     def report(
         self, matches: np.ndarray, warnings: list[str], on_event: Callable[[ProgramRow], None] | None,
-        *, sampled: _Results | None = None,
+        *, sampled: _Results | None = None, capture: AuditCapture | None = None,
     ) -> ProgramResult:
         selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
         current = [self._row(int(i), -1, []) for i in np.flatnonzero(matches[:, -1] == 1)]
@@ -261,6 +262,8 @@ class ProgramPanel:
                 from kan.core.segments import study_segments
 
                 report.segments = study_segments(self, matches, analysis.segments)
+            if capture is not None and analysis.audit:
+                capture.store(self, matches, selected, analysis.audit.rules)
         if coverage.historical_evaluated < coverage.historical_total:
             warnings.append("部分股票日条件未知，可能缺少行情、完整窗口或可用的对照数据。未知不计入未匹配。")
         if self.program.analysis_only:

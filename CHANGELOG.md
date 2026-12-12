@@ -9,6 +9,12 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.2.0.1] - 主线构建
+
+- MCP 的 `kan_program`、`kan_replay` 统一用 `view` 选择操作和报告，删除旧选项。空调用 `kan_program` 先给可校验示例，执行默认返回概览。用临时 `run_id` 查看明细、追问反例或复算。升级后请重连 MCP，刷新工具列表。
+- `kan ai --format json` 返回研究入口，完整命令目录改用 `--commands`。程序和复查都支持 `--brief` 和 `--to-web`。校验失败时标出相关字段和修改方法。
+- 网页支持从「本机研究」打开主动保存的结果，或粘贴程序和完整结果。打开时保留原始证据，运行前可检查条件和实际截止日。
+
 ## [0.2.0] - 主线构建
 
 - 同一份研究程序可以核对条件贡献与落选反例、走势与行业扩散、按日因子与验证期、相似案例、自定义风格和题材。各项共用程序的范围与数据，可单独读取报告。
@@ -937,7 +943,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0.1...HEAD
+[0.2.0.1]: https://github.com/piklen/manmankan/compare/v0.2.0...v0.2.0.1
 [0.2.0]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.3
 [0.1.2.3]: https://github.com/piklen/manmankan/pull/323

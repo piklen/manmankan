@@ -44,7 +44,7 @@ kan program segments.json --report segments --counts-only
 kan program segments.json --report segments
 ```
 
-MCP 使用 `kan_program`，将示例放在 `program`，另传 `report="segments"`。Python 使用 `run_program`，从结果的 `analysis.segments` 取报告。默认只读本机，明确加 `--sync` 时补齐程序要求的行情。固定日期可设置顶层 `as_of`，要按历史上市范围核对可设置 `historical_scope`。输入名册本身不触发新数据源。
+MCP 使用 `kan_program`，将示例放在 `program`，另传 `view="segments"`。Python 使用 `run_program`，从结果的 `analysis.segments` 取报告。默认只读本机，明确加 `--sync` 时补齐程序要求的行情。固定日期可设置顶层 `as_of`，要按历史上市范围核对可设置 `historical_scope`。输入名册本身不触发新数据源。
 
 ## 如何划组
 

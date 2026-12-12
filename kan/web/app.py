@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from kan import __version__
 from kan.service.experiments import ExperimentRequest
 from kan.service.job_service import recover_incomplete_jobs
+from kan.service.program_feedback import program_feedback
 from kan.web.api_v1 import router as api_v1_router
 from kan.web.discovery_routes import router as discovery_router
 from kan.web.observation_routes import router as observation_router
@@ -53,6 +54,10 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path in {"/api/v1/programs/" + part for part in ("validate", "run", "freeze", "plan")}:
+            issue = program_feedback(exc.errors())
+            issue["message"] = f"{issue['field']} · {issue['message']} {issue['hint']}"
+            return JSONResponse(status_code=422, content={"detail": issue})
         if request.url.path.startswith("/api/v1/programs/"):
             error = exc.errors()[0]
             location = ".".join(map(str, error["loc"][1:])) or "程序"

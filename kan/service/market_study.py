@@ -191,7 +191,7 @@ def resolve_market_calendar(as_of: date | None = None, *, cache_only: bool = Fal
 
     sessions = sorted(get_trade_dates(cache_only=True) if cache_only else get_trade_dates())
     if cache_only and not sessions:
-        raise ValueError("本机缺少有效交易日历，请启用同步或在数据页更新行情")
+        raise ValueError("本机缺少有效交易日历，请在数据页更新行情，或在实际运行时明确启用同步。预检不支持同步。")
     if not sessions:
         raise ValueError("无法取得交易日历；请检查数据连接后重试，研究不会用自然日替代交易日")
     latest = latest_trade_date(datetime.now(ZoneInfo("Asia/Shanghai")))

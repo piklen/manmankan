@@ -4,7 +4,7 @@
 
 ## 运行示例
 
-下例仅演示输入。保存为 `similar.json`，执行 `kan program similar.json --report similar`。网页可从「我的研究 → 研究程序 → 导入程序」载入，再到「专项分析 → 相似案例」修改参照和尺度。
+下例仅演示输入。保存为 `similar.json`，执行 `kan program similar.json --report similar`。网页可从「我的研究 → 研究程序 → 导入 JSON」载入，再到「专项分析 → 相似案例」修改参照和尺度。
 
 ```json
 {

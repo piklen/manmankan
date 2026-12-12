@@ -37,7 +37,7 @@ kan program audit.json --plan
 kan program audit.json --report audit
 ```
 
-用 MCP `kan_trend_program` 时把同一对象传给 `source`，另传 `mode`、`lookback_days` 和可选的 `windows`。把返回的程序传给 `kan_program`，可先用 `check` 或 `plan` 确认定义与本机数据。Python 入口也接受这三种来源。
+用 MCP `kan_trend_program` 时把同一对象传给 `source`，另传 `mode`、`lookback_days` 和可选的 `windows`。把返回的程序传给 `kan_program`，可先用 `view="check"` 或 `view="plan"` 确认定义与本机数据。Python 入口也接受这三种来源。
 
 ```python
 import json

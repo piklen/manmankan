@@ -14,6 +14,9 @@ from pydantic import ValidationError
 
 from kan.app import app
 from kan.infra.log import redact_text
+from kan.service.local_programs import save_local_program
+from kan.service.program_feedback import program_feedback
+from kan.service.program_views import PageView, program_brief, result_page
 from kan.service.programs import ProgramSection
 from kan.service.trend_audit import TrendMode
 from kan.storage import export
@@ -23,13 +26,22 @@ class ProgramFormat(StrEnum):
     json = "json"
 
 
-def _fail(message: str, *, invalid: bool = True) -> Never:
+def _fail(message: str, *, invalid: bool = True, hint: str | None = None) -> Never:
     payload = export.error_payload(
         "program", code="invalid_params" if invalid else "program_failed",
-        message=redact_text(message), hint="kan program --examples" if invalid else None,
+        message=redact_text(message), hint=hint,
     )
     typer.echo(export.to_json(payload))
     raise typer.Exit(2 if invalid else 1)
+
+
+def _validation_failure(exc: ValidationError) -> Never:
+    issue = program_feedback(exc)
+    payload = export.error_payload("program", code=issue["code"], message=redact_text(issue["message"]),
+                                   hint=redact_text(issue["hint"]))
+    payload["error"]["field"] = issue["field"]
+    typer.echo(export.to_json(payload))
+    raise typer.Exit(2)
 
 
 @app.command()
@@ -47,6 +59,8 @@ def program(
     freeze_scope: Annotated[bool, typer.Option("--freeze-scope", help="导出固定当前成员、简称和行业的可运行程序，保留截止日，不保存行情")] = False,
     events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
     save_run: Annotated[Path | None, typer.Option("--save-run", help="另存完整结果到新文件，供 kan replay 和网页导入")] = None,
+    brief: Annotated[bool, typer.Option("--brief", help="仅返回覆盖、关键统计与少量样本，原定义和长名单省略")] = False,
+    to_web: Annotated[bool, typer.Option("--to-web", help="明确将完整结果保存到网页的「本机研究」，返回概览和编号")] = False,
     check: Annotated[bool, typer.Option("--check", help="只校验结构、类型和公式，不读取行情")] = False,
     from_trend: Annotated[TrendMode | None, typer.Option(
         "--from-trend", help="将趋势查询或结果转成研究程序，screen 保留联合条件，audit 核对条件贡献",
@@ -60,7 +74,11 @@ def program(
     counts_only: Annotated[bool, typer.Option("--counts-only", help="保留覆盖和统计，不列名单")] = False,
     fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,
 ) -> None:
-    """组合日线、财报、分钟和市场条件，支持历史范围、参数实验与成交模拟。
+    """研究条件贡献、走势与同行、因子、相似案例、风格与题材。
+
+    kan program study.json --brief --save-run run.json
+
+    kan program study.json --to-web
 
     kan program --example pullback --event "then(breakout, pullback, 5)" | kan program - --check
 
@@ -90,7 +108,7 @@ def program(
     )
 
     if from_trend and (not file or check or plan or freeze_scope or timeline or sync or summary
-                       or counts_only or report or events_jsonl or from_result or save_run):
+                       or counts_only or report or events_jsonl or from_result or save_run or brief or to_web):
         _fail("--from-trend 只转换文件或标准输入。可加 --lookback 和 --windows，运行请将输出交给 kan program -。")
     if (lookback is not None or windows is not None) and not from_trend:
         _fail("--lookback 和 --windows 仅在 --from-trend 转换时使用。")
@@ -101,7 +119,9 @@ def program(
     if sum([examples, example is not None, schema, file is not None]) != 1:
         _fail("请指定文件、-、--examples、--example 名称或 --schema 其中一项。")
     mode_count = sum((check, plan, freeze_scope))
-    execution_options = sync or summary or counts_only or (report and not schema) or events_jsonl is not None or save_run is not None
+    execution_options = sync or summary or counts_only or brief or to_web or (report and not schema) or events_jsonl is not None or save_run is not None
+    if (brief or to_web) and (report or summary or counts_only):
+        _fail("--brief 和 --to-web 输出概览，请与 --report、--summary、--counts-only 分开使用。")
     if report and summary:
         _fail("--report 和 --summary 请分别使用，单项报告不含截止日完整名单。")
     if file is None:
@@ -120,7 +140,7 @@ def program(
                     try:
                         ready = ResearchProgram.model_validate({**item.program.model_dump(), "event": event})
                     except ValidationError as exc:
-                        _fail(str(exc.errors(include_input=False, include_url=False)[0]["msg"]).removeprefix("Value error, "))
+                        _validation_failure(exc)
                     typer.echo(ready.model_dump_json(exclude_defaults=True, indent=2))
                     return
             _fail("未找到示例，请用 kan program --examples 查看名称。")
@@ -175,13 +195,9 @@ def program(
                 **request.model_dump(), "universe": "codes", "codes": _codes_from_result(from_result, groups=from_group),
             })
     except ValidationError as exc:
-        error = exc.errors(include_input=False, include_url=False)[0]
-        if error["loc"] == ("event",) and error["type"] in {"string_too_short", "missing"}:
-            _fail("请填写 event 条件，或在导出模板时用 --event 指定公式。")
-        location = ".".join(map(str, error["loc"])) or "程序"
-        if error["loc"][:2] == ("frozen_scope", "members"):
-            location = "frozen_scope.members"
-        _fail(f"{location} · {error['msg'].removeprefix('Value error, ')}")
+        if from_trend:
+            _fail("请检查趋势筛选输入和转换参数。", hint="使用筛选定义或带 query 的结果，形态参照无法等价转换。")
+        _validation_failure(exc)
     except UnicodeDecodeError:
         _fail("程序文件须为 UTF-8 编码。")
     except OSError:
@@ -223,7 +239,11 @@ def program(
                 tmp.write_text(result.model_dump_json(), encoding="utf-8")
                 tmp.chmod(0o600)
                 os.link(tmp, save_run)
-        output = program_output(result, summary=summary, counts_only=counts_only, report=report)
+        output = program_brief(result) if brief or to_web else program_output(
+            result, summary=summary, counts_only=counts_only, report=report,
+        )
+        if to_web:
+            output["saved"] = save_local_program(result).model_dump(mode="json")
         typer.echo(json.dumps(output, ensure_ascii=False, separators=(",", ":")))
     except (OSError, ValueError, RuntimeError) as exc:
         _fail(str(exc), invalid=False)
@@ -232,6 +252,11 @@ def program(
 @app.command()
 def replay(
     file: Annotated[str, typer.Argument(help="研究程序的完整结果 JSON，- 表示标准输入")],
+    brief: Annotated[bool, typer.Option("--brief", help="查看覆盖和关键统计")] = False,
+    to_web: Annotated[bool, typer.Option("--to-web", help="把完整结果留在当前本机网页，不重新计算")] = False,
+    page: Annotated[PageView | None, typer.Option("--page", help="只看一页截止日命中、历史明细或命中代码")] = None,
+    offset: Annotated[int | None, typer.Option("--offset", min=0, help="在已保存明细中跳过的条数")] = None,
+    limit: Annotated[int | None, typer.Option("--limit", min=1, max=100, help="每页条数，默认 10")] = None,
     verify: Annotated[bool, typer.Option("--verify", help="用本机资料按原截止日复算，列出发生变化的部分")] = False,
     definition: Annotated[bool, typer.Option("--program", help="导出带实际截止日的研究程序")] = False,
     report: Annotated[ProgramSection | None, typer.Option("--report", help="只读取指定报告，不重新运行")] = None,
@@ -247,16 +272,28 @@ def replay(
 
     kan replay run.json --verify
     """
-    from kan.service.replay import replay_output
+    from kan.service.replay import read_result, replay_output
 
     try:
+        if sum([bool(page), brief or to_web, verify or definition or summary or counts_only or bool(report)]) > 1:
+            raise ValueError("分页、概览及其他输出请分别使用")
+        if not page and (offset is not None or limit is not None):
+            raise ValueError("--offset 和 --limit 需要 --page")
         raw = sys.stdin.buffer.read() if file == "-" else Path(file).read_bytes()
         record = json.loads(raw.decode("utf-8-sig"))
         if not isinstance(record, dict):
             raise ValueError("请提供完整研究结果对象")
-        output = replay_output(
-            record, verify=verify, definition=definition, report=report, summary=summary, counts_only=counts_only,
-        )
+        if page:
+            output = result_page(read_result(record), page, offset=offset or 0, limit=limit or 10)
+        elif brief or to_web:
+            result = read_result(record)
+            output = program_brief(result)
+            if to_web:
+                output["saved"] = save_local_program(result).model_dump(mode="json")
+        else:
+            output = replay_output(
+                record, verify=verify, definition=definition, report=report, summary=summary, counts_only=counts_only,
+            )
     except (UnicodeDecodeError, json.JSONDecodeError):
         message = "请提供 UTF-8 编码的完整研究结果 JSON"
     except (OSError, ValueError, RuntimeError) as exc:

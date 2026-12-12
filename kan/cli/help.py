@@ -53,7 +53,8 @@ class CatalogCommand(TyperCommand):
         lines = [
             "慢慢看 · AI 与脚本命令目录",
             "",
-            "  kan ai --format json                     读取本机命令目录",
+            "  kan ai --format json                     读取研究入口与最小示例",
+            "  kan ai --commands --format json          读取本机全部命令",
             "  kan schema --section metrics --format json  日线指标、单位与窗口",
             "  kan follow result.json --windows 1,5,20  核对原名单之后的表现",
             "  kan program --examples                   条件贡献、走势对比、因子验证与相似案例",
@@ -77,16 +78,17 @@ class CatalogCommand(TyperCommand):
 def ai(
     ctx: typer.Context,
     fmt: Annotated[CatalogFormat, typer.Option("--format")] = CatalogFormat.terminal,
+    commands: Annotated[bool, typer.Option("--commands", help="列出所有实际注册的命令及 JSON 支持")] = False,
 ) -> None:
-    """从已安装命令读取自动化目录，不调用模型。"""
+    """查看研究任务、最小示例和本机命令。"""
     if fmt is CatalogFormat.json:
-        payload = {
-            "command": "ai",
-            "package_version": __version__,
-            "program": "kan schema --section program --format json",
-            "metrics": "kan schema --section metrics --format json",
-            "commands": _catalog(ctx.find_root().command),
-        }
+        from kan.service.program_views import research_guide
+
+        payload: dict[str, object] = {"command": "ai", "package_version": __version__}
+        if commands:
+            payload["commands"] = _catalog(ctx.find_root().command)
+        else:
+            payload.update(research_guide(mcp=False))
         typer.echo(json.dumps(payload, ensure_ascii=False))
     else:
         typer.echo(ctx.get_help())

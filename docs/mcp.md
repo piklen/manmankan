@@ -6,7 +6,9 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
 
 ## 让 AI 按需查看证据
 
-`kan_program` 空参数返回目录，单独传 `{"catalog":"audit"}` 仅取该项的输入约束。用 `program` 传入定义，`report` 取一项。下例为输入示意。
+给 `kan_program` 传 `{}` 看版本和用法，将返回的 `example` 原样传回即可离线校验。单独传 `{"catalog":"audit"}` 查该项输入，其他入口有 `program`、`functions`、`examples` 及[专项名称](programs.md#一次计算按需取证)。升级后请重连 MCP 并刷新工具列表。
+
+下面的例子检查阳线样本中加上收涨条件的影响。可先在 `program` 同层加 `"view":"check"` 校验，改为 `"view":"plan"` 预检缺口。直接传以下参数会读取本机资料。程序校验失败时，按 `error.data.field` 定位问题，参照 `error.data.hint` 修正。
 
 ```json
 {
@@ -18,17 +20,32 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
     "rules": {"收涨": "日变化 > 0"},
     "paths": {"windows": [3]},
     "analysis": {"only": true, "audit": {"rules": ["收涨"]}}
-  },
-  "report": "audit"
+  }
 }
 ```
 
-其他 `report` 值见[专项报告表](programs.md#一次计算按需取证)。`analysis.only` 跳过主事件历史明细与路径汇总。`report` 限制返回内容。
+默认 `view="brief"` 返回概览，先核对实际截止日、覆盖和未知数量。示例的 `analysis.only` 跳过主事件历史明细与路径汇总。只需一次性报告时，可直接用 `view="audit"` 等专项名、`counts`、`summary` 或 `full`，这些视图不会生成临时编号。
+
+### 沿用同一次运行
+
+概览中有 `run_id` 时，把它填到以下 `kan_replay` 参数中。若 `follow_up.dynamic_trace` 为真，可临时追问被剔除、3 个交易日后仍上涨的样本，即使原程序没有写 `analysis.audit.trace`。
+
+```json
+{
+  "run_id": "<复制上次返回的 run_id>",
+  "trace": {"status": "removed", "window": 3, "outcome": "positive", "limit": 5}
+}
+```
+
+- 追溯下一页时，将返回的 `next_offset` 写入 `trace.offset`，为 `null` 时结束。查原始统计用同一编号加 `view="audit"`。追问不改原程序。
+- 查截止日代码、实际值或已保存的事件明细，用 `view="codes"`、`"current"` 或 `"events"`。此时 `offset`、`limit`、`codes` 与 `run_id` 同层。原程序启用 `analysis.only` 时没有事件明细。
+- 用户要求在网页核对时，用本机 stdio 调用 `kan_replay`，传 `run_id` 和 `send_to_web=true`。要保留刚查的反例，同次传入该 `trace`。在同一数据目录的「我的研究 → 研究程序 → 本机研究」打开。HTTP 不支持这项写入。
+- 临时编号限当前服务实例使用，有效期 30 分钟，最多保留最近 4 份，结果和追溯数组共用 128 MiB。超限时可能无法追问，具体看 `follow_up`。用 `view="forget"` 提前释放临时结果，已留给网页的记录仍保留。要跨进程复查，可用 [CLI 保存完整结果](replay.md)。
 
 | 工具 | 用途 |
 |---|---|
 | `kan_trend_program` | `source` 传趋势定义或结果，`mode: "audit"` 保留筛选前范围，[转换为程序](trend-audit.md) |
-| `kan_replay` | `record` 接收完整结果，按 `report` [读取已有证据](replay.md)。不接受路径 |
+| `kan_replay` | 用临时编号或完整 `record` 对象[读取已有证据](replay.md)，不接受路径 |
 | `kan_cohorts` | [多批名单对照](cohorts.md)，输入 `batches`。只看全期用 `counts_only`，保留逐日统计用 `summary` |
 | `kan_dossier` | [财务和事件](dossier.md)，输入 `codes` 和 `as_of`。用 `view` 选择 `full`、`latest` 或 `timeline` |
 
@@ -40,7 +57,7 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
 
 ## 逐日名单与追踪
 
-`kan_program` 的 `program.analysis.timeline` 设为 `true` 可查[每天的命中占比、名单变化和采样数](programs.md#逐日变化)。大范围先传 `counts_only: true`。要核对某日的新增组，用完整返回的 `analysis.timeline` 中同一行的 `date` 和 `codes.entered` 分别传给 `kan_follow` 的 `event_date` 和 `codes`。持续与退出组分别用 `codes.continued` 和 `codes.exited`。退出组从退出当天收盘开始观察。只有完整输出会列出各日代码。
+`kan_program` 的 `program.analysis.timeline` 设为 `true` 可查[每天的命中占比、名单变化和采样数](programs.md#逐日变化)。大范围先看概览，逐日计数用 `view="timeline"`。要核对某日的新增组，用 `view="full"` 返回的 `analysis.timeline` 中同一行的 `date` 和 `codes.entered` 分别传给 `kan_follow` 的 `event_date` 和 `codes`。持续与退出组分别用 `codes.continued` 和 `codes.exited`。退出组从退出当天收盘开始观察。只有完整输出会列出各日代码。
 
 ## 多组条件对照
 

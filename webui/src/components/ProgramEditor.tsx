@@ -302,6 +302,8 @@ export function ProgramEditor({
   freezing,
 }: Props & { onFreeze?: () => void; freezing: boolean }) {
   const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const compact = !expanded && (draft.metrics.length > 4 || draft.rules.length > 4);
   const frozen = draft.frozenScope;
   return (
     <>
@@ -381,6 +383,12 @@ export function ProgramEditor({
           />
         </label>
       </div>
+      {draft.policy === "first" && draft.event.trim() === "close > 0" && (
+        <p className="program-sampling-tip">
+          “首次满足”要求前一天明确不符合。有收盘价的股票通常不会触发，若想统计所有有行情的股票日，
+          <button type="button" className="small-link" onClick={() => update({ policy: "every" })}>改为每次满足</button>。
+        </p>
+      )}
       <details className="program-options">
         <summary>
           路径阈值与明细条数 {Number(draft.offset) > 0 && <span>跳过 {draft.offset} 条</span>}
@@ -451,7 +459,7 @@ export function ProgramEditor({
           <section>
             <h3>计算指标</h3>
             {!draft.metrics.length && <p>直接使用日线与公式。</p>}
-            {draft.metrics.map((metric, index) => (
+            {draft.metrics.slice(0, compact ? 4 : undefined).map((metric, index) => (
               <div key={index}>
                 <code>{metric.name}</code>
                 <span>{metricTitle(metric)}</span>
@@ -460,7 +468,7 @@ export function ProgramEditor({
           </section>
           <section>
             <h3>判断过程</h3>
-            {draft.rules.map(({ name, expression }, index) => (
+            {draft.rules.slice(0, compact ? 4 : undefined).map(({ name, expression }, index) => (
               <div key={index}>
                 <code>{name}</code>
                 <span>{readableFormula(expression, draft)}</span>
@@ -476,6 +484,13 @@ export function ProgramEditor({
           </section>
         </div>
       )}
+      {!editing && (draft.metrics.length > 4 || draft.rules.length > 4) && (
+        <button type="button" className="small-link program-expand" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? "收起明细" : `展开全部 ${draft.metrics.length} 个指标和 ${draft.rules.length} 个步骤`}
+        </button>
+      )}
+      <ProgramResearch draft={draft} update={update} />
       <AnalysisOptions draft={draft} update={update} />
       <details className="program-options">
         <summary><ChevronDown size={15} />研究备注与版本 {draft.note && <span>{draft.note.revision}</span>}</summary>
@@ -499,7 +514,6 @@ export function ProgramEditor({
           <button type="button" className="small-link" onClick={() => update({ note: null })}>移除研究备注</button>
         </> : <button type="button" className="small-link" onClick={() => update({ note: { question: "", revision: "1" } })}>添加研究备注</button>}
       </details>
-      <ProgramResearch draft={draft} update={update} />
     </>
   );
 }

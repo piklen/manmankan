@@ -48,8 +48,7 @@ def directory(monkeypatch):
 
 def test_full_directory_json_round_trip(directory, tmp_path):
     tool = next(t for t in server._tool_list() if t["name"] == "kan_program")
-    assert tool["inputSchema"]["properties"]["freeze_scope"]["default"] is False
-    assert "freeze_scope" in tool["description"]
+    assert "freeze_scope" in tool["inputSchema"]["properties"]["view"]["enum"]
     py = freeze_program_scope(ResearchProgram.model_validate(PROGRAM))
     frozen = _cli("-", "--freeze-scope")
     assert frozen["as_of"] == str(DAY)
@@ -58,9 +57,10 @@ def test_full_directory_json_round_trip(directory, tmp_path):
     assert members["000001"] == ["样本1", "行业甲"]
     assert members["005600"] == ["样本5600", None]
     assert ResearchProgram.model_validate(frozen).frozen_scope.members == py.frozen_scope.members
-    assert _mcp(program=frozen, check=True)["result"]["structuredContent"]["program"] == frozen
+    checked = _mcp(program=frozen, view="check")["result"]["structuredContent"]["program"]
+    assert ResearchProgram.model_validate(checked) == ResearchProgram.model_validate(frozen)
 
-    result = _mcp(program=PROGRAM, freeze_scope=True)["result"]
+    result = _mcp(program=PROGRAM, view="freeze_scope")["result"]
     payload = result["structuredContent"]
     assert payload == json.loads(result["content"][0]["text"])
     assert payload["frozen_scope"]["members"] == members
@@ -88,7 +88,7 @@ def test_freeze_after_selecting_previous_matches(directory, tmp_path):
     assert frozen["frozen_scope"]["members"] == {"000001": ["样本1", "行业甲"]}
     frozen["frozen_scope"]["members"]["000001"] = ["private-name"]
     cli = _cli("-", "--check", stdin=frozen, code=2)
-    mcp = _mcp(program=frozen, check=True)["error"]
+    mcp = _mcp(program=frozen, view="check")["error"]
     for failure in (cli, mcp):
         assert "frozen_scope.members" in str(failure)
         assert "000001" not in str(failure) and "private-name" not in str(failure)
@@ -98,12 +98,11 @@ def test_freeze_rejects_incompatible_modes_before_reading_market_data(monkeypatc
     monkeypatch.setattr(programs, "freeze_program_scope", lambda _: pytest.fail("unexpected freeze"))
     for flag in ("check", "plan", "sync", "summary", "counts_only"):
         assert not _cli("-", "--freeze-scope", "--" + flag.replace("_", "-"), code=2)["ok"]
-        assert "freeze_scope" in _mcp(program=PROGRAM, freeze_scope=True, **{flag: True})["error"]["message"]
+    assert "freeze_scope" in _mcp(program=PROGRAM, view="freeze_scope", sync=True)["error"]["message"]
     assert not _cli("--example", "peers", "--freeze-scope", code=2)["ok"]
     path = tmp_path / "events.jsonl"
     assert not _cli("-", "--freeze-scope", "--events-jsonl", str(path), code=2)["ok"]
     assert not path.exists()
-    assert "error" in _mcp(program=PROGRAM, freeze_scope="true")
 
 
 def test_directory_errors_reach_both_callers(monkeypatch):
@@ -113,4 +112,4 @@ def test_directory_errors_reach_both_callers(monkeypatch):
     monkeypatch.setattr(programs, "freeze_program_scope", missing)
     cli = _cli("-", "--freeze-scope", code=1)
     assert not cli["ok"] and "本机缺少完整上市股票名单" in str(cli)
-    assert "本机缺少完整上市股票名单" in _mcp(program=PROGRAM, freeze_scope=True)["error"]["message"]
+    assert "本机缺少完整上市股票名单" in _mcp(program=PROGRAM, view="freeze_scope")["error"]["message"]

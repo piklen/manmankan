@@ -3,20 +3,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import combinations
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+from kan.core.audit_trace import AuditSnapshot
 from kan.core.event_samples import select_events
 from kan.domain.condition_audit import (
     AuditComparison,
     AuditMode,
     AuditReport,
     AuditStats,
-    AuditTracePage,
-    AuditTraceQuery,
-    AuditTraceRow,
-    AuditTraceWindow,
     AuditWindow,
     ConditionAudit,
     RuleAudit,
@@ -102,131 +99,6 @@ def _overlap(names: list[str], passed: list[np.ndarray], unknown: list[np.ndarra
     return rows
 
 
-_Status = Literal["kept", "removed", "unknown", "unselected", "unreached"]
-_STATUSES: tuple[_Status, ...] = ("unselected", "unreached", "kept", "removed", "unknown")
-
-
-def _trace_reason(
-    panel: ProgramPanel, matches: np.ndarray, i: int | None, j: int, status: _Status, in_scope: bool,
-) -> str | None:
-    if status == "unreached":
-        return "未通过进入这一步所需的其他条件，或其状态未知"
-    if status != "unselected":
-        return None
-    if not in_scope or i is None:
-        return "当日不在研究范围内"
-    if not panel.eligible[j]:
-        return "不在指定入样日期内"
-    if not np.isfinite(matches[i, j]):
-        return "基础事件未知，请核对行情、指标窗口和参照范围"
-    if matches[i, j] == 0:
-        return "基础事件不成立"
-    if panel.program.sample_policy == "first":
-        if j == 0 or not np.isfinite(matches[i, j - 1]):
-            return "前一交易日无法判断，不能确认首次满足"
-        return "前一交易日已经满足，未重复采样"
-    return "位于同一股票前次入样的不重叠窗口内"
-
-
-def _row(
-    panel: ProgramPanel, matches: np.ndarray, rules: list[str], symbol: str, i: int | None, j: int,
-    status: _Status, windows: list[int],
-) -> AuditTraceRow:
-    point = panel.points[j]
-    in_scope = i is not None and (panel.active is None or bool(panel.active[i, j]))
-    sampled = status != "unselected"
-    name = industry = matched = None
-    values: dict[str, float | bool | None] = {}
-    counts: dict[str, int] = {}
-    paths = []
-    if in_scope and i is not None:
-        name = panel.history.names[i, j] if panel.history else panel.members[i][1]
-        industry = panel._industry(i, j)
-        if np.isfinite(matches[i, j]):
-            matched = bool(matches[i, j])
-        values = panel._values(i, j)
-        for key in ("open", "high", "low", "close", "volume"):
-            x = panel.values[key][i, j]
-            values[key] = float(x) if np.isfinite(x) else None
-        counts = {key: int(sizes[i, j]) for key, sizes in panel.counts.items()}
-        if sampled:
-            for n in windows:
-                path = panel.forward(n)
-                col = j - path.start
-                paths.append(AuditTraceWindow(
-                    window=n,
-                    status="complete" if path.complete[i, col] else "pending" if path.pending[i, col] else "missing",
-                    return_pct=float(path.returns[i, col]) if path.complete[i, col] else None,
-                ))
-    return AuditTraceRow(
-        symbol=symbol, date=point, name=name, industry=industry, in_scope=in_scope,
-        eligible=bool(panel.eligible[j]), matched=matched, sampled=sampled, status=status,
-        reason=_trace_reason(panel, matches, i, j, status, in_scope),
-        failed=[key for key in rules if values.get(key) is False],
-        unknown=[key for key in rules if in_scope and values[key] is None],
-        values=values, peer_counts=counts, windows=paths,
-    )
-
-
-def _trace(
-    panel: ProgramPanel, matches: np.ndarray, rules: list[str], query: AuditTraceQuery,
-    selected: np.ndarray, groups: _Groups,
-) -> AuditTracePage:
-    """只筛展示行，不让反例查询、指定代码或分页影响研究范围、采样与统计。"""
-    dates = set(query.dates)
-    start_index = max(0, len(panel.points) - panel.program.lookback_days)
-    date_indices = [
-        j for j in reversed(range(start_index, len(panel.points))) if not dates or panel.points[j] in dates
-    ]
-    by_code = {code: i for i, (code, _) in enumerate(panel.members)}
-    symbols = sorted(query.codes) if query.codes else list(by_code)
-    # 指定代码时，显式保留范围外及基础事件未入样的股票日。
-    indices = np.array([by_code.get(symbol, -1) for symbol in symbols], dtype=int)
-    status = np.zeros(selected.shape, dtype=np.int8)
-    status[selected] = np.select([groups.kept, groups.removed, groups.unknown], [2, 3, 4], default=1)
-    counted = np.zeros(len(_STATUSES), dtype=bool)
-    if query.status == "all":
-        counted[:] = True
-        if not query.codes:
-            counted[:2] = False
-    else:
-        counted[_STATUSES.index(query.status)] = True
-    if query.outcome:
-        counted[0] = False
-    windows = panel.program.paths.windows if panel.program.paths else []
-    if query.window:
-        windows = [query.window]
-
-    rows: list[AuditTraceRow] = []
-    total = 0
-    present = indices >= 0
-    for j in date_indices:
-        decisions = np.zeros(len(indices), dtype=np.int8)
-        decisions[present] = status[indices[present], j]
-        show = counted[decisions]
-        if query.outcome and query.window and show.any():
-            path = panel.forward(query.window)
-            outcome = query.outcome
-            values = path.returns[:, j - path.start]
-            if outcome == "positive":
-                condition = values > 0
-            elif outcome == "negative":
-                condition = values < 0
-            elif outcome == "flat":
-                condition = values == 0
-            else:
-                condition = getattr(path, outcome)[:, j - path.start]
-            show[present] &= condition[indices[present]]
-        picks = np.flatnonzero(show)
-        start = max(0, query.offset - total)
-        total += len(picks)
-        for k in picks[start:start + query.limit - len(rows)]:
-            rows.append(_row(
-                panel, matches, rules, symbols[k], by_code.get(symbols[k]), j, _STATUSES[decisions[k]], windows,
-            ))
-    return AuditTracePage(total=total, offset=query.offset, truncated=total > len(rows), rows=rows)
-
-
 def audit_conditions(
     panel: ProgramPanel, matches: np.ndarray, options: ConditionAudit, *, selected: np.ndarray | None = None,
 ) -> AuditReport:
@@ -252,13 +124,9 @@ def audit_conditions(
 
     base = np.ones_like(unmet, dtype=bool)
     all_rules = _Groups.split(base, unmet == 0, any_unknown)
-    trace_groups = all_rules
 
     def contrast(k: int, mode: AuditMode, pool: np.ndarray) -> AuditComparison:
-        nonlocal trace_groups
         groups = _Groups.split(pool, passed[k], unknown[k])
-        if options.trace and options.trace.rule == options.rules[k] and options.trace.mode == mode:
-            trace_groups = groups
         return _compare(groups, windows if options.detail in ("all", mode) else [])
 
     prefix = base.copy()
@@ -274,5 +142,5 @@ def audit_conditions(
     return AuditReport(
         overall=_compare(all_rules, windows), rules=rows,
         pairs=_overlap(options.rules, passed, unknown) if options.pairs else [],
-        trace=_trace(panel, matches, options.rules, options.trace, selected, trace_groups) if options.trace else None,
+        trace=AuditSnapshot.view(panel, matches, selected, options.rules).query(options.trace) if options.trace else None,
     )

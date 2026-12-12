@@ -138,7 +138,7 @@ def test_find_help_fast_registration_skips_completion_env(
 
 def test_ai_directory_lists_registered_commands_and_json_support():
     runner = CliRunner()
-    catalog = runner.invoke(app, ["ai", "--format", "json"])
+    catalog = runner.invoke(app, ["ai", "--commands", "--format", "json"])
     assert catalog.exit_code == 0, catalog.output
     payload = json.loads(catalog.stdout)
     assert payload["command"] == "ai"

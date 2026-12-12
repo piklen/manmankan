@@ -40,13 +40,13 @@ kan program audit.json > audit-result.json
 
 给 AI 分步读取时，`--report audit` 取条件统计，`--report trace` 单取追溯页，二者都带上日期、覆盖和警告。要同时看其他分析的汇总可用 `--counts-only`，此时不含逐股追溯，也不能与 `--report trace` 合用。
 
-用 MCP `kan_program` 时把同一对象传给 `program`，另传 `report: "audit"` 或 `report: "trace"`。Python 使用 `kan.api.ResearchProgram` 和 `run_program`。完整运行返回 `analysis.audit.trace` 的指定证据。不需要主事件路径明细、模拟或独立对照时，可像示例一样启用 `analysis.only`。未声明 `paths` 时仅统计条件分组，无法按之后的表现查反例。
+用 MCP `kan_program` 时把同一对象传给 `program`，默认返回概览。只想读取一项时另传 `view="audit"` 或 `view="trace"`。Python 使用 `kan.api.ResearchProgram` 和 `run_program`。完整运行返回 `analysis.audit.trace` 的指定证据。不需要主事件路径明细、模拟或独立对照时，可像示例一样启用 `analysis.only`。未声明 `paths` 时仅统计条件分组，无法按之后的表现查反例。
 
 ## 先固定分母
 
 - `audit.rules` 可引用 1–32 个不同的命名布尔步骤。想知道收涨的影响时，基础事件要在检查收涨**之前**确定。若在 `event` 里已经要求收涨，入样时已经排除了未收涨的股票日。
 - 按主程序的 `sample_policy` 和 `analysis.sample_dates` 一次性采样。默认 `first` 只采基础事件首次成立，用 `every` 逐日入样，用 `non_overlapping` 在基础事件之间留出最长路径窗口。增加、移除、调换审查条件都不会重新选取事件日期。若想让两个定义分别判断首次成立，另用 `analysis.compare`。
-- `analysis.audit.overall.total` 与 `coverage.events` 相等。一个股票日算一次，同一股票可以出现多次。主结果的 `matched_codes` 仍是截止日符合**基础事件**的代码。参数实验和审查同时使用时，审查使用第一组参数。
+- `analysis.audit.overall.total` 与 `coverage.events` 相等。一个股票日算一次，同一股票可以出现多次。完整结果和摘要的 `matched_codes` 是截止日符合**基础事件**的代码。参数实验和审查同时使用时，审查使用第一组参数。
 - `overall` 同时要求全部审查条件成立。可判断且全部通过记作 `kept`，可判断且有条件未通过记作 `removed`。任意一项未知都单列为 `unknown`，即使另一项已明确不通过。三者之和为 `total`。
 
 ## 三种逐项对照
@@ -77,7 +77,9 @@ kan program audit.json > audit-result.json
 
 ## 查反例和排查某只股票
 
-只有显式传入 `trace` 才生成明细。`trace: {}` 返回基础事件在合取所有审查条件后的分组，按日期倒序、代码升序。默认 `offset: 0`、`limit: 25`，单页最多 500 行，页内 `total` 是符合追溯查询的全部数量。追溯过滤和分页只影响明细，主事件及各组统计不变。
+使用 MCP 时，若概览的 `follow_up.dynamic_trace` 为真，可以在 [kan_replay](mcp.md#沿用同一次运行) 中传 `run_id` 和 `trace`，不必事先选好反例。追问默认取 5 条。保存到文件的结果只能回看当时生成的明细。
+
+程序中显式传入 `analysis.audit.trace` 才生成对应明细。`trace: {}` 返回基础事件在合取所有审查条件后的分组，按日期倒序、代码升序。默认 `offset: 0`、`limit: 25`，单页最多 500 行，页内 `total` 是符合追溯查询的全部数量。追溯过滤和分页只影响明细，主事件及各组统计不变。
 
 - 示例的 `trace` 只查缩量成立、收涨未通过、三日后收盘涨幅为正的历史样本。将 `status` 改为 `kept`，`outcome` 改为 `negative`，可查保留后下跌的事件。
 - `rule` 选择待核对的一项，`mode` 选择上面的三种视角之一，默认 `standalone`。省略 `rule` 时看所有条件合取。`status` 可选 `all`、`kept`、`removed` 或 `unknown`。`window` 须来自 `paths.windows`。`outcome` 按该窗口过滤 `positive`、`flat`、`negative`、`pending` 或 `missing`。

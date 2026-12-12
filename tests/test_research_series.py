@@ -131,8 +131,8 @@ def test_preflight_uses_filtered_members_and_excludes_unneeded_history(monkeypat
 def test_cli_mcp_series_preflight_and_partial_report_agree(prices):
     request = query()
     for args, fields in [
-        (["--plan"], {"plan": True}),
-        (["--report", "factors", "--counts-only"], {"report": "factors", "counts_only": True}),
+        (["--plan"], {"view": "plan"}),
+        (["--report", "factors"], {"view": "factors"}),
     ]:
         cli = CliRunner().invoke(app, ["program", "-", *args], input=request.model_dump_json())
         assert cli.exit_code == 0

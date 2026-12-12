@@ -86,10 +86,11 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
         },
         {
             "name": "ai",
-            "purpose": "Read the installed command tree. json_option indicates support for --format json.",
+            "purpose": "查看研究入口、离线示例及本机命令。",
             "formats": ["terminal", "json"],
-            "success_keys": ["command", "package_version", "commands"],
-            "examples": ["kan ai --format json"],
+            "success_keys": ["command", "package_version", "example", "analysis", "tasks", "next"],
+            "examples": ["kan ai --format json", "kan ai --commands --format json"],
+            "notes": ["加 --commands 改为返回 commands 列表，json_option 表示是否支持 --format json。"],
         },
         {
             "name": "discover",
@@ -162,7 +163,8 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             "purpose": "从已有完整研究结果提取单项报告、研究程序或用本机资料复算。",
             "formats": ["json"],
             "success_keys": ["as_of", "coverage", "program_sha256", "result_sha256"],
-            "examples": ["kan replay run.json --verify", "kan replay run.json --report trace", "kan replay run.json --program"],
+            "examples": ["kan replay run.json --verify", "kan replay run.json --report trace", "kan replay run.json --program",
+                         "kan replay run.json --page codes --limit 5", "kan replay run.json --to-web"],
             "notes": ["默认只读文件，只有 --verify 会读取本机行情。"],
         },
         {
@@ -187,6 +189,7 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             "formats": ["json"],
             "success_keys": ["as_of", "first_date", "coverage", "summaries", "warnings"],
             "examples": ["kan program --examples", "kan program --example pullback --event 'then(breakout, pullback, 5)' | kan program - --check",
+                         "kan program study.json --brief --save-run run.json", "kan program study.json --to-web",
                          "kan program study.json --counts-only", "kan program study.json --summary",
                          "kan program study.json --plan", "kan program study.json --freeze-scope > fixed.json",
                          "kan program study.json --events-jsonl events.jsonl --summary",

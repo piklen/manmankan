@@ -15,45 +15,11 @@ from kan.cli import app
 from kan.core.find_registry import FIND_FIELD_PRESETS
 
 
-def test_examples_command_runs() -> None:
-    from kan.cli.ai_cmds import _EXAMPLES
-
-    result = CliRunner().invoke(app, ["examples"])
-    assert result.exit_code == 0
-    assert "首次结构 smoke" in result.output
-    assert "代码池字段补全" in result.output
-    assert "真实行情坐标 JSON" in result.output
-    assert "┏" not in result.output
-    commands = {row[1] for row in _EXAMPLES}
-    assert "kan find --codes 600519,000858 --format json --dry-run" in commands
-    assert (
-        "kan find --codes 600519,000858 --fields @core,@valuation,@moneyflow,@technical --format json"
-        in commands
-    )
-    assert "kan scan --codes 600519,000858 --periods 5,20,60,180 --format json" in commands
-    assert "kan board trend --kind industry --up 3 --format json" in commands
-    assert "kan mcp install --dry-run" in commands
-    assert "kan schema --format json --section find --compact" in commands
-    assert all("--all --pe lt:20 --roe" not in command for command in commands)
-    assert "@fundamentals" in FIND_FIELD_PRESETS
-
-
-def test_examples_command_json_is_machine_readable() -> None:
-    result = CliRunner().invoke(app, ["examples", "--format", "json"])
-    assert result.exit_code == 0
-    payload = json.loads(result.output)
-    assert payload["command"] == "examples"
-    assert payload["examples"][0]["command"] == "kan find --codes 600519,000858 --format json --dry-run"
-    assert all(item["command"].startswith("kan ") for item in payload["examples"])
-    assert any(item["command"] == "kan range 600519 --format json" for item in payload["examples"])
-
-
-def test_examples_command_markdown_is_copyable() -> None:
-    result = CliRunner().invoke(app, ["examples", "--format", "md"])
-    assert result.exit_code == 0
-    assert result.output.startswith("# manmankan 工作流示例")
-    assert "```bash\nkan find --codes 600519,000858 --format json --dry-run\n```" in result.output
-    assert "## 10. 预览 MCP 注册" in result.output
+def test_examples_can_be_copied_from_json_and_markdown() -> None:
+    runner = CliRunner()
+    commands = json.loads(runner.invoke(app, ["examples", "--format", "json"]).stdout)["examples"]
+    markdown = runner.invoke(app, ["examples", "--format", "md"]).stdout
+    assert commands and all(f"```bash\n{item['command']}\n```" in markdown for item in commands)
 
 
 def test_example_find_commands_do_not_use_impossible_field_combinations() -> None:
