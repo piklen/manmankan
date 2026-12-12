@@ -14,11 +14,21 @@ import {
 } from "./study";
 
 export const DAY_OPERATORS = { gte: "至少", eq: "恰好", lte: "最多" } as const;
+export type Board = NonNullable<TrendSearchQuery["boards"]>[number];
+export const BOARD_LABELS: Record<Board, string> = {
+  main: "主板",
+  chinext: "创业板",
+  star: "科创板",
+  bse: "北交所",
+};
+export type ColumnDraft = { field: StudyCondition["field"]; window: string };
 export type ScreenerDraft = {
   literal?: boolean;
   universe: StudyQuery["universe"];
   codes: string;
   industries: string;
+  boards: Board[];
+  columns: ColumnDraft[];
   excludeSt: boolean;
   asOf: string;
   compareMode: "none" | "previous_session" | "date";
@@ -32,6 +42,8 @@ export const blankScreenDraft = (): ScreenerDraft => ({
   universe: "all",
   codes: "",
   industries: "",
+  boards: [],
+  columns: [],
   excludeSt: false,
   asOf: "",
   compareMode: "none",
@@ -74,6 +86,16 @@ export function blankCondition(
   };
 }
 
+function windowError({ field, window }: ColumnDraft): string | null {
+  if (!FIELDS[field].window) return null;
+  const days = Number(window);
+  if (!Number.isInteger(days) || days < 2 || days > 360)
+    return "窗口请填写 2–360 个交易日。";
+  return field === "return_ex_top2_pct" && days < 3
+    ? "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。"
+    : null;
+}
+
 export function conditionInputError(
   conditions: ConditionDraft[],
   literal = false,
@@ -87,16 +109,8 @@ export function conditionInputError(
       return "请选择明确的波段结构或方向。";
     if (!item.value.trim() || !Number.isFinite(Number(item.value)))
       return "请填写每个条件的数值。";
-    if (
-      FIELDS[item.field].window &&
-      (!item.window.trim() ||
-        !Number.isInteger(Number(item.window)) ||
-        Number(item.window) < 2 ||
-        Number(item.window) > 360)
-    )
-      return "窗口请填写 2–360 个交易日。";
-    if (item.field === "return_ex_top2_pct" && Number(item.window) < 3)
-      return "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。";
+    const error = windowError({ field: item.field, window: item.window });
+    if (error) return error;
     // 外部条件逐条照原数值比较，包含“恰好 0 天”等明确指定的边界。
     if (literal) continue;
     const value = Number(item.value);
@@ -191,7 +205,18 @@ export function screenInputError(
       parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code)))
   )
     return "请填写至少一个 6 位股票代码。";
-  const swingError = swingInputError(draft.conditions, draft.swingReversal);
+  const seen = new Set<string>();
+  for (const column of draft.columns) {
+    const error = windowError(column);
+    if (error) return `展示列 · ${FIELDS[column.field].label} · ${error}`;
+    const key = `${column.field}.${Number(column.window)}`;
+    if (seen.has(key)) return "展示列重复，请调整窗口或移除重复列。";
+    seen.add(key);
+  }
+  const swingError = swingInputError(
+    [...draft.conditions, ...draft.columns],
+    draft.swingReversal,
+  );
   if (swingError) return swingError;
   const comparisonError = comparisonInputError(draft);
   if (comparisonError) return comparisonError;
@@ -214,10 +239,17 @@ export function screenDraftToQuery(
   const reversal = Number(draft.swingReversal);
   const keepScale =
     literal ||
-    draft.conditions.some((item) => item.field && SWING_FIELDS.has(item.field));
+    [...draft.conditions, ...draft.columns].some(
+      (item) => item.field && SWING_FIELDS.has(item.field),
+    );
   return {
     universe: draft.universe,
     codes: draft.universe === "codes" ? parseCodes(draft.codes) : [],
+    boards: draft.boards,
+    columns: draft.columns.map(({ field, window }) => ({
+      field,
+      window: FIELDS[field].window ? Number(window) : null,
+    })),
     industries: [
       ...new Set(
         draft.industries
@@ -253,6 +285,11 @@ export function screenQueryToDraft(
     universe: query.universe,
     codes: (query.codes ?? []).join(", "),
     industries: (query.industries ?? []).join("、"),
+    boards: query.boards ?? [],
+    columns: (query.columns ?? []).map(({ field, window }) => ({
+      field,
+      window: window ? String(window) : "",
+    })),
     excludeSt: Boolean(query.exclude_st),
     asOf: query.as_of ?? "",
     compareMode: !query.compare_to
@@ -276,7 +313,9 @@ export function historicalQuery(
   title: string,
 ): StudyQuery {
   const scoped = Boolean(
-    result.query.industries?.length || result.query.exclude_st,
+    result.query.industries?.length ||
+      result.query.boards?.length ||
+      result.query.exclude_st,
   );
   return {
     title,

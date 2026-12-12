@@ -493,6 +493,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trends/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Trends
+         * @description 校验下载的结果，返回可编辑的名单，不读取行情或自动运行。
+         */
+        post: operations["recheck_trends_api_v1_trends_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trends/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Trends
+         * @description 用户主动请求时，按两日条件和展示列补齐本机资料。
+         */
+        post: operations["sync_trends_api_v1_trends_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trends/search": {
         parameters: {
             query?: never;
@@ -990,6 +1030,11 @@ export interface components {
             /** Industries */
             industries?: string[];
             /**
+             * Boards
+             * @description 按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所
+             */
+            boards?: ("main" | "chinext" | "star" | "bse")[];
+            /**
              * Exclude St
              * @description 按当前上市简称排除 ST、*ST 与退市标记
              * @default false
@@ -1434,13 +1479,28 @@ export interface components {
             /** Matched */
             matched?: boolean | null;
         };
+        /**
+         * StudyColumn
+         * @description 只取指标值时不需要给它虚设一个筛选阈值。
+         */
+        StudyColumn: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            /** Window */
+            window?: number | null;
+        };
         /** StudyCondition */
         StudyCondition: {
             /**
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            /** Window */
+            window?: number | null;
             /**
              * Operator
              * @enum {string}
@@ -1448,8 +1508,6 @@ export interface components {
             operator: "gt" | "gte" | "lt" | "lte" | "eq";
             /** Value */
             value: number;
-            /** Window */
-            window?: number | null;
         };
         /** StudyCoverage */
         StudyCoverage: {
@@ -2081,6 +2139,11 @@ export interface components {
             /** Industries */
             industries?: string[];
             /**
+             * Boards
+             * @description 按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所
+             */
+            boards?: ("main" | "chinext" | "star" | "bse")[];
+            /**
              * Exclude St
              * @description 按当前上市简称排除 ST、*ST 与退市标记
              * @default false
@@ -2097,6 +2160,11 @@ export interface components {
             swing_reversal_pct: number;
             /** Conditions */
             conditions?: components["schemas"]["StudyCondition"][];
+            /**
+             * Columns
+             * @description 只补充展示指标，不作为筛选条件，缺值仍保留该股
+             */
+            columns?: components["schemas"]["StudyColumn"][];
             reference?: components["schemas"]["StudyReference"] | null;
         };
         /** TrendSearchResult */
@@ -2198,6 +2266,84 @@ export interface components {
             base_date: string;
             /** Return Pct */
             return_pct: number;
+        };
+        /** TrendSummary */
+        TrendSummary: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            coverage: components["schemas"]["TrendSearchCoverage"];
+            /** Common Data Date */
+            common_data_date: string | null;
+            /** Common Data Count */
+            common_data_count: number;
+            /** Missing Reasons */
+            missing_reasons: {
+                [key: string]: number;
+            };
+            /** Column Missing */
+            column_missing: {
+                [key: string]: number;
+            };
+            comparison: components["schemas"]["TrendSummaryComparison"] | null;
+            /** Warnings */
+            warnings: string[];
+            query: components["schemas"]["TrendSearchQuery"];
+            /** Matched Codes */
+            matched_codes: string[];
+            /** Rows */
+            rows: components["schemas"]["TrendSummaryRow"][];
+        };
+        /** TrendSummaryComparison */
+        TrendSummaryComparison: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            coverage: components["schemas"]["TrendComparisonCoverage"];
+            /** Entered Codes */
+            entered_codes: string[];
+            /** Continued Codes */
+            continued_codes: string[];
+            /** Exited Codes */
+            exited_codes: string[];
+        };
+        /** TrendSummaryRow */
+        TrendSummaryRow: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /** Close */
+            close: number;
+            /** Change Pct */
+            change_pct: number | null;
+            current_segment: components["schemas"]["TrendSegment"] | null;
+            /** Values */
+            values: {
+                [key: string]: number | null;
+            };
+            /** Lower Bounds */
+            lower_bounds: string[];
+        };
+        /** TrendSyncResult */
+        TrendSyncResult: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Sessions */
+            sessions: number;
+            /** Fetched */
+            fetched: number;
+            /** Existing */
+            existing: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -3198,12 +3344,79 @@ export interface operations {
             };
         };
     };
+    recheck_trends_api_v1_trends_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrendSummary"] | components["schemas"]["TrendSearchResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendSearchQuery"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_trends_api_v1_trends_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrendSearchQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendSyncResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     browse_trends_api_v1_trends_search_get: {
         parameters: {
             query?: {
                 universe?: "all" | "personal" | "codes";
                 codes?: string[] | null;
                 industries?: string[] | null;
+                boards?: ("main" | "chinext" | "star" | "bse")[] | null;
                 as_of?: string | null;
                 exclude_st?: boolean;
                 compare_to?: "previous_session" | string | null;

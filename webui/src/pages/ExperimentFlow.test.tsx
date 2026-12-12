@@ -149,18 +149,29 @@ it("edits a duplicate without modifying the AI request, explains disagreement, a
 });
 it("validates imported conditions before showing them and never executes on import", async () => {
   const run = vi.spyOn(api, "runExperiment");
-  const validate = vi
-    .spyOn(api, "validateExperiment")
-    .mockResolvedValue({
-      ...request,
-      variants: [{ name: "新问题", conditions: [rule] }],
-    });
+  const validate = vi.spyOn(api, "validateExperiment").mockResolvedValue({
+    ...request,
+    boards: ["star", "bse"],
+    variants: [{ name: "新问题", conditions: [rule] }],
+  });
   mount();
   const input = await screen.findByLabelText("选择条件文件");
   fireEvent.change(input, {
     target: { files: [{ text: async () => JSON.stringify(request) }] },
   });
   expect(await screen.findByDisplayValue("新问题")).toBeVisible();
+  fireEvent.click(screen.getByText("范围与日期"));
+  expect(screen.getByRole("button", { name: "科创板" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "北交所" }));
+  const href = document.querySelector<HTMLAnchorElement>(
+    "a[download='experiment.json']",
+  )!.href;
+  expect(JSON.parse(decodeURIComponent(href.split(",")[1]!)).boards).toEqual([
+    "star",
+  ]);
   expect(validate).toHaveBeenCalledWith(request);
   expect(run).not.toHaveBeenCalled();
 });

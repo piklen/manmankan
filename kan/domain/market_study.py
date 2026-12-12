@@ -12,6 +12,7 @@ StudyField = Literal[
     "up_days", "down_days", "bull_days", "bear_days", "joint_up_days",
     "previous_up_days", "previous_down_days", "rising_days", "falling_days",
     "volume_ratio", "shape_distance",
+    "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct",
     "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
     "bull_count", "bear_count", "candle_balance", "trend_slope", "trend_efficiency",
     "swing_structure", "swing_direction", "swing_count",
@@ -22,16 +23,17 @@ class StudyModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
-class StudyCondition(StudyModel):
+class StudyColumn(StudyModel):
+    """只取指标值时不需要给它虚设一个筛选阈值。"""
+
     field: StudyField
-    operator: Literal["gt", "gte", "lt", "lte", "eq"]
-    value: float
     window: int | None = Field(default=None, ge=2, le=360)
 
     @model_validator(mode="after")
-    def window_matches_field(self) -> StudyCondition:
+    def window_matches_field(self) -> StudyColumn:
         needs_window = self.field in {
             "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
+            "turnover_sum_pct", "turnover_mean_pct",
             "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance",
             "trend_slope", "trend_efficiency", "swing_structure", "swing_direction", "swing_count",
             "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
@@ -40,8 +42,6 @@ class StudyCondition(StudyModel):
             raise ValueError("区间指标与波段因子必须指定窗口；当日指标和连续段不使用窗口")
         if self.field == "return_ex_top2_pct" and self.window is not None and self.window < 3:
             raise ValueError("剔除涨幅最大两日后的区间涨跌需要至少 3 个交易日")
-        if self.field in {"swing_structure", "swing_direction"} and (self.operator != "eq" or self.value not in {-1, 0, 1}):
-            raise ValueError("波段结构与方向使用等于比较：-1、0 或 1")
         return self
 
     @property
@@ -54,9 +54,20 @@ class StudyCondition(StudyModel):
         window = self.window or 1
         if self.field == "min_segment_return_pct":
             return 3 * window + 1
-        if self.field == "ma_bias_pct":
+        if self.field in {"ma_bias_pct", "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct"}:
             return window
         return window + 1
+
+
+class StudyCondition(StudyColumn):
+    operator: Literal["gt", "gte", "lt", "lte", "eq"]
+    value: float
+
+    @model_validator(mode="after")
+    def validate_swing(self) -> StudyCondition:
+        if self.field in {"swing_structure", "swing_direction"} and (self.operator != "eq" or self.value not in {-1, 0, 1}):
+            raise ValueError("波段结构与方向使用等于比较：-1、0 或 1")
+        return self
 
 
 class StudyReference(StudyModel):

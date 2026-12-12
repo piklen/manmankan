@@ -2,6 +2,25 @@
 
 先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
 
+## 接着上次的结果筛
+
+先用 `kan study catalog` 读取指标、单位和是否需要窗口，命令默认输出 JSON。以下是一次历史查询的语法示例，需本机有对应交易日资料。首条命令限定主板和创业板，限制总市值，附带当日换手率与五日合计换手率。第二条只在首条的命中名单中检查新一天的条件。
+
+```bash
+kan trend --universe all --board main,chinext --as-of 2026-11-03 \
+  --up-days 2 --where market_cap_yi:gt:50 \
+  --show turnover_rate,turnover_sum_pct:5 --summary > first.json
+
+kan trend --from-result first.json --as-of 2026-11-04 \
+  --joint-up-days 1 --where turnover_rate:lte:3 --summary
+```
+
+- 大范围先用 `--counts-only`。需要复筛或查看每只的实际值，用 `--summary`。需要图证、原始范围及逐股缺口，用 `--format json`。计数模式优先级最高，不返回代码，无法充当复筛文件。
+- 结果文件可来自网页「下载结果」或 CLI。管道可用 `--from-result -`。只继承命中代码，无命中会停止。命令行未给日期时使用最近收盘，网页导入会预填原收盘日并等待确认。同一日追加限制也要明确传原日期。需要放宽旧条件或找当时被排除的股票时，请回到原始范围。
+- 「加一列」用 `--show`，保留空值。用 `column_missing` 看命中股票中的缺值数，筛选条件的缺口另见 `coverage.missing`。连续段累计涨跌幅见 `rows[].current_segment.return_pct`，同时核对方向、起始基日和 `bound`。
+- MCP `kan_trend` 对应 `boards: ["main","chinext"]`、`columns: [{"field":"turnover_rate"},{"field":"turnover_sum_pct","window":5}]`、`counts_only: true` 或 `summary: true`。复筛把上次 `matched_codes` 原样放入 `codes`。勿把空名单替换为全市场。
+- 没有对应日期的行情时按用户要求显式加 `--sync`（MCP 用 `sync: true`）。`trend` 与 `experiment` 均支持。仅查询时不补行情。对照两套定义时应保留原始范围。
+
 ## 多组条件对照
 
 例如用户问“20 日上涨的股票，去掉最高两天的影响后，还有哪些符合？与前一天相比呢？”把同一范围、日期和两种定义一起传入。下方数值仅演示这个问题，可保存为 `request.json`。

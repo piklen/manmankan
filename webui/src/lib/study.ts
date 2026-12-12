@@ -145,6 +145,22 @@ export const FIELDS: Record<
     window: true,
     detail: "当日成交量除以前N个交易日的平均成交量",
   },
+  market_cap_yi: {
+    label: "总市值", unit: "亿元",
+    detail: "截止日收盘时的股票总市值，单位为亿元",
+  },
+  turnover_rate: {
+    label: "当日换手率", unit: "%",
+    detail: "截止日的换手率，填写百分数",
+  },
+  turnover_mean_pct: {
+    label: "平均换手率", unit: "%", window: true,
+    detail: "含截止日的最近 N 个交易日换手率的算术平均",
+  },
+  turnover_sum_pct: {
+    label: "合计换手率", unit: "%", window: true,
+    detail: "含截止日的最近 N 个交易日的换手率之和",
+  },
 };
 export const OPERATORS: Record<StudyCondition["operator"], string> = {
   gte: "不低于",
@@ -189,7 +205,7 @@ export const fieldValue = (field: StudyCondition["field"], value: number | null 
     Math.sign(Number(formatted.replaceAll(",", "")) - threshold) !== Math.sign(value - threshold));
   return (exact ? String(value) : formatted) + unit;
 };
-export const conditionLabel = (condition: StudyCondition) =>
+export const conditionLabel = (condition: Pick<StudyCondition, "field" | "window">) =>
   `${condition.window ? `${condition.window}日` : ""}${FIELDS[condition.field].label}`;
 export const conditionText = (condition: StudyCondition) =>
   `${conditionLabel(condition)} ${OP_SYMBOLS[condition.operator]} ${fieldValue(condition.field, condition.value, condition.value)}`;
@@ -255,7 +271,7 @@ export const queryToDraft = (query: StudyQuery): StudyDraft => ({
   })),
 });
 
-export function swingInputError(conditions: ConditionDraft[], reversal: string): string | null {
+export function swingInputError(conditions: Pick<ConditionDraft, "field">[], reversal: string): string | null {
   if (!conditions.some((condition) => condition.field && SWING_FIELDS.has(condition.field))) return null;
   return !reversal.trim() || !Number.isFinite(Number(reversal)) || Number(reversal) <= 0 || Number(reversal) >= 100
     ? "转折确认幅度需要大于 0%、小于 100%。" : null;

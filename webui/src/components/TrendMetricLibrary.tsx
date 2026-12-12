@@ -1,6 +1,7 @@
 import { Plus, Search, X } from "lucide-react";
 import { useState } from "react";
-import type { StudyCondition } from "../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { api, type StudyCondition } from "../api/client";
 import { FIELDS } from "../lib/study";
 
 type Field = StudyCondition["field"];
@@ -53,6 +54,15 @@ const sections: { name: string; metrics: Metric[] }[] = [
     ],
   },
   {
+    name: "市值与换手",
+    metrics: [
+      metric("market_cap_yi", "截止日收盘总市值，单位为亿元"),
+      metric("turnover_rate", "截止日的换手率"),
+      metric("turnover_mean_pct", "区间内每天的平均换手率"),
+      metric("turnover_sum_pct", "区间内各交易日换手率之和"),
+    ],
+  },
+  {
     name: "波段与形态",
     metrics: [
       metric("swing_structure", "已确认的波峰和波谷怎样变化"),
@@ -91,6 +101,13 @@ export function TrendMetricLibrary({
 }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(sections[0]!);
+  const { data: catalog } = useQuery({
+    queryKey: ["study-catalog"],
+    queryFn: api.studyCatalog,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const fields = new Map(catalog?.map((item) => [item.field, item]));
   const keyword = search.trim().toLowerCase();
   const matches = keyword
     ? sections.flatMap((section) =>
@@ -99,7 +116,11 @@ export function TrendMetricLibrary({
             section.name,
             item.name,
             item.note,
-            ...item.fields.map((field) => FIELDS[field].label),
+            ...item.fields.flatMap((field) => [
+              field,
+              FIELDS[field].label,
+              fields.get(field)?.label,
+            ]),
           ]
             .join(" ")
             .toLowerCase()
@@ -107,9 +128,13 @@ export function TrendMetricLibrary({
         ),
       )
     : category.metrics;
-  const visible = excludeReference
-    ? matches.filter((metric) => !metric.fields.includes("shape_distance"))
-    : matches;
+  const visible = matches.filter((metric) =>
+    metric.fields.every(
+      (field) =>
+        (!excludeReference || field !== "shape_distance") &&
+        (!fields.size || fields.has(field)),
+    ),
+  );
 
   return (
     <section className="metric-library" aria-label="选择指标">

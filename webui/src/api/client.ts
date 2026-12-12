@@ -163,6 +163,16 @@ export const api = {
       method: "POST",
       body: body(query),
     }),
+  recheckTrend: (value: unknown) =>
+    request<TrendSearchQuery>("/api/v1/trends/recheck", {
+      method: "POST",
+      body: body(value),
+    }),
+  syncTrend: (query: TrendSearchQuery) =>
+    request<components["schemas"]["TrendSyncResult"]>(
+      "/api/v1/trends/sync",
+      { method: "POST", body: body(query) },
+    ),
   trendEvidence: (query: TrendSearchQuery, symbol: string, at?: string) =>
     request<TrendSearchEvidence>("/api/v1/trends/search/evidence", {
       method: "POST",

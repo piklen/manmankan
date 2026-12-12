@@ -131,6 +131,239 @@ afterEach(() => {
 });
 
 describe("explicit current trend screening and optional historical research", () => {
+  it("downloads the full original result including rows hidden by paging and local search", async () => {
+    const rows = Array.from({ length: 11 }, (_, i) => ({
+      ...row,
+      symbol: String(600000 + i),
+    }));
+    const result = searchResult({
+      universe: "all",
+      exclude_st: false,
+      swing_reversal_pct: 5,
+    });
+    result.rows = rows;
+    result.scope_codes = [...rows.map((item) => item.symbol), "000002"];
+    result.coverage = {
+      ...result.coverage,
+      matched: 11,
+      evaluated: 11,
+      total: 12,
+    };
+    vi.spyOn(api, "searchTrends").mockResolvedValue(result);
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "浏览当前范围" }));
+    await screen.findByText("含原范围 12 只代码");
+    enter("搜索筛选结果", "600000");
+    expect(
+      screen.queryByRole("button", { name: /查看 .* 600010/ }),
+    ).not.toBeInTheDocument();
+    let downloaded: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL(value: Blob) {
+          downloaded = value;
+          return "blob:result";
+        }
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "下载结果" }));
+      expect(click.mock.instances[0]).toHaveProperty(
+        "download",
+        "trend-2026-10-28.json",
+      );
+      vi.advanceTimersByTime(1000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:result");
+    } finally {
+      vi.useRealTimers();
+    }
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(downloaded!);
+    });
+    expect(JSON.parse(text)).toEqual(result);
+  });
+
+  it("checks result files locally, imports just the validated matches and date, and restores an unsubmitted draft", async () => {
+    const search = vi.spyOn(api, "searchTrends");
+    const recheck = vi
+      .spyOn(api, "recheckTrend")
+      .mockRejectedValueOnce(new Error("前次结果没有命中股票"))
+      .mockResolvedValueOnce({
+        universe: "codes",
+        codes: ["600000"],
+        exclude_st: false,
+        swing_reversal_pct: 5,
+        as_of: "2026-10-28",
+      });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "连续上涨" }));
+    enter("条件 1 数值", "3");
+    enter("添加展示列", "turnover_rate");
+    const upload = (text: string, size = text.length) =>
+      fireEvent.change(screen.getByLabelText("选择筛选结果文件"), {
+        target: { files: [{ size, text: async () => text }] },
+      });
+    upload("{}", 64 * 1024 * 1024 + 1);
+    await screen.findByText(/文件超过 64 MiB/);
+    upload("invalid");
+    await screen.findByText(/无法读取 JSON/);
+    upload("[]");
+    await screen.findByText(/不能直接导入代码列表/);
+    expect(recheck).not.toHaveBeenCalled();
+    upload("{}");
+    await screen.findByText(/前次结果没有命中股票/);
+    expect(screen.getByLabelText("条件 1 数值")).toHaveValue(3);
+    const source = searchResult({
+      universe: "all",
+      exclude_st: false,
+      swing_reversal_pct: 5,
+    });
+    upload(JSON.stringify(source));
+    await screen.findByText(/已在本机导入 2026-10-28 命中的 1 只/);
+    expect(recheck).toHaveBeenLastCalledWith(source);
+    expect(screen.getByLabelText("股票代码")).toHaveValue("600000");
+    expect(screen.getByLabelText("截止日期")).toHaveValue("2026-10-28");
+    expect(screen.queryByLabelText("条件 1 数值")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /移除展示列/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回上次筛选" }));
+    expect(screen.getByLabelText("条件 1 数值")).toHaveValue(3);
+    expect(screen.getByRole("button", { name: /移除展示列/ })).toBeVisible();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("keeps market and turnover display columns independent of membership and pins the full board for history", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [
+          {
+            ...row,
+            values: {
+              market_cap_yi: 132,
+              turnover_rate: 1.2,
+              "turnover_mean_pct.5": 1.6,
+              "turnover_sum_pct.5": null,
+            },
+          },
+        ],
+      }));
+    mount();
+    fireEvent.click(screen.getByText("范围与日期"));
+    fireEvent.click(screen.getByRole("button", { name: "主板" }));
+    fireEvent.click(screen.getByRole("button", { name: "创业板" }));
+    fireEvent.click(screen.getByRole("button", { name: "市值与换手" }));
+    fireEvent.click(screen.getByRole("button", { name: "总市值" }));
+    enter("条件 1 数值", "100");
+    enter("添加展示列", "turnover_rate");
+    enter("添加展示列", "turnover_mean_pct");
+    expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
+    enter("展示列 2 观察窗口", "5");
+    enter("添加展示列", "turnover_sum_pct");
+    enter("展示列 3 观察窗口", "5");
+    fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
+    expect(await screen.findByText("132亿元")).toBeVisible();
+    expect(screen.getByText("1.6%")).toBeVisible();
+    expect(screen.getByText("无法确认")).toBeVisible();
+    expect(screen.getByText(/部分展示列缺值/)).toBeVisible();
+    expect(search.mock.calls[0]![0]).toMatchObject({
+      boards: ["main", "chinext"],
+      conditions: [
+        { field: "market_cap_yi", operator: "gte", value: 100, window: null },
+      ],
+      columns: [
+        { field: "turnover_rate", window: null },
+        { field: "turnover_mean_pct", window: 5 },
+        { field: "turnover_sum_pct", window: 5 },
+      ],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "核对历史 / 保存研究" }),
+    );
+    expect(screen.getByLabelText("股票代码")).toHaveValue(
+      "600000, 000001, 000002",
+    );
+  });
+
+  it("narrows to every match, including those hidden by search, and returns to the original result", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [row, { ...row, symbol: "000001" }],
+      }));
+    mount();
+    runDown();
+    await screen.findByRole("button", { name: "查看 测试股票甲 600000" });
+    enter("搜索筛选结果", "600000");
+    expect(
+      screen.queryByRole("button", { name: "查看 测试股票甲 000001" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "复筛全部 2 只命中股" }),
+    );
+    expect(screen.getByLabelText("股票代码")).toHaveValue("000001, 600000");
+    expect(screen.getByLabelText("截止日期")).toHaveValue("2026-10-28");
+    expect(screen.queryByLabelText("条件 1 数值")).not.toBeInTheDocument();
+    expect(search).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByText("范围与日期"));
+    enter("截止日期", "2026-10-29");
+    fireEvent.click(screen.getByRole("button", { name: "浏览当前范围" }));
+    await screen.findByText("数据日 2026-10-29");
+    expect(search.mock.calls[1]![0]).toMatchObject({
+      as_of: "2026-10-29",
+      universe: "codes",
+      codes: ["000001", "600000"],
+      conditions: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "返回上次筛选" }));
+    expect(await screen.findByText("数据日 2026-10-28")).toBeVisible();
+    expect(screen.getByLabelText("条件 1 数值")).toHaveValue(5);
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("syncs only on request, preserves the actual date and retries screening only after success", async () => {
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => searchResult(query));
+    const sync = vi
+      .spyOn(api, "syncTrend")
+      .mockRejectedValueOnce(new Error("来源暂时不可用"))
+      .mockResolvedValueOnce({
+        as_of: "2026-10-28",
+        sessions: 2,
+        existing: 1,
+        fetched: 1,
+      });
+    mount();
+    runDown();
+    const refill = await screen.findByRole("button", {
+      name: "补齐行情并重筛",
+    });
+    expect(sync).not.toHaveBeenCalled();
+    fireEvent.click(refill);
+    await screen.findByText(/来源暂时不可用/);
+    expect(search).toHaveBeenCalledOnce();
+    fireEvent.click(refill);
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(sync.mock.calls[0]![0]).toEqual({
+      ...search.mock.calls[0]![0],
+      as_of: "2026-10-28",
+    });
+    expect(search.mock.calls[1]![0]).toEqual(sync.mock.calls[0]![0]);
+  });
+
   it("browses an explicit scope without filters, sorts facts locally and restores code order", async () => {
     const search = vi
       .spyOn(api, "searchTrends")
@@ -239,6 +472,7 @@ describe("explicit current trend screening and optional historical research", ()
     enter("两日对比", "date");
     enter("对照日期", "2026-10-27");
     enter("筛选行业", "银行");
+    fireEvent.click(screen.getByRole("button", { name: "主板" }));
     fireEvent.click(screen.getByRole("button", { name: "连续上涨" }));
     expect(screen.getByRole("button", { name: "对照条件" })).toBeDisabled();
     enter("条件 1 数值", "5");
@@ -251,6 +485,11 @@ describe("explicit current trend screening and optional historical research", ()
     expect(screen.getByLabelText("条件 2 数值")).toHaveValue(5);
     expect(screen.getByLabelText("对照日期")).toHaveValue("2026-10-27");
     expect(screen.getByLabelText("筛选行业")).toHaveValue("银行");
+    fireEvent.click(screen.getByText("范围与日期"));
+    expect(screen.getByRole("button", { name: "主板" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(search).not.toHaveBeenCalled();
   });
 

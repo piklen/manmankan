@@ -9,6 +9,12 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.1.3] - 主线构建
+
+- 趋势筛选和条件对照支持按上市板块限定范围。总市值、当日和多日换手率与走势条件可以一起查询，按交易日核对缺口。
+- 新增只展示不筛除的指标列、连续段累计涨跌幅排序，以及下载结果与隔日导入复筛。可在网页主动补齐本次资料并重筛。
+- `kan trend` 和 MCP 提供纯计数与精简结果。CLI 可直接从文件或标准输入复筛前次命中名单。条件对照也可显式同步。
+
 ## [0.1.1.2] - 主线构建
 
 - `kan` 直接打开本机网页，`kan 600519` 打开个股。日常帮助精简为常用操作，完整命令目录见 `kan ai`。移除 TUI、`kan tui` 和 Textual 依赖。
@@ -880,7 +886,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.2...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.3...HEAD
+[0.1.1.3]: https://github.com/piklen/manmankan/compare/v0.1.1.2...v0.1.1.3
 [0.1.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1.1...v0.1.1.2
 [0.1.1.1]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.1.1
 [0.1.1]: https://github.com/piklen/manmankan/compare/v0.1.0...v0.1.1

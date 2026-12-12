@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 import math
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, cast
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 from kan.domain.market_study import (
     StudyBar,
     StudyCheck,
+    StudyColumn,
     StudyCondition,
     StudyField,
     StudyModel,
@@ -35,6 +36,9 @@ from kan.service.market_study import (
     swing_evidence,
 )
 
+ListingBoard = Literal["main", "chinext", "star", "bse"]
+_BOARD_NAMES = {"main": "主板", "chinext": "创业板", "star": "科创板", "bse": "北交所"}
+
 
 class TrendScope(StudyModel):
     """一次筛选或多组对照共用相同的股票范围和交易日。"""
@@ -42,6 +46,7 @@ class TrendScope(StudyModel):
     universe: Literal["all", "personal", "codes"] = "all"
     codes: list[str] = Field(default_factory=list, max_length=10_000)
     industries: list[str] = Field(default_factory=list, max_length=100)
+    boards: list[ListingBoard] = Field(default_factory=list, description="按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所")
     exclude_st: bool = Field(default=False, description="按当前上市简称排除 ST、*ST 与退市标记")
     as_of: datetime.date | None = None
     compare_to: Literal["previous_session"] | datetime.date | None = None
@@ -58,15 +63,20 @@ class TrendScope(StudyModel):
         elif self.codes:
             raise ValueError("仅代码池接受代码列表")
         self.industries = list(dict.fromkeys(item.strip() for item in self.industries if item.strip()))
+        self.boards = list(dict.fromkeys(self.boards))
         return self
 
 
 class TrendSearchQuery(TrendScope):
     conditions: list[StudyCondition] = Field(default_factory=list, max_length=12)
+    columns: list[StudyColumn] = Field(default_factory=list, max_length=12, description="只补充展示指标，不作为筛选条件，缺值仍保留该股")
     reference: StudyReference | None = None
 
     @model_validator(mode="after")
     def validate_reference(self) -> TrendSearchQuery:
+        if any(item.field == "shape_distance" for item in self.columns):
+            raise ValueError("形态距离须在筛选条件中指定参照股票及日期")
+        self.columns = list({item.key: item for item in self.columns}.values())
         if any(item.field == "shape_distance" for item in self.conditions) != (self.reference is not None):
             raise ValueError("形态距离必须选择参照股票及日期；其他筛选不使用形态参照")
         return self
@@ -224,7 +234,12 @@ def _industries() -> dict[str, str]:
 
 
 def _scope(query: TrendScope) -> tuple[list[tuple[str, str]], dict[str, str], list[TrendSearchIndustry]]:
+    from kan.core.retail_facts import market_board
+
     members = resolve_study_members(query.universe, query.codes)
+    if query.boards:
+        selected = {_BOARD_NAMES[board] for board in query.boards}
+        members = [(symbol, name) for symbol, name in members if market_board(symbol) in selected]
     industries = _industries()
     counts: dict[str, int] = {}
     for symbol, _name in members:
@@ -255,12 +270,12 @@ def _trend_scope(
 
 
 def _trend_sessions(
-    fields: list[StudyCondition], sessions: list[datetime.date], compared_at: datetime.date | None, *,
+    fields: Sequence[StudyColumn], sessions: list[datetime.date], compared_at: datetime.date | None, *,
     sync: bool = False,
 ) -> list[datetime.date]:
     # 只读展示允许用已有 180 日位置。补数只取显式条件的必要交易日，不为可选展示触网。
     count = max((item.history_bars for item in fields), default=180)
-    streaks = [item for item in fields if item.field.endswith("_days") and item.window is None]
+    streaks = [item for item in fields if isinstance(item, StudyCondition) and item.field.endswith("_days") and item.window is None]
     if streaks:
         def threshold(previous: bool) -> int:
             return max((min(len(sessions), math.ceil(max(0, item.value))) for item in streaks
@@ -283,20 +298,40 @@ def prepare_cached_history(symbol: str, sessions: list[datetime.date]) -> pd.Dat
 
 
 def sync_trend_history(query: TrendSearchQuery) -> dict:
-    """显式按同一交易日历补查询与参照所需的原始截面。"""
+    return _sync_scope(query, [*query.conditions, *query.columns])
+
+
+def _sync_scope(query: TrendScope, fields: Sequence[StudyColumn]) -> dict:
+    """只补条件及显式展示列所需的截面。两日对照共用同一交易日历。"""
     from kan.data.ohlc_history import fetch_missing_facts
+    from kan.service.market_study import sync_market_metrics
 
     sessions, as_of = resolve_market_calendar(query.as_of)
     sessions = [day for day in sessions if day <= as_of]
-    required = set(_trend_sessions(query.conditions, sessions, _comparison_date(query, sessions, as_of), sync=True))
-    if query.reference:
+    compared_at = _comparison_date(query, sessions, as_of)
+    required = set(_trend_sessions(fields, sessions, compared_at, sync=True))
+    if isinstance(query, TrendSearchQuery) and query.reference:
         required.update(_reference_sessions(query, sessions))
     summary = fetch_missing_facts(sorted(required))
+    points = [as_of, compared_at] if compared_at else [as_of]
+    sync_market_metrics([(item.field, item.window) for item in fields], sessions, points)
     if query.universe == "all" or query.exclude_st or query.industries:
         from kan.service.market_study import refresh_market_directory
 
         refresh_market_directory()
     return summary
+
+
+def _trend_reader(
+    codes: list[str], sessions: list[datetime.date], fields: Sequence[StudyColumn],
+    compared_at: datetime.date | None,
+) -> Callable[[str], pd.DataFrame]:
+    from kan.service.market_study import with_market_metrics
+
+    raw = _trend_sessions(fields, sessions, compared_at)
+    read = cached_history_reader(codes, sessions, raw_sessions=raw)
+    points = [sessions[-1], compared_at] if compared_at else [sessions[-1]]
+    return with_market_metrics(read, [(item.field, item.window) for item in fields], sessions, points)
 
 
 def _checks_at(conditions: list[StudyCondition], metrics: pd.DataFrame, exact: pd.DataFrame, days: list[datetime.date]) -> dict[datetime.date, list[StudyCheck]]:
@@ -460,7 +495,7 @@ def _reference(query: TrendSearchQuery, sessions: list[datetime.date], as_of: da
 
 def _swing_display_fields(query: TrendSearchQuery) -> list[tuple[StudyField, int | None]]:
     fields: tuple[StudyField, ...] = ("swing_structure", "swing_direction", "swing_count")
-    windows = sorted({item.window for item in query.conditions if item.field in fields and item.window is not None})
+    windows = sorted({item.window for item in (*query.conditions, *query.columns) if item.field in fields and item.window is not None})
     return [(field, window) for window in windows for field in fields]
 
 
@@ -478,9 +513,11 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     missing: list[TrendSearchMissing] = []
     points = [as_of, compared_at] if compared_at else [as_of]
     swing_fields = _swing_display_fields(query)
-    fields = [*((item.field, item.window) for item in query.conditions), *swing_fields] if query.conditions else _BASE_FIELDS
-    read = cached_history_reader([symbol for symbol, _ in members], sessions,
-                                 raw_sessions=_trend_sessions(query.conditions, sessions, compared_at))
+    requested = [*query.conditions, *query.columns]
+    fields = [*((item.field, item.window) for item in requested), *swing_fields]
+    if not query.conditions:
+        fields = [*_BASE_FIELDS, *fields]
+    read = _trend_reader([symbol for symbol, _ in members], sessions, requested, compared_at)
     for symbol, name in members:
         try:
             frame = _read_trend_frame(read, symbol, name, query.exclude_st, cutoffs)
@@ -502,7 +539,7 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
                             more_metrics, more_exact = calculate_metrics(frame, remaining, reference_prices)
                             metrics = metrics.join(more_metrics[[key for key in more_metrics if key not in metrics]])
                             exact = exact.join(more_exact[[key for key in more_exact if key not in exact]])
-                        display_fields = [*_BASE_FIELDS, *((item.field, item.window) for item in query.conditions), *swing_fields]
+                        display_fields = [*_BASE_FIELDS, *fields]
                         keys = list(dict.fromkeys(f"{field}.{window}" if window else field for field, window in display_fields))
                         metrics, exact = metrics[keys], exact[keys]
                     rows.append(_row(symbol, name, industries.get(symbol), frame, metrics, exact))
@@ -543,11 +580,12 @@ def trend_search_evidence(query: TrendSearchQuery, symbol: str, at: datetime.dat
         raise ValueError("图证日期必须是本次截止日或对照日")
     names = dict(resolve_study_members("codes", [symbol]))
     reference_prices, reference_bars, reference_source = _reference(query, sessions, as_of)
-    read = cached_history_reader([symbol], sessions, raw_sessions=_trend_sessions(query.conditions, sessions, compared_at))
+    requested = [*query.conditions, *query.columns]
+    read = _trend_reader([symbol], sessions, requested, compared_at)
     frame = read(symbol).loc[:point]
     if frame.empty or frame.index[-1] != point or not frame.valid.iloc[-1]:
         raise ValueError("所选日期缺少有效行情，请先更新数据")
-    fields = [*_BASE_FIELDS, *((item.field, item.window) for item in query.conditions), *_swing_display_fields(query)]
+    fields = [*_BASE_FIELDS, *((item.field, item.window) for item in requested), *_swing_display_fields(query)]
     metrics, exact = calculate_metrics(frame, fields, reference_prices, swing_reversal_pct=query.swing_reversal_pct, swing_points=[point])
     row = _row(symbol, names[symbol], _industries().get(symbol), frame, metrics, exact)
     bars = [TrendEvidenceBar(

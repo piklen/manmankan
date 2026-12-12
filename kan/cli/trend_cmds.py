@@ -2,18 +2,27 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import date
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from kan.app import app
-from kan.domain.market_study import StudyCondition, StudyField, StudyReference
+from kan.domain.market_study import StudyColumn, StudyCondition, StudyField, StudyReference
 from kan.render.trend import factor_value, swing_phase
 from kan.service.market_study import FIELD_CATALOG
-from kan.service.trend_search import TrendSearchQuery, save_trend_search, search_trends
+from kan.service.trend_search import (
+    ListingBoard,
+    TrendSearchQuery,
+    TrendSearchResult,
+    save_trend_search,
+    search_trends,
+)
+from kan.service.trend_summary import TrendSummary, recheck_query, summarize_trends
 
 
 class TrendFormat(StrEnum):
@@ -39,6 +48,52 @@ class SwingStructure(StrEnum):
     mixed = "mixed"
 
 
+def _codes_from_result(source: str) -> list[str]:
+    """只从已匹配的行取代码。不接受裸名单、查询计划或缺少明细的统计。"""
+    try:
+        if source == "-":
+            raw = sys.stdin.buffer.read()
+        else:
+            path = Path(source)
+            if not path.is_file():
+                raise OSError
+            raw = path.read_bytes()
+        previous: TrendSummary | TrendSearchResult = TypeAdapter(TrendSummary | TrendSearchResult).validate_json(
+            raw.decode("utf-8-sig"), strict=True,
+        )
+    except OSError:
+        raise ValueError("--from-result 无法读取文件，请检查文件和读取权限") from None
+    except (ValueError, RecursionError):
+        # 不回显路径或请求内容，尤其是校验异常中的原始持仓、股票池。
+        raise ValueError("--from-result 需要 kan trend 的完整 JSON 或 --summary 输出") from None
+
+    return recheck_query(previous).codes
+
+
+def _option_items(values: list[str] | None) -> list[str]:
+    return [part.strip() for arg in values or [] for part in arg.split(",")]
+
+
+def _metric_error(exc: ValidationError, field: str) -> str:
+    error = exc.errors(include_url=False, include_input=False)[0]
+    return {
+        "field": f"未知指标 {field}；可运行 kan study catalog 查看指标目录",
+        "operator": "比较符必须是 gt、gte、lt、lte 或 eq",
+        "window": "窗口必须是 2 到 360 的整数",
+        "value": "阈值必须是有限数值",
+    }.get(str(error["loc"][0]) if error["loc"] else "", str(error["msg"]).removeprefix("Value error, "))
+
+
+def _show_column(text: str) -> StudyColumn:
+    field, separator, window = text.partition(":")
+    try:
+        return StudyColumn.model_validate({
+            "field": field.strip(), "window": window.strip() if separator else None,
+        })
+    except ValidationError as exc:
+        raise ValueError(f"--show {text!r} 无效：{_metric_error(exc, field)}") from exc
+
+
 def _where_condition(text: str) -> StudyCondition:
     parts = [part.strip() for part in text.split(":")]
     if len(parts) == 4:
@@ -52,26 +107,22 @@ def _where_condition(text: str) -> StudyCondition:
     try:
         return StudyCondition.model_validate(data)
     except ValidationError as exc:
-        error = exc.errors(include_url=False)[0]
-        message = {
-            "field": f"未知指标 {field}；可运行 kan study catalog 查看指标目录",
-            "operator": "比较符必须是 gt、gte、lt、lte 或 eq",
-            "window": "窗口必须是 2 到 360 的整数",
-            "value": "阈值必须是有限数值",
-        }.get(str(error["loc"][0]) if error["loc"] else "", str(error["msg"]).removeprefix("Value error, "))
-        raise ValueError(f"--where {text!r} 无效：{message}") from exc
+        raise ValueError(f"--where {text!r} 无效：{_metric_error(exc, field)}") from exc
 
 
 @app.command()
 def trend(
     universe: Annotated[TrendUniverse | None, typer.Option("--universe", help="明确范围：all / personal / codes")] = None,
     codes: Annotated[str | None, typer.Option("--codes", help="逗号分隔股票代码；即明确选择代码范围")] = None,
+    from_result: Annotated[list[str] | None, typer.Option("--from-result", help="仅取前次 trend JSON 的命中代码，- 表示标准输入。不继承日期或条件")] = None,
+    board: Annotated[list[str] | None, typer.Option("--board", help="限定板块：main 主板、chinext 创业板、star 科创板、bse 北交所。逗号分隔或重复传入")] = None,
     industry: Annotated[list[str] | None, typer.Option("--industry", help="在所选范围内按行业过滤，可重复")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     compare_to: Annotated[str | None, typer.Option("--compare-to", help="对照 previous_session 或更早交易日 YYYY-MM-DD；不保存运行记录")] = None,
     where: Annotated[list[str] | None, typer.Option("--where", help="字段:窗口:比较:数值，可重复组合不同窗口。例 return_pct:20:gt:0；无窗口用 up_days:gte:2")] = None,
+    show: Annotated[list[str] | None, typer.Option("--show", help="只展示不筛除，缺值保留。例 market_cap_yi、turnover_rate、turnover_sum_pct:5、turnover_mean_pct:5。可重复")] = None,
     exclude_st: Annotated[bool, typer.Option("--exclude-st", help="按当前上市简称排除 ST、*ST 与退市标记，保留排除数")] = False,
-    sync: Annotated[bool, typer.Option("--sync", help="先按查询所需交易日补齐缺少的全市场日线截面，再筛选")] = False,
+    sync: Annotated[bool, typer.Option("--sync", help="先补本次条件和展示列所需的日线、市值或换手率截面")] = False,
     up_days: Annotated[int | None, typer.Option("--up-days", min=1, help="连续收盘上涨天数")] = None,
     down_days: Annotated[int | None, typer.Option("--down-days", min=1, help="连续收盘下跌天数")] = None,
     bull_days: Annotated[int | None, typer.Option("--bull-days", min=1, help="连续阳线天数：收盘高于开盘")] = None,
@@ -99,13 +150,35 @@ def trend(
     shape_distance: Annotated[float | None, typer.Option("--shape-distance", min=0, help="形态RMS距离上限，单位百分点")] = None,
     browse: Annotated[bool, typer.Option("--browse", help="明确选择无条件浏览股票范围")] = False,
     save: Annotated[str | None, typer.Option("--save", help="以指定名称保存本次条件，不运行历史研究")] = None,
+    summary: Annotated[bool, typer.Option("--summary", help="直接输出精简 JSON，含命中代码、连续段、指定指标与缺口统计")] = False,
+    counts_only: Annotated[bool, typer.Option("--counts-only", help="只输出覆盖、缺口和对照计数等 JSON，不含名单，优先于 --summary")] = False,
     format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal,
 ) -> None:
-    """按明确条件筛当前趋势；平盘/缺行中断连续段，默认不取数、不保存历史研究。"""
+    """筛选日线趋势，按需展示指定列，用 --summary 输出精简 JSON。
+
+    kan trend --universe all --board main,chinext --up-days 2 --show turnover_rate --counts-only
+
+    大范围先看计数。需要复筛时改用 --summary 保存命中代码，计数结果不能用作 --from-result。
+
+    kan trend --from-result result.json --where market_cap_yi:gt:100 --show turnover_sum_pct:5 --summary
+
+    --up-days 2 --comparison lte 限定连续上涨 1–2 天。
+    --where up_days:lte:2 按字面比较，包含 0 天，MCP 条件也按字面比较。
+    平盘或缺行会中断连续段。复筛仅继承命中代码，固定日期需再传 --as-of。
+    """
     try:
-        if universe is None and codes is None:
-            raise ValueError("请明确 --universe all/personal 或 --codes 代码列表")
+        if from_result and (len(from_result) != 1 or universe is not None or codes is not None):
+            raise ValueError("--from-result 只能指定一次，不能与 --universe 或 --codes 同时使用")
+        if universe is None and codes is None and not from_result:
+            raise ValueError("请明确 --universe all/personal、--codes 或 --from-result")
+        if codes is not None and universe not in (None, TrendUniverse.codes):
+            raise ValueError("--codes 不能与全市场或个人池同时使用")
         chosen = universe or TrendUniverse.codes
+        try:
+            boards = TypeAdapter(list[ListingBoard]).validate_python(_option_items(board))
+        except ValidationError as exc:
+            raise ValueError("--board 仅支持 main、chinext、star、bse") from exc
+        columns = [_show_column(item) for item in _option_items(show)]
         fields: list[tuple[StudyField, int | None]] = [
             ("up_days", up_days), ("down_days", down_days), ("bull_days", bull_days),
             ("bear_days", bear_days), ("joint_up_days", joint_up_days),
@@ -143,10 +216,12 @@ def trend(
                 raise ValueError("形态筛选需同时填写 --like / --reference-date / --shape-window / --shape-distance")
             reference = StudyReference(symbol=like, as_of=date.fromisoformat(reference_date))
             conditions.append(StudyCondition(field="shape_distance", operator="lte", value=shape_distance, window=shape_window))
-        if not conditions and not browse:
-            raise ValueError("请填写条件及阈值；无条件查看请显式加 --browse")
+        if not conditions and not browse and not columns:
+            raise ValueError("请填写条件及阈值；无条件查看请加 --browse 或指定 --show 展示列")
+        selected_codes = _codes_from_result(from_result[0]) if from_result else (codes.split(",") if codes else [])
         query = TrendSearchQuery(
-            universe=chosen.value, codes=codes.split(",") if codes else [], industries=industry or [],
+            universe=chosen.value, codes=selected_codes, industries=industry or [], boards=boards,
+            columns=columns,
             as_of=date.fromisoformat(as_of) if as_of else None, conditions=conditions, reference=reference,
             compare_to="previous_session" if compare_to == "previous_session" else date.fromisoformat(compare_to) if compare_to else None,
             swing_reversal_pct=reversal_pct, exclude_st=exclude_st,
@@ -158,8 +233,9 @@ def trend(
         result = search_trends(query)
         if save:
             save_trend_search(save, query)
-        if format is TrendFormat.json:
-            typer.echo(result.model_dump_json())
+        if summary or counts_only or format is TrendFormat.json:
+            output = summarize_trends(result, counts_only=counts_only) if summary or counts_only else result
+            typer.echo(output.model_dump_json())
             return
         from rich.console import Console
         from rich.table import Table
@@ -172,14 +248,30 @@ def trend(
             console.print(f"按当前上市简称排除 {coverage.excluded_st} 只 ST 或退市标记股票，排除前范围 {coverage.total + coverage.excluded_st} 只。")
         if query.conditions:
             console.print(" AND ".join(f"{str(item.window) + '日 ' if item.window else ''}{field_labels[item.field]['label']} {item.operator} {factor_value(item.field, item.value, str(field_labels[item.field]['unit']))}" for item in query.conditions))
-        if any(c.field.startswith("swing_") for c in query.conditions):
+        if query.boards:
+            console.print("限定板块 · " + " / ".join(query.boards))
+        displayed = {item.key: item for item in (*query.conditions, *query.columns)}
+        if any(c.field.startswith("swing_") for c in displayed.values()):
             console.print(f"波段口径：收盘反向幅度 {query.swing_reversal_pct:g}% · 仅用截止日已确认转折 · 最近一段尚未完成")
         wave_window = next((c.window for c in query.conditions if c.field.startswith("swing_")), None)
-        table = Table("代码", "名称", "行业", "收盘", "条件实际值", "波段阶段" if wave_window else "当前连续段")
+        directions = {"up": "上涨", "down": "下跌", "flat": "平盘"}
+        table = Table("代码", "名称", "行业", "收盘", "指标实际值", "波段阶段" if wave_window else "当前连续段")
         for row in result.rows:
-            actual = " · ".join(f"{field_labels[item.field]['label']}={'≥' if item.key in row.lower_bounds else ''}{factor_value(item.field, row.values[item.key], str(field_labels[item.field]['unit']))}" for item in query.conditions)
+            actual = " · ".join(
+                f"{str(item.window) + '日' if item.window else ''}{field_labels[item.field]['label']}="
+                f"{'≥' if key in row.lower_bounds else ''}{factor_value(item.field, row.values[key], str(field_labels[item.field]['unit']))}"
+                for key, item in displayed.items()
+            )
             segment = row.current_segment
-            span = swing_phase(row.values, wave_window) if wave_window else "缺前收" if segment is None else f"{segment.direction} {'≥' if segment.bound == 'at_least' else ''}{segment.days} 天 · {segment.return_pct:+.2f}%"
+            if wave_window:
+                span = swing_phase(row.values, wave_window)
+            elif segment is None:
+                span = "缺前收"
+            elif segment.direction == "flat":
+                span = "平盘"
+            else:
+                bound = "至少" if segment.bound == "at_least" else ""
+                span = f"{directions[segment.direction]} {bound}{segment.days} 天 · {segment.return_pct:+.2f}%"
             table.add_row(row.symbol, row.name, row.industry or "未分类", f"{row.close:.2f}", actual, span)
         console.print(table)
         if result.comparison:
@@ -207,7 +299,7 @@ def trend(
         from kan.infra.log import redact_text
 
         message = redact_text(str(exc))
-        if format is TrendFormat.json:
+        if summary or counts_only or format is TrendFormat.json:
             typer.echo(json.dumps({"error": {"message": message}}, ensure_ascii=False))
         else:
             typer.echo(message, err=True)

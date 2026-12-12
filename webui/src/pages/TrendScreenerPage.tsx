@@ -1,6 +1,13 @@
-import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  hashKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  ArrowLeft,
   ArrowRight,
+  Download,
   ChevronLeft,
   ChevronRight,
   List,
@@ -9,7 +16,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api, type TrendSearchQuery, type TrendSearchRow } from "../api/client";
+import {
+  api,
+  type TrendSearchQuery,
+  type TrendSearchResult,
+  type TrendSearchRow,
+} from "../api/client";
 import {
   ComparisonSummary,
   TrendChangesTable,
@@ -32,6 +44,7 @@ import { Button, Empty, Loading, Notice } from "../components/ui";
 import { conditionText, UNIVERSE_LABELS } from "../lib/study";
 import {
   blankScreenDraft,
+  BOARD_LABELS,
   historicalQuery,
   screenDraftToQuery,
   screenInputError,
@@ -41,9 +54,43 @@ import {
 import { errorMessage, number } from "../lib/format";
 
 const storageKey = "manmankan.trend-screen";
+type PreviousScreen = {
+  draft: ScreenerDraft;
+  submitted: TrendSearchQuery | null;
+  imported: boolean;
+  asOf: string;
+  count: number;
+};
+async function readTrendResult(file: File) {
+  if (file.size > 64 * 1024 * 1024)
+    throw new Error("文件超过 64 MiB，可用 kan trend --summary 导出精简结果。");
+  let value: unknown;
+  try {
+    value = JSON.parse(await file.text());
+  } catch {
+    throw new Error("无法读取 JSON，请选择网页或 kan trend 导出的筛选结果。");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error(
+      "需要完整筛选结果或 --summary JSON，不能直接导入代码列表。",
+    );
+  return api.recheckTrend(value);
+}
+
+function downloadResult(result: TrendSearchResult) {
+  const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `trend-${result.as_of}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function remembered(): {
   draft: ScreenerDraft;
   submitted: TrendSearchQuery | null;
+  previous: PreviousScreen[];
 } {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
@@ -52,11 +99,15 @@ function remembered(): {
       Array.isArray(saved.draft.conditions) &&
       typeof saved.draft.industries === "string"
     )
-      return saved;
+      return {
+        draft: { ...blankScreenDraft(), ...saved.draft },
+        submitted: saved.submitted,
+        previous: saved.previous ?? [],
+      };
   } catch {
     /* 没有有效草稿时从空白问题开始。 */
   }
-  return { draft: blankScreenDraft(), submitted: null };
+  return { draft: blankScreenDraft(), submitted: null, previous: [] };
 }
 function summary(query: TrendSearchQuery) {
   if (query.conditions?.length)
@@ -70,15 +121,19 @@ export function TrendScreenerPage() {
   const location = useLocation();
   const [initial] = useState(() => {
     const query = location.state?.discoveryQuery as
-      TrendSearchQuery | undefined;
+      | TrendSearchQuery
+      | undefined;
     return query
       ? {
           draft: screenQueryToDraft(query, Boolean(query.conditions?.length)),
           submitted: query,
+          previous: [],
         }
       : remembered();
   });
   const [draft, setDraft] = useState(initial.draft);
+  const [previous, setPrevious] = useState(initial.previous);
+  const parent = previous.at(-1);
   const [submitted, setSubmitted] = useState<TrendSearchQuery | null>(
     initial.submitted,
   );
@@ -112,18 +167,22 @@ export function TrendScreenerPage() {
     queryFn: () => api.searchTrends(submitted!),
     enabled: Boolean(submitted),
     staleTime: Infinity,
-    placeholderData: (previous) => previous,
+    placeholderData: submitted ? (last) => last : undefined,
     retry: false,
   });
   const result = query.data;
+  const missingColumn = result?.query.columns?.some(({ field, window }) => {
+    const key = window ? `${field}.${window}` : field;
+    return result.rows.some((row) => row.values[key] == null);
+  });
   const validation = screenInputError(draft);
   const dirty = Boolean(
     result &&
-    (validation ||
-      JSON.stringify(screenDraftToQuery(draft)) !==
-        JSON.stringify(
-          screenDraftToQuery(screenQueryToDraft(result.query, true)),
-        )),
+      (validation ||
+        JSON.stringify(screenDraftToQuery(draft)) !==
+          JSON.stringify(
+            screenDraftToQuery(screenQueryToDraft(result.query, true)),
+          )),
   );
   const byCode = useMemo(
     () => orderedMatches(result?.rows ?? [], null),
@@ -215,11 +274,14 @@ export function TrendScreenerPage() {
   }, [location.pathname, location.state, navigate]);
   useEffect(() => {
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ draft, submitted }));
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ draft, submitted, previous }),
+      );
     } catch {
       /* 当前筛选仍可正常运行。 */
     }
-  }, [draft, submitted]);
+  }, [draft, submitted, previous]);
   useEffect(() => {
     if (result && !query.isFetching) {
       const next =
@@ -253,15 +315,9 @@ export function TrendScreenerPage() {
       resultsRef.current?.scrollIntoView?.({ block: "start" });
     }
   }, [result, query.isFetching, byCode, sortedChanges]);
-  const run = (next = screenDraftToQuery(draft)) => {
-    // 明确执行始终读当前缓存；返回页面仍可复用未主动重跑的结果。
-    void client.invalidateQueries({
-      queryKey: ["trend-search", next],
-      exact: true,
-      refetchType: "none",
-    });
+  const resetList = () => {
+    loadResult.reset();
     setOrder(null);
-    setSubmitted(next);
     setSearch("");
     setPage(0);
     setListMode("matches");
@@ -269,9 +325,72 @@ export function TrendScreenerPage() {
     setBounds(null);
     setMobileDetail(false);
     setFeedback("");
+  };
+  const run = (next = screenDraftToQuery(draft)) => {
+    // 明确执行始终读当前缓存；返回页面仍可复用未主动重跑的结果。
+    void client.invalidateQueries({
+      queryKey: ["trend-search", next],
+      exact: true,
+      refetchType: "none",
+    });
+    resetList();
+    sync.reset();
+    setSubmitted(next);
     scrollOnResult.current = true;
     if (hashKey([next]) === hashKey([submitted])) void query.refetch();
   };
+  const sync = useMutation({
+    mutationFn: api.syncTrend,
+    onSuccess: ({ as_of }, request) => {
+      for (const key of [
+        "trend-search",
+        "discovery",
+        "trend-evidence",
+        "discovery-data-plan",
+      ])
+        void client.invalidateQueries({ queryKey: [key], refetchType: "none" });
+      const next = { ...request, as_of };
+      setDraft(screenQueryToDraft(next, draft.literal));
+      run(next);
+    },
+  });
+  const switchScreen = (
+    next: ScreenerDraft,
+    search: TrendSearchQuery | null,
+  ) => {
+    resetList();
+    sync.reset();
+    explicitSelection.current = null;
+    setSelectedSymbol(null);
+    setView("table");
+    setSubmitted(search);
+    setDraft(next);
+    window.scrollTo(0, 0);
+  };
+  const recheck = (codes: string[], asOf: string, imported: boolean) => {
+    setPrevious([
+      ...previous,
+      { draft, submitted, imported, asOf, count: codes.length },
+    ]);
+    switchScreen(
+      {
+        ...blankScreenDraft(),
+        universe: "codes",
+        codes: codes.join(", "),
+        asOf,
+        ...(!imported && {
+          columns: draft.columns,
+          swingReversal: draft.swingReversal,
+        }),
+      },
+      null,
+    );
+  };
+  const loadResult = useMutation({
+    mutationFn: readTrendResult,
+    onSuccess: (scope) => recheck(scope.codes!, scope.as_of!, true),
+  });
+  const busy = query.isFetching || sync.isPending || loadResult.isPending;
   const pick = (symbol: string) => {
     explicitSelection.current = symbol;
     setSelectedSymbol(symbol);
@@ -398,23 +517,63 @@ export function TrendScreenerPage() {
     <div
       className={`screener-page${mobileDetail && selected ? " screener-page--detail" : ""}`}
     >
+      {parent && (
+        <div className="narrowed-screen">
+          <button
+            type="button"
+            className="small-link"
+            disabled={busy}
+            onClick={() => {
+              setPrevious(previous.slice(0, -1));
+              switchScreen(parent.draft, parent.submitted);
+            }}
+          >
+            <ArrowLeft size={14} /> 返回上次筛选
+          </button>
+          <span>
+            {parent.imported
+              ? `已在本机导入 ${parent.asOf} 命中的 ${parent.count} 只，未上传到外部或自动筛选。`
+              : `上次筛选于 ${parent.asOf} 命中 ${parent.count} 只。`}
+            可在「范围与日期」修改复筛日期。
+          </span>
+        </div>
+      )}
+      {loadResult.isPending && <Loading>正在本机核对筛选结果。</Loading>}
+      {loadResult.error && (
+        <Notice error>{errorMessage(loadResult.error)}</Notice>
+      )}
       <TrendFilters
+        key={previous.length}
         draft={draft}
         result={result}
-        busy={query.isFetching}
+        busy={busy}
         onChange={setDraft}
         onRun={() => run()}
+        onImport={(file) => loadResult.mutate(file)}
         onFeedback={setFeedback}
       />
       <div className="screener-layout">
         <section className="screener-results" ref={resultsRef}>
           {feedback ? <Notice>{feedback}</Notice> : null}
+          {sync.isPending && (
+            <Loading>正在补充筛选所需的行情，完成后将自动重新筛选。</Loading>
+          )}
+          {sync.error && (
+            <Notice error>
+              {errorMessage(sync.error)} <Link to="/data">检查数据来源</Link>
+            </Notice>
+          )}
           {query.error ? (
             <Notice error>
               {errorMessage(query.error)}
-              <Button variant="ghost" onClick={() => void query.refetch()}>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void query.refetch()}
+              >
                 重试
               </Button>
+              <Link to="/data">检查数据来源</Link>
             </Notice>
           ) : null}
           {query.isFetching && result ? (
@@ -433,21 +592,35 @@ export function TrendScreenerPage() {
                 {submitted.industries?.length
                   ? ` · ${submitted.industries.join("、")}`
                   : ""}{" "}
+                {submitted.boards?.length
+                  ? ` · ${submitted.boards.map((board) => BOARD_LABELS[board]).join("、")}`
+                  : ""}
                 · {submitted.as_of ?? "最近完整交易日"}
               </p>
               <Loading>正在读取日线并核对当前条件，不计算历史样本。</Loading>
             </div>
           ) : !result ? null : (
-            <div
-              className="screen-result-body"
-              aria-busy={query.isFetching}
-              inert={query.isFetching}
-            >
+            <div className="screen-result-body" aria-busy={busy} inert={busy}>
               <header className="screen-result-heading">
                 <h2 id="trend-result-title" tabIndex={-1}>
                   {summary(result.query)}
                 </h2>
                 <span className="result-data-date">数据日 {result.as_of}</span>
+                {byCode.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy || dirty}
+                    onClick={() =>
+                      recheck(
+                        byCode.map((row) => row.symbol),
+                        result.as_of,
+                        false,
+                      )
+                    }
+                  >
+                    复筛全部 {byCode.length} 只命中股 <ArrowRight size={14} />
+                  </Button>
+                )}
                 <button
                   type="button"
                   className="small-link"
@@ -506,6 +679,28 @@ export function TrendScreenerPage() {
                   后更新结果。
                 </p>
               ) : null}
+              {!dirty &&
+                Boolean(
+                  result.coverage.missing ||
+                    result.comparison?.coverage?.uncertain ||
+                    missingColumn,
+                ) && (
+                  <div className="local-data-date">
+                    <p>
+                      {missingColumn && "部分展示列缺值，不影响命中。"}
+                      可联网补充本次筛选所需的数据，仍按 {result.as_of} 核对。
+                    </p>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        sync.mutate({ ...result.query, as_of: result.as_of })
+                      }
+                    >
+                      补齐行情并重筛
+                    </Button>
+                  </div>
+                )}
               {result.common_data_date &&
               result.common_data_date !== result.as_of ? (
                 <div className="local-data-date">
@@ -571,6 +766,18 @@ export function TrendScreenerPage() {
                     </button>
                   ) : null}
                 </div>
+                <div className="result-download">
+                  <button
+                    type="button"
+                    className="small-link"
+                    title="下载完整 JSON，含原始范围和全部命中，可交给 kan trend --from-result 复筛"
+                    onClick={() => downloadResult(result)}
+                  >
+                    <Download size={14} />
+                    下载结果
+                  </button>
+                  <span>含原范围 {result.scope_codes.length} 只代码</span>
+                </div>
                 <label className="search-field">
                   <Search size={15} />
                   <input
@@ -604,7 +811,7 @@ export function TrendScreenerPage() {
                       setView("table");
                       const inChanges = Boolean(
                         selectedChange &&
-                        (listMode === "changes" || !selectedRow),
+                          (listMode === "changes" || !selectedRow),
                       );
                       setListMode(inChanges ? "changes" : "matches");
                       setChangeFilter("all");
@@ -786,6 +993,7 @@ export function TrendScreenerPage() {
                 <TrendMatches
                   rows={rows.slice(page * 10, (page + 1) * 10)}
                   conditions={result.query.conditions ?? []}
+                  columns={result.query.columns}
                   selected={selectedSymbol}
                   onSelect={pick}
                   order={order}
@@ -869,11 +1077,7 @@ export function TrendScreenerPage() {
           )}
         </section>
         {selected && result ? (
-          <div
-            className="trend-detail-holder"
-            ref={detailRef}
-            inert={query.isFetching}
-          >
+          <div className="trend-detail-holder" ref={detailRef} inert={busy}>
             <TrendStockDetail
               key={`${selected.symbol}-${result.as_of}-${result.comparison?.as_of ?? ""}`}
               selection={selected}
@@ -883,7 +1087,7 @@ export function TrendScreenerPage() {
               currentDate={result.as_of}
               revision={query.dataUpdatedAt}
               query={{ ...result.query, as_of: result.as_of }}
-              busy={query.isFetching || dirty}
+              busy={busy || dirty}
               onBack={backToResults}
               onHistory={openHistory}
               onShape={shape}

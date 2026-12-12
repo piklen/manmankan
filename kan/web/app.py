@@ -53,6 +53,8 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path == "/api/v1/trends/recheck":
+            return JSONResponse(status_code=422, content={"detail": {"code": "invalid_result", "message": "请导入趋势筛选下载的结果或 kan trend 的完整或精简 JSON。"}})
         if request.url.path == "/api/v1/settings":
             # Pydantic 默认错误含原始 input，配置请求不能回显认证材料。
             return JSONResponse(status_code=422, content={"detail": {"code": "invalid_settings", "message": "配置格式无效；token 与端点请填写文本，空白保留已有配置。"}})

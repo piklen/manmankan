@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -328,6 +328,40 @@ def fetch_metrics(
     df = _normalize_metrics(raw, source=source)
     atomic_write_parquet(df, cache)
     return _filter_symbols(df, symbols)
+
+
+def exact_market_metrics(
+    day: date, columns: set[str], *, sync: bool = False,
+) -> pd.DataFrame | None:
+    """按交易日核对市值与换手率。只读时保留空缺，显式更新时禁止借用相邻日期。"""
+    td = day.strftime("%Y%m%d")
+    path = _metrics_cache_path(td)
+    cached = _load_metrics_cache(path) if path.is_file() else None
+    if cached is not None and {"symbol", "trade_date"} <= set(cached.columns):
+        exact = cached.trade_date.astype(str).isin([td, day.isoformat()])
+        usable = exact & ~cached.symbol.duplicated(keep=False)
+        if not sync:
+            return cached.loc[usable]
+        if usable.all() and all(col in cached and cached[col].notna().any() for col in columns):
+            return cached
+
+    if not sync:
+        return None
+
+    # fetch_metrics 的估值展示允许回退历史日期。条件筛选须在写入共享缓存前先验明原日期。
+    result = default_metrics_chain().fetch(td)
+    if result is None:
+        raise ValueError(f"{day} 的 daily_basic 截面不可用，请检查行情来源与权限")
+    raw, source = result
+    if "trade_date" not in raw or not raw.trade_date.astype(str).isin([td, day.isoformat()]).all():
+        raise ValueError(f"daily_basic 返回的交易日与请求的 {day} 不符")
+    if "symbol" not in raw or raw.symbol.astype(str).str.strip().duplicated().any():
+        raise ValueError(f"{day} 的 daily_basic 股票代码缺失或重复")
+    normalized = _normalize_metrics(raw.assign(trade_date=day), source=source)
+    if normalized.empty or any(not normalized[col].notna().any() for col in columns):
+        raise ValueError(f"{day} 的 daily_basic 缺少所需的市值或换手率数据")
+    atomic_write_parquet(normalized, path)
+    return normalized
 
 
 # ── 估值历史时序 (全市场截面层) · 历史分位原料 (单股多日 · 与截面正交) ──────────
