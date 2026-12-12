@@ -1,8 +1,9 @@
 """趋势地图、研究实验和本机数据管理实际使用的 HTTP 入口。"""
 from __future__ import annotations
 
+import json
 from datetime import date
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -14,13 +15,14 @@ from kan.domain.job import MarketRefreshRequest, MarketRefreshScope, WorkspaceJo
 from kan.domain.market_study import (
     StudyEventPage,
     StudyEvidence,
+    StudyModel,
     StudyQuery,
     StudyRefreshRequest,
     StudyResult,
     StudySummary,
 )
 from kan.domain.workspace import Candidate, CandidateList
-from kan.service import focus_service, job_service, market_study, programs
+from kan.service import focus_service, follow, job_service, market_study, programs
 from kan.service.experiments import ExperimentRequest, ExperimentResult, run_experiment
 from kan.service.hold_service import build_hold_summary
 from kan.storage import positions, watchlist, workspace_db
@@ -59,7 +61,7 @@ def meta() -> ApiMeta:
         product_version=__version__,
         capabilities=[
             "market-discovery", "observations", "trend-search", "pattern-search", "market-studies", "frozen-evidence",
-            "personal-universe", "experiments", "research-programs", "stock-search", "watchlist", "typed-openapi",
+            "personal-universe", "experiments", "research-programs", "follow", "stock-search", "watchlist", "typed-openapi",
         ],
     )
 
@@ -74,18 +76,62 @@ def validate_program(payload: programs.ResearchProgram) -> programs.ResearchProg
     return payload
 
 
+@router.post("/programs/plan")
+def plan_program(payload: programs.ResearchProgram) -> programs.ProgramPlan:
+    try:
+        return programs.plan_program(payload)
+    except ValueError as exc:
+        _value_error(exc)
+
+
+class SavedSource(StudyModel):
+    result: dict[str, Any]
+    group: str | None = None
+
+
+class MatchedSource(StudyModel):
+    event_date: date
+    codes: list[str]
+
+
+class FollowPayload(StudyModel):
+    request: follow.FollowRequest
+    sync: bool = False
+
+
+@router.post("/programs/source")
+def program_source(payload: SavedSource) -> MatchedSource:
+    """导入只解析命中日期和名单，绝不执行文件中的条件或请求外部数据。"""
+    try:
+        raw = json.dumps(payload.result, allow_nan=False).encode()
+        day, codes = follow.source_matches(raw, group=payload.group)
+        return MatchedSource(event_date=day, codes=codes)
+    except ValueError as exc:
+        _value_error(exc)
+
+
+@router.post("/programs/follow")
+def follow_matches(payload: FollowPayload) -> follow.FollowResult:
+    try:
+        return follow.run_follow(payload.request, sync=payload.sync)
+    except (RuntimeError, OSError, ValueError) as exc:
+        _program_error(exc)
+
+
+def _program_error(exc: Exception) -> NoReturn:
+    from kan.infra.log import redact_text
+
+    raise HTTPException(status_code=400, detail={
+        "code": "program_failed", "message": redact_text(str(exc)), "hint": None,
+    }) from exc
+
+
 @router.post("/programs/run")
 def run_program(payload: programs.ProgramRequest) -> programs.ProgramResult:
     try:
         return programs.run_program(payload.program, sync=payload.sync)
-    except (RuntimeError, OSError) as exc:
-        from kan.infra.log import redact_text
-
-        raise HTTPException(status_code=400, detail={
-            "code": "program_failed", "message": redact_text(str(exc)), "hint": None,
-        }) from exc
-    except ValueError as exc:
-        _value_error(exc)
+    except (RuntimeError, OSError, ValueError) as exc:
+        _program_error(exc)
 
 
 @router.get("/experiments/prefill")

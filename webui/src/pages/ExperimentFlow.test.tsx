@@ -9,6 +9,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
+import * as downloads from "../lib/download";
 import {
   api,
   type ExperimentRequest,
@@ -215,6 +216,15 @@ it("edits a duplicate without modifying the AI request, explains disagreement, a
   )!;
   expect(within(evidence).getByText(/> 1.5天/)).toBeVisible();
   expect(within(evidence).getByText("2天")).toBeVisible();
+  const save = vi.spyOn(downloads, "downloadJson").mockImplementation(() => {});
+  fireEvent.change(screen.getByLabelText("查找对照股票"), {
+    target: { value: "不存在" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "下载结果" }));
+  expect(save).toHaveBeenCalledWith(
+    await run.mock.results[0]!.value,
+    "experiment-result-2026-12-08.json",
+  );
   const href = document.querySelector<HTMLAnchorElement>(
     "a[download='replay.json']",
   )!.href;

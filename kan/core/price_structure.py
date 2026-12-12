@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
-from kan.core.returns import rolling_returns
+from kan.core.returns import change_pct, rolling_returns
 
 
 def _ratio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
@@ -77,9 +77,9 @@ def calculate_structure(
             price = values("close")[window - 1:]
         if field == "prior_high_gap_pct":
             # 昨日之前的窗口（含昨日）与今日收盘配对，不能将今日最高价计入。
-            result[window:] = (price[1:] - base[:-1]) / base[:-1] * 100
+            result[window:] = change_pct(price[1:], base[:-1])
         else:
-            result[window - 1:] = (price - base) / base * 100
+            result[window - 1:] = change_pct(price, base)
     elif len(frame) > window:
         if field == "up_down_volume_ratio":
             result[window:] = _up_down_ratio(values("close"), values("volume"), window)

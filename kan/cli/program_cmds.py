@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Never
 
 import typer
@@ -35,8 +37,11 @@ def program(
     example: Annotated[str | None, typer.Option("--example", help="按名称导出模板，事件条件留空")] = None,
     event: Annotated[str | None, typer.Option("--event", help="导出模板时明确填写事件公式")] = None,
     schema: Annotated[bool, typer.Option("--schema", help="输出程序的 JSON Schema")] = False,
+    plan: Annotated[bool, typer.Option("--plan", help="只读预检各来源所需截面及缺失日期")] = False,
+    events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
     check: Annotated[bool, typer.Option("--check", help="只校验结构、类型和公式，不读取行情")] = False,
-    from_result: Annotated[str | None, typer.Option("--from-result", help="用上次 trend 或 program 的命中名单限定范围")] = None,
+    from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
+    from_result: Annotated[str | None, typer.Option("--from-result", help="用上次 trend、program 或 experiment 的命中名单限定范围")] = None,
     sync: Annotated[bool, typer.Option("--sync", help="先从已配置的数据源补齐所需行情和指数")] = False,
     summary: Annotated[bool, typer.Option("--summary", help="只看覆盖、路径统计和当前命中代码")] = False,
     counts_only: Annotated[bool, typer.Option("--counts-only", help="只看覆盖与路径统计，不列名单")] = False,
@@ -46,18 +51,28 @@ def program(
 
     kan program --example pullback --event "then(breakout, pullback, 5)" | kan program - --check
 
-    kan program study.json --counts-only
+    kan program study.json --plan
+
+    kan program study.json --summary --events-jsonl events.jsonl
 
     kan schema --section program --format json 查看函数，改用 --section metrics 查看字段。
     """
-    from kan.service.programs import ResearchProgram, program_examples, program_output, run_program
+    from kan.service.programs import (
+        ResearchProgram,
+        plan_program,
+        program_examples,
+        program_output,
+        run_program,
+    )
 
+    if from_group and from_result is None:
+        _fail("--from-group 需要配合 --from-result")
     if event is not None and example is None:
         _fail("--event 仅在 --example 导出模板时使用。")
     if sum([examples, example is not None, schema, file is not None]) != 1:
         _fail("请指定文件、-、--examples、--example 名称或 --schema 其中一项。")
     if file is None:
-        if check or sync or summary or counts_only or from_result is not None:
+        if plan or check or sync or summary or counts_only or from_result is not None or events_jsonl is not None:
             _fail("运行参数需配合程序文件或标准输入。")
         if schema:
             typer.echo(export.to_json(ResearchProgram.model_json_schema()))
@@ -77,8 +92,10 @@ def program(
                     return
             _fail("未找到示例，请用 kan program --examples 查看名称。")
         return
-    if check and (sync or summary or counts_only):
-        _fail("--check 不能与 --sync、--summary 或 --counts-only 同时使用。")
+    if (check and plan) or ((check or plan) and (sync or summary or counts_only or events_jsonl is not None)):
+        _fail("--check 和 --plan 请分别使用，不接受同步、精简或导出选项。")
+    if events_jsonl is not None and (str(events_jsonl) == "-" or events_jsonl.exists()):
+        _fail("--events-jsonl 需要一个新文件路径，不覆盖已有文件。")
     if file == from_result == "-":
         _fail("程序和上次结果不能同时从标准输入读取。")
     try:
@@ -90,7 +107,7 @@ def program(
             if request.universe != "all":
                 _fail("--from-result 需要程序使用默认全市场范围。")
             request = ResearchProgram.model_validate({
-                **request.model_dump(), "universe": "codes", "codes": _codes_from_result(from_result),
+                **request.model_dump(), "universe": "codes", "codes": _codes_from_result(from_result, groups=from_group),
             })
     except ValidationError as exc:
         error = exc.errors(include_input=False, include_url=False)[0]
@@ -108,7 +125,24 @@ def program(
         typer.echo(export.to_json({"valid": True, "program": request.model_dump(mode="json")}))
         return
     try:
-        result = run_program(request, sync=sync)
+        if plan:
+            typer.echo(plan_program(request).model_dump_json())
+            return
+        if events_jsonl is None:
+            result = run_program(request, sync=sync)
+        else:
+            # 同目录临时文件写完才发布，硬链接排除运行期间被抢占的目标名。
+            from kan.domain.programs import ProgramRow
+
+            with TemporaryDirectory(dir=events_jsonl.parent) as folder:
+                tmp = Path(folder) / "events"
+                with tmp.open("w", encoding="utf-8") as stream:
+                    def write_event(row: ProgramRow) -> None:
+                        stream.write(row.model_dump_json() + "\n")
+
+                    result = run_program(request, sync=sync, on_event=write_event)
+                tmp.chmod(0o600)
+                os.link(tmp, events_jsonl)
         typer.echo(json.dumps(program_output(result, summary=summary, counts_only=counts_only), ensure_ascii=False, separators=(",", ":")))
     except (OSError, ValueError, RuntimeError) as exc:
         _fail(str(exc), invalid=False)

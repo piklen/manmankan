@@ -2,11 +2,8 @@
 from __future__ import annotations
 
 import json
-import re
-import sys
 from datetime import date
 from enum import StrEnum
-from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -25,11 +22,10 @@ from kan.service.market_study import FIELD_CATALOG
 from kan.service.trend_search import (
     ListingBoard,
     TrendSearchQuery,
-    TrendSearchResult,
     save_trend_search,
     search_trends,
 )
-from kan.service.trend_summary import TrendSummary, recheck_query, summarize_trends
+from kan.service.trend_summary import summarize_trends
 
 
 class TrendFormat(StrEnum):
@@ -55,48 +51,11 @@ class SwingStructure(StrEnum):
     mixed = "mixed"
 
 
-def _codes_from_result(source: str) -> list[str]:
-    """只从已匹配的行取代码。不接受裸名单、查询计划或缺少明细的统计。"""
-    from kan.service.programs import ProgramResult, ProgramSummary
+def _codes_from_result(source: str, *, groups: list[str] | None = None) -> list[str]:
+    """复筛只使用原命中名单；follow 会同时固定原结果日期。"""
+    from kan.cli.follow_cmds import read_matches
 
-    try:
-        if source == "-":
-            raw = sys.stdin.buffer.read()
-        else:
-            path = Path(source)
-            if not path.is_file():
-                raise OSError
-            raw = path.read_bytes()
-        data = raw.decode("utf-8-sig")
-        payload = json.loads(data)
-        if isinstance(payload, dict) and "first_date" in payload and "summaries" in payload:
-            if "current" in payload:
-                codes = payload.pop("matched_codes", None)
-                full = ProgramResult.model_validate_json(json.dumps(payload), strict=True)
-                matched = [row.symbol for row in full.current]
-                if ((codes is not None and codes != matched) or len(set(full.scope_codes)) != full.coverage.total
-                        or not set(matched).issubset(full.scope_codes) or any(r.date != full.as_of for r in full.current)):
-                    raise ValueError
-                result = ProgramSummary.model_validate({**full.model_dump(include=set(ProgramSummary.model_fields)),
-                                                          "matched_codes": matched})
-            else:
-                result = ProgramSummary.model_validate_json(data, strict=True)
-            codes = result.matched_codes
-            coverage = result.coverage
-            if (not codes or len(codes) != len(set(codes)) or len(codes) != coverage.matched
-                    or coverage.matched > coverage.evaluated or coverage.missing < 0
-                    or coverage.total != coverage.evaluated + coverage.missing
-                    or any(not re.fullmatch("[0-9]{6}", code) for code in codes)):
-                raise ValueError
-            return result.matched_codes
-        previous: TrendSummary | TrendSearchResult = TypeAdapter(TrendSummary | TrendSearchResult).validate_json(data, strict=True)
-    except OSError:
-        raise ValueError("--from-result 无法读取文件，请检查文件和读取权限") from None
-    except (ValueError, RecursionError):
-        # 不回显路径或请求内容，尤其是校验异常中的原始持仓、股票池。
-        raise ValueError("--from-result 需要 kan trend 或 kan program 的非空完整 JSON 或 --summary 输出") from None
-
-    return recheck_query(previous).codes
+    return read_matches(source, groups=groups)[1]
 
 
 def _option_items(values: list[str] | None) -> list[str]:
@@ -147,7 +106,8 @@ def _where_condition(text: str) -> StudyCondition:
 def trend(
     universe: Annotated[TrendUniverse | None, typer.Option("--universe", help="明确范围：all / personal / codes")] = None,
     codes: Annotated[str | None, typer.Option("--codes", help="逗号分隔股票代码；即明确选择代码范围")] = None,
-    from_result: Annotated[list[str] | None, typer.Option("--from-result", help="仅取前次 trend JSON 的命中代码，- 表示标准输入。不继承日期或条件")] = None,
+    from_result: Annotated[list[str] | None, typer.Option("--from-result", help="从 trend、program 或 experiment 结果取命中代码，- 表示标准输入。不继承日期或条件")] = None,
+    from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
     board: Annotated[list[str] | None, typer.Option("--board", help="限定板块：main 主板、chinext 创业板、star 科创板、bse 北交所。逗号分隔或重复传入")] = None,
     industry: Annotated[list[str] | None, typer.Option("--industry", help="在所选范围内按行业过滤，可重复")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
@@ -205,6 +165,8 @@ def trend(
     平盘或缺行会中断连续段。复筛仅继承命中代码，固定日期需再传 --as-of。
     """
     try:
+        if from_group and not from_result:
+            raise ValueError("--from-group 需要配合 --from-result")
         if from_result and (len(from_result) != 1 or universe is not None or codes is not None):
             raise ValueError("--from-result 只能指定一次，不能与 --universe 或 --codes 同时使用")
         if universe is None and codes is None and not from_result:
@@ -256,7 +218,7 @@ def trend(
             conditions.append(StudyCondition(field="shape_distance", operator="lte", value=shape_distance, window=shape_window))
         if not conditions and not browse and not columns:
             raise ValueError("请填写条件及阈值；无条件查看请加 --browse 或指定 --show 展示列")
-        selected_codes = _codes_from_result(from_result[0]) if from_result else (codes.split(",") if codes else [])
+        selected_codes = _codes_from_result(from_result[0], groups=from_group) if from_result else (codes.split(",") if codes else [])
         query = TrendSearchQuery(
             universe=chosen.value, codes=selected_codes, industries=industry or [], boards=boards,
             columns=columns,

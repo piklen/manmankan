@@ -4,23 +4,32 @@ import { Link } from "react-router-dom";
 import type { ProgramResult, ProgramRow, ResearchProgram } from "../api/client";
 import { downloadJson } from "../lib/download";
 import { number, percent } from "../lib/format";
+import { barNames } from "../lib/program";
 import { conditionLabel, fieldValue, SAMPLE_LABELS } from "../lib/study";
 import { pathLabels, ProgramPaths, RowPaths } from "./ProgramPaths";
+import { ProgramReport } from "./ProgramReport";
 import { Button, Empty, Notice } from "./ui";
 
 export type ProgramView = {
-  history: boolean;
+  tab: "current" | "history" | "analysis" | "checks";
   search: string;
   page: number;
   selected?: string;
 };
-const rowKey = (row: ProgramRow) => row.symbol + "-" + row.date;
+type Check = NonNullable<ProgramResult["analysis"]>["explanations"][number];
+type Row = ProgramRow | Check;
+const rowKey = (row: Row) => ("date" in row ? row.symbol + "-" + row.date : row.symbol);
+function status(row: Check) {
+  if (!row.in_scope) return "范围外";
+  if (row.matched == null) return "未知";
+  return row.matched ? "命中" : "未命中";
+}
 const pageSize = 12;
 function metricFor(program: ResearchProgram, key: string) {
   return program.metrics && Object.hasOwn(program.metrics, key) ? program.metrics[key] : null;
 }
 
-function reading(row: ProgramRow, key: string, program: ResearchProgram) {
+function reading(row: Row, key: string, program: ResearchProgram) {
   const value = row.values[key];
   if (value == null) return "未知";
   if (typeof value === "boolean") return value ? "成立" : "不成立";
@@ -31,20 +40,22 @@ function reading(row: ProgramRow, key: string, program: ResearchProgram) {
 function Details({
   row,
   program,
+  date,
   close,
 }: {
-  row: ProgramRow;
+  row: Row;
+  date: string;
   program: ResearchProgram;
   close: () => void;
 }) {
-  const peers = Object.entries(row.peer_counts);
+  const peers = Object.entries(row.peer_counts ?? {});
   return (
     <section className="program-proof" aria-label="逐股证据">
       <header>
         <h3>
-          {row.name} · {row.date} 收盘 {number(row.close)}
+          {row.name || row.symbol} · {date} 收盘 {number(row.close)}
         </h3>
-        <Link to={`/stock/${row.symbol}?date=${row.date}`}>查看当日日线</Link>
+        <Link to={`/stock/${row.symbol}?date=${date}`}>查看当日日线</Link>
         <button type="button" className="icon-button" aria-label="关闭逐股证据" onClick={close}>
           <X size={16} />
         </button>
@@ -52,17 +63,24 @@ function Details({
       <div>
         <section>
           <h3>分项数值</h3>
+          {"matched" in row && (
+            <p>
+              {status(row)}
+              {row.reason && ` · ${row.reason}`}
+            </p>
+          )}
           <p>
             事件条件 · <code>{program.event}</code>
           </p>
           <dl>
             {Object.entries(row.values).map(([key, value]) => {
               const metric = metricFor(program, key);
+              const bar = Object.hasOwn(barNames, key) ? barNames[key as keyof typeof barNames] : undefined;
               return (
                 <div key={key}>
                   <dt>
-                    {metric ? conditionLabel(metric) : key}
-                    <small>{metric ? key : program.rules?.[key]}</small>
+                    {metric ? conditionLabel(metric) : bar ?? key}
+                    <small>{metric || bar ? key : program.rules?.[key]}</small>
                   </dt>
                   <dd title={value == null ? "未知" : String(value)}>{reading(row, key, program)}</dd>
                 </div>
@@ -73,7 +91,7 @@ function Details({
             <p>参与比较的股票数 · {peers.map(([name, count]) => `${name} ${count} 只`).join(" · ")}</p>
           )}
         </section>
-        <RowPaths row={row} options={program.paths} />
+        {"paths" in row && <RowPaths row={row} program={program} />}
       </div>
     </section>
   );
@@ -88,22 +106,33 @@ export function ProgramResults({
   view?: ProgramView;
   onView: (value: ProgramView) => void;
 }) {
-  const { coverage, program } = result;
+  const { coverage, program, analysis } = result;
   const detail = useRef<HTMLDivElement>(null);
-  const { history, page, selected, search } = view ?? {
-    history: !result.current.length && result.events.length > 0,
+  const { tab, page, selected, search }: ProgramView = view ?? {
+    tab: !result.current.length && coverage.events > 0 ? "history" : "current",
     page: 0,
-    selected: undefined,
     search: "",
   };
-  const records = history ? result.events : result.current;
+  const history = tab === "history";
+  const checks = analysis?.explanations ?? [];
+  const hasReport =
+    analysis &&
+    (analysis.comparisons.length || program.analysis?.breakdown || program.analysis?.common_windows);
+  const records: Row[] = history
+    ? result.events
+    : tab === "checks"
+      ? checks
+      : tab === "current"
+        ? result.current
+        : [];
+  const dates = program.analysis?.sample_dates;
   const rows = records.filter(({ symbol, name, industry }) =>
     `${symbol} ${name} ${industry ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const active = rows.find((row) => rowKey(row) === selected);
   const metrics = Object.entries(program.metrics ?? {}).slice(0, 3);
   const open = (key?: string) => {
-    onView({ history, page, search, selected: key });
+    onView({ tab, page, search, selected: key });
     if (key) requestAnimationFrame(() => detail.current?.scrollIntoView?.({ block: "nearest" }));
   };
   return (
@@ -111,7 +140,7 @@ export function ProgramResults({
       <header>
         <h2>{program.title}</h2>
         <span>
-          {result.first_date} 至 {result.as_of}
+          {result.first_date} 至 {result.as_of}{program.benchmark && ` · 基准 ${program.benchmark}`}
         </span>
         <Button
           variant="secondary"
@@ -146,30 +175,57 @@ export function ProgramResults({
           <p>采样前共 {number(coverage.historical_matched, 0)} 个股日满足条件</p>
         </section>
       </div>
+      {dates && dates.length > 0 && (
+        <details className="program-dates">
+          <summary>限定 {dates.length} 个历史入样日期</summary>
+          <p>{dates.join("、")}</p>
+        </details>
+      )}
       <div role="group" aria-label="结果类型" className="program-tabs">
         <button
           type="button"
-          aria-pressed={!history}
-          onClick={() => onView({ history: false, page: 0, search: "" })}
+          aria-pressed={tab === "current"}
+          onClick={() => onView({ tab: "current", page: 0, search: "" })}
         >
           截止日命中 <b>{coverage.matched}</b>
         </button>
         <button
           type="button"
           aria-pressed={history}
-          onClick={() => onView({ history: true, page: 0, search: "" })}
+          onClick={() => onView({ tab: "history", page: 0, search: "" })}
         >
           历史事件 <b>{coverage.events}</b>
         </button>
+        {hasReport && (
+          <button
+            type="button"
+            aria-pressed={tab === "analysis"}
+            onClick={() => onView({ tab: "analysis", page: 0, search: "" })}
+          >
+            对照分析
+          </button>
+        )}
+        {checks.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={tab === "checks"}
+            onClick={() => onView({ tab: "checks", page: 0, search: "" })}
+          >
+            逐股核查 <b>{checks.length}</b>
+          </button>
+        )}
       </div>
+      {tab === "analysis" && analysis && <ProgramReport result={result} report={analysis} />}
       {history && program.sample_policy === "first" && (
         <p>只采前一交易日明确未满足、当日满足的事件。截止日命中名单独立计算。</p>
       )}
-      {history && <ProgramPaths result={result} />}
-      {history && result.truncated && (
+      {history && <ProgramPaths program={program} summaries={result.summaries} />}
+      {history && (result.truncated || program.detail_offset > 0) && (
         <Notice>
-          仅返回最近 {records.length} 条历史明细。汇总按全部 {coverage.events}{" "}
-          次事件计算，下载结果也受明细条数限制。
+          {program.detail_offset > 0
+            ? `已跳过 ${Math.min(coverage.events, program.detail_offset)} 条，返回 ${records.length} 条历史明细。`
+            : `仅返回最近 ${records.length} 条历史明细。`}
+          汇总按全部 {coverage.events} 次事件计算，下载结果也受明细条数限制。
         </Notice>
       )}
       {records.length > 0 && (
@@ -180,21 +236,32 @@ export function ProgramResults({
               aria-label="查找结果"
               value={search}
               placeholder="股票名称、代码或行业"
-              onChange={(e) => onView({ history, page: 0, search: e.target.value })}
+              onChange={(e) => onView({ tab, page: 0, search: e.target.value })}
             />
           </label>
           <span>共 {number(rows.length, 0)} 条 · 点击股票查看分项数值</span>
         </div>
       )}
       <div ref={detail}>
-        {active && <Details key={rowKey(active)} row={active} program={program} close={() => open()} />}
+        {active && (
+          <Details
+            key={rowKey(active)}
+            row={active}
+            date={"date" in active ? active.date : result.as_of}
+            program={program}
+            close={() => open()}
+          />
+        )}
       </div>
       {rows.length ? (
         <div className="table-scroll">
-          <table aria-label={history ? "历史事件明细" : "截止日命中名单"}>
+          <table
+            aria-label={history ? "历史事件明细" : tab === "checks" ? "截止日逐股核查" : "截止日命中名单"}
+          >
             <thead>
               <tr>
                 <th>股票</th>
+                {tab === "checks" && <th>判断与原因</th>}
                 {history && <th>事件日</th>}
                 <th>收盘价</th>
                 {metrics.map(([name, metric]) => (
@@ -220,20 +287,27 @@ export function ProgramResults({
                       <button
                         type="button"
                         aria-expanded={expanded}
-                        aria-label={`查看 ${row.name} ${row.date} 证据`}
+                        aria-label={`查看 ${row.name || row.symbol} ${"date" in row ? row.date : result.as_of} 证据`}
                       >
-                        <strong>{row.name}</strong>
+                        <strong>{row.name || row.symbol}</strong>
                         <small>
                           {row.symbol} · {row.industry || "未分类"}
                         </small>
                       </button>
                     </td>
-                    {history && <td>{row.date}</td>}
+                    {"matched" in row && (
+                      <td>
+                        {status(row)}
+                        {row.reason && <small className="program-reason">{row.reason}</small>}
+                      </td>
+                    )}
+                    {history && "date" in row && <td>{row.date}</td>}
                     <td>{number(row.close)}</td>
                     {metrics.map(([name]) => (
                       <td key={name}>{reading(row, name, program)}</td>
                     ))}
                     {history &&
+                      "paths" in row &&
                       result.summaries.map(({ window }) => {
                         const path = row.paths.find((item) => item.window === window);
                         return (
@@ -253,26 +327,30 @@ export function ProgramResults({
           </table>
         </div>
       ) : (
-        <Empty
-          title={
-            search
-              ? "没有匹配的明细"
-              : history
-                ? "暂无历史事件"
-                : coverage.evaluated
-                  ? "可判断的股票中没有命中"
-                  : "当前没有可判断的股票"
-          }
-        >
-          {!search && !coverage.evaluated && <Link to="/data">检查本机行情</Link>}
-        </Empty>
+        tab !== "analysis" && (
+          <Empty
+            title={
+              search
+                ? "没有匹配的明细"
+                : history
+                  ? coverage.events
+                    ? "已跳过全部明细，请调小跳过条数并重新运行"
+                    : "暂无历史事件"
+                  : coverage.evaluated
+                    ? "可判断的股票中没有命中"
+                    : "当前没有可判断的股票"
+            }
+          >
+            {!search && !coverage.evaluated && <Link to="/data">检查本机行情</Link>}
+          </Empty>
+        )
       )}
       {rows.length > pageSize && (
         <div className="pagination">
           <Button
             variant="ghost"
             disabled={!page}
-            onClick={() => onView({ history, search, page: page - 1 })}
+            onClick={() => onView({ tab, search, page: page - 1 })}
           >
             <ChevronLeft size={16} />
             上一页
@@ -281,7 +359,7 @@ export function ProgramResults({
           <Button
             variant="ghost"
             disabled={(page + 1) * pageSize >= rows.length}
-            onClick={() => onView({ history, search, page: page + 1 })}
+            onClick={() => onView({ tab, search, page: page + 1 })}
           >
             下一页
             <ChevronRight size={16} />

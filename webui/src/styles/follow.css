@@ -1,0 +1,12 @@
+.follow-input { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.follow-input span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+.follow-input label { flex-direction: row; align-items: center; font-size: 13px; white-space: nowrap; }
+.follow-input select { max-width: min(260px, 50vw); }
+.follow-page .program-dates { margin-block: 18px; }
+.follow-page .program-settings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.follow-page .program-find select { width: auto; }
+.follow-page .program-proof .row-paths { margin-top: 12px; }
+@media (max-width: 760px) {
+  .follow-page .program-settings { grid-template-columns: 1fr; }
+  .follow-page .program-actions .button { flex-basis: auto; }
+}

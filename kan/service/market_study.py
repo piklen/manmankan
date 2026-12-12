@@ -21,6 +21,7 @@ import pandas as pd
 
 from kan.core.price_structure import calculate_structure
 from kan.core.returns import (
+    change_pct,
     rolling_max_drawdown,
     rolling_positive_segments,
     rolling_return_ex_top,
@@ -495,9 +496,9 @@ def calculate_metrics(frame: pd.DataFrame, fields: Iterable[MetricSpec], referen
                 else:
                     metrics[key] = rolling.mean()
         elif field == "gap_pct":
-            metrics[key] = (frame.open / close.shift(1) - 1) * 100
+            metrics[key] = change_pct(frame.open, close.shift(1))
         elif field == "body_pct":
-            metrics[key] = (close / frame.open - 1) * 100
+            metrics[key] = change_pct(close, frame.open)
         elif field in _STREAKS:
             flags, known = {
                 "up_days": (close.gt(close.shift(1)), paired),
@@ -556,10 +557,10 @@ def calculate_metrics(frame: pd.DataFrame, fields: Iterable[MetricSpec], referen
                 secondary = spec[2]
                 if field == "ma_spread_pct":
                     other = average_close(secondary)
-                    metrics[key] = (average_close(window) - other) / other * 100
+                    metrics[key] = change_pct(average_close(window), other)
                 elif field == "ma_change_pct":
                     base = average_close(window).shift(secondary)
-                    metrics[key] = (average_close(window) - base) / base * 100
+                    metrics[key] = change_pct(average_close(window), base)
                 elif field == "positive_segments":
                     metrics[key] = rolling_positive_segments(close_values, valid_values, window, secondary)
                 elif field == "past_return_pct":
@@ -571,7 +572,7 @@ def calculate_metrics(frame: pd.DataFrame, fields: Iterable[MetricSpec], referen
                 metrics[key] = average_close(window)
             elif field == "ma_bias_pct":
                 average = average_close(window)
-                metrics[key] = (close - average) / average * 100
+                metrics[key] = change_pct(close, average)
             elif field == "return_ex_top2_pct":
                 metrics[key] = rolling_return_ex_top(close_values, window, 2)
             elif field == "max_drawdown_pct":

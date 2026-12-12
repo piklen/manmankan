@@ -24,7 +24,7 @@ from kan.domain.observation import ObservationSaveRequest
 from kan.domain.research import ResearchBundle, ResearchRequest
 from kan.infra.log import redact_text
 from kan.infra.stdio import utf8_pipes
-from kan.service import observation, programs
+from kan.service import follow, observation, programs
 from kan.service.discovery import discover_market
 from kan.service.experiments import (
     ExperimentRequest,
@@ -239,6 +239,7 @@ class _ProgramToolInput(BaseModel):
     program: dict[str, Any] | None = Field(
         default=None, description="研究程序 JSON 对象。无参数调用本工具可获取函数、示例和完整输入 schema。",
     )
+    plan: bool = Field(default=False, description="只查看所需数据和本机缺口，不补数或运行程序。请勿同时开启其他选项。")
     check: bool = Field(default=False, description="只校验语法和参数，返回规范化程序。请勿同时开启其他选项。")
     sync: bool = Field(default=False, description="执行前补齐程序所需的缺失数据。默认只读本机缓存。")
     summary: bool = Field(default=False, description="精简输出，保留命中代码与统计。")
@@ -251,8 +252,10 @@ def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
     options = _ProgramToolInput.model_validate(payload)
     if options.program is None:
         raise ValueError("请提供 program 对象；查询目录请使用空参数 {}")
-    if options.check and (options.sync or options.summary or options.counts_only):
-        raise ValueError("check 只做校验，不能同时开启 sync、summary 或 counts_only")
+    if options.check and options.plan:
+        raise ValueError("check 和 plan 只能开启一项")
+    if (options.check or options.plan) and (options.sync or options.summary or options.counts_only):
+        raise ValueError("check 或 plan 不能同时开启 sync、summary 或 counts_only")
     try:
         program = programs.ResearchProgram.model_validate(options.program)
     except ValidationError as exc:
@@ -262,8 +265,23 @@ def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"{field} 无效：{error['msg']}") from None
     if options.check:
         return _model_result({"valid": True, "program": program.model_dump(mode="json")})
+    if options.plan:
+        return _model_result(programs.plan_program(program).model_dump(mode="json"))
     result = programs.run_program(program, sync=options.sync)
     return _model_result(programs.program_output(result, summary=options.summary, counts_only=options.counts_only))
+
+
+class _FollowToolInput(follow.FollowRequest):
+    sync: bool = Field(default=False, strict=True, description="显式补齐日线和基准，默认只读本机缓存")
+    summary: bool = Field(default=False, strict=True, description="保留名单和汇总，不列逐股路径")
+    counts_only: bool = Field(default=False, strict=True, description="只看统计，省略名单。优先于 summary。")
+
+
+def _kan_follow(payload: dict[str, Any]) -> dict[str, Any]:
+    options = _FollowToolInput.model_validate(payload)
+    request = follow.FollowRequest.model_validate(options.model_dump(exclude={"sync", "summary", "counts_only"}))
+    result = follow.run_follow(request, sync=options.sync)
+    return _model_result(follow.follow_output(result, summary=options.summary, counts_only=options.counts_only))
 
 
 class _ExperimentToolInput(ExperimentRequest):
@@ -413,10 +431,20 @@ TOOLS = {
     ),
     "kan_program": ToolSpec(
         name="kan_program",
-        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
+        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
         input_schema=_ProgramToolInput.model_json_schema(),
         handler=_kan_program,
         output_schema=DEFAULT_OUTPUT_SCHEMA,
+    ),
+    "kan_follow": ToolSpec(
+        name="kan_follow",
+        description="追踪原名单之后的日线变化。把原 trend 或 program 的 matched_codes 传给 codes，原 as_of 传给 event_date。本次 as_of 仅限定观察截止日，不重筛。可用 windows 指定窗口，benchmark 核对同期超额，例如 000300.SH 或 ETF:510300.SH。默认只读，sync=true 才补数据。支持 summary 或 counts_only。",
+        input_schema=_FollowToolInput.model_json_schema(),
+        handler=_kan_follow,
+        output_schema={
+            "type": "object",
+            **TypeAdapter(follow.FollowResult | follow.FollowSummary | follow.FollowStats).json_schema(),
+        },
     ),
     "kan_experiment": ToolSpec(
         name="kan_experiment",

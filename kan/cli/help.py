@@ -55,6 +55,7 @@ class CatalogCommand(TyperCommand):
             "",
             "  kan ai --format json                     读取本机命令目录",
             "  kan schema --section metrics --format json  日线指标、单位与窗口",
+            "  kan follow result.json --windows 1,5,20  核对原名单之后的表现",
             "  kan program --examples                   研究程序、时序条件与路径统计",
             "  kan schema --section find --format json  查询筛选字段与参数",
             "  kan examples --format json               获取完整示例",

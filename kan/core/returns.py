@@ -3,6 +3,11 @@
 import numpy as np
 
 
+def change_pct(end, base):
+    """行情、基准和路径共用同一运算顺序，避免先除再减一的相消误差。"""
+    return (end - base) * 100 / base
+
+
 def rolling_returns(close: np.ndarray, valid: np.ndarray, window: int) -> np.ndarray:
     """输入已校验；N 次变化需要连续 N+1 根有效日线。"""
     result = np.full(len(close), np.nan)
@@ -11,7 +16,7 @@ def rolling_returns(close: np.ndarray, valid: np.ndarray, window: int) -> np.nda
     missing = np.concatenate(([0], np.cumsum(~valid)))
     complete = missing[window + 1:] == missing[:-window - 1]
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-        changes = (close[window:] / close[:-window] - 1) * 100
+        changes = change_pct(close[window:], close[:-window])
     result[window:] = np.where(complete & np.isfinite(changes), changes, np.nan)
     return result
 

@@ -23,6 +23,7 @@ import {
   OP_SYMBOLS,
 } from "../lib/study";
 import { number } from "../lib/format";
+import { downloadJson } from "../lib/download";
 import { Button, Empty, Notice } from "./ui";
 
 const statusLabels = {
@@ -394,6 +395,14 @@ export function ExperimentResults({
             }}
           />
         </label>
+        <Button
+          variant="secondary"
+          title="包含原范围、全部组和完整明细，可在「我的研究」中追踪原名单"
+          onClick={() => downloadJson(result, `experiment-result-${result.as_of}.json`)}
+        >
+          <Download size={15} />
+          下载结果
+        </Button>
         {rows.length > 0 && (
           <Link
             to="/"

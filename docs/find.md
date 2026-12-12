@@ -1,6 +1,6 @@
 # kan find 数据契约
 
-带先后顺序、相对比较和后续统计的条件见[研究程序](programs.md)。
+带先后顺序、相对比较和后续统计的条件见[研究程序](programs.md)。趋势、实验或程序结果可交给 [`kan follow`](programs.md#追踪原名单) 核对原名单，`find` 的查询计划不含这类命中证据。
 
 跨窗口的价格条件查询走 [趋势筛选契约](trend-research.md#多个区间的价格走势)。`kan trend --where` 对应 `StudyCondition`；两类筛选的字段、覆盖和返回结构各自定义。
 

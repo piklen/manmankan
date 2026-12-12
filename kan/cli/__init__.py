@@ -25,6 +25,7 @@ else:
         extreme_cmds,
         fetch_cmds,
         find_cmds,
+        follow_cmds,
         group_cmds,
         help,
         helpers,
