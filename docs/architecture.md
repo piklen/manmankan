@@ -23,6 +23,8 @@ Web、CLI、Python 与 MCP 是薄适配器。前端可排序、搜索和按后�
 
 横向画像使用截止日全体有效成员。相似案例先按过去特征选取，再查后续表现。风格或自带名册使用当日成员交集，市场序列保留自身分母。多批分组、财报与事件分别由 `cohorts`、`dossier` 服务处理。已有结果交给 `replay`，只有显式复算才重新读行情。`program_output` 仅投影指定报告，避免重复展开全量代码与明细。
 
+`service/program_views.py` 为 CLI 与 MCP 提供概览、分页和专项视图。MCP 的 `ResearchSession` 在当前实例内短时保存运行结果。条件贡献启用时，可在内存预算内保留 `AuditSnapshot`，追问沿用原取样和窗口，不重读行情。只有明确执行 `--to-web` 或 stdio 的 `send_to_web`，`service/local_programs.py` 才将完整结果与索引一起写入本机 SQLite。网页按用户选择读取已存证据。
+
 ```text
 Web · CLI · MCP · Python
        ↓

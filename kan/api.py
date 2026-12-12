@@ -151,6 +151,7 @@ from kan.service.observation import (
     review_observation,
     save_observation,
 )
+from kan.service.program_views import program_brief, result_page
 from kan.service.programs import (
     ProgramResult,
     ResearchProgram,
@@ -297,6 +298,7 @@ __all__ = [
     "list_studies",
     "low",
     "plan_program",
+    "program_brief",
     "program_catalog",
     "program_examples",
     "program_output",
@@ -308,6 +310,7 @@ __all__ = [
     "replay_output",
     "report_schema",
     "rerun_study",
+    "result_page",
     "result_receipt",
     "review_observation",
     "run_cohorts",

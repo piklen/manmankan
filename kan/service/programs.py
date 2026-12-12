@@ -31,6 +31,7 @@ from kan.domain.programs import (
 )
 from kan.domain.research_inputs import PeriodInput
 from kan.service import market_study as study
+from kan.service.audit_capture import AuditCapture
 from kan.service.program_report import ProgramPanel
 from kan.service.trend_search import _trend_scope
 
@@ -212,7 +213,10 @@ def check_section(program: ResearchProgram, report: ProgramSection | None, count
         if counts_only:
             raise ValueError("逐股追溯不能与仅计数同时使用")
         if not options or not options.audit or not options.audit.trace:
-            raise ValueError("请先设置 analysis.audit.trace")
+            raise ValueError(
+                '未指定追溯明细。可动态追问时给 kan_replay 传 run_id 和 trace={"status":"removed","limit":5}。'
+                '否则请在原程序设置 analysis.audit.trace 后运行。'
+            )
     elif not options or (report != "analysis" and not getattr(options, report, None)):
         raise ValueError(f"程序没有启用所选分析 · {report}")
 
@@ -454,11 +458,14 @@ def plan_program(program: ResearchProgram) -> ProgramPlan:
 
 def run_program(
     program: ResearchProgram, *, sync: bool = False, on_event: Callable[[ProgramRow], None] | None = None,
+    capture: AuditCapture | None = None,
 ) -> ProgramResult:
     """只在显式同步时获取数据。截断至 as_of 后分别计算逐日条件、历史取样和后续路径。"""
     from kan.data.index_history import benchmark_closes
     from kan.data.ohlc_history import fetch_missing_facts
 
+    if capture is not None:
+        capture.snapshot = None
     if on_event and program.analysis_only:
         raise ValueError("导出历史事件需要关闭 analysis.only")
     schedule = _schedule(program, sync=sync)
@@ -536,13 +543,13 @@ def run_program(
     if program.sweep:
         warnings.append("第一组参数对应主结果。比较多组会带来选择偏差，验证区间也不能反复用于调参。")
         first, baseline, sampled = main.trial(matches, None, schedule.trials[0][0], main=True, on_event=on_event)
-        result = main.report(matches, warnings, on_event, sampled=sampled)
+        result = main.report(matches, warnings, on_event, sampled=sampled, capture=capture)
         trials = [first]
         for params, compiled in schedule.trials[1:]:
             panel, other_matches = evaluate(compiled)
             trials.append(panel.trial(other_matches, baseline, params)[0])
         result.sweep = sensitivity(program.sweep, trials)
     else:
-        result = main.report(matches, warnings, on_event)
+        result = main.report(matches, warnings, on_event, capture=capture)
     result.market = context[-program.lookback_days:]
     return result

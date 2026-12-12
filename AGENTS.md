@@ -42,7 +42,8 @@ Maintainer-local endpoint mapping lives outside this public repository. Daily lo
 
 Use Python 3.11+ and `uv`.
 
-下面是可用命令，不是每次变更都要跑的清单。先验证改动主路径和已经发现的回归；
+测试优先保留关键数据口径、重要用户路径和已发现的回归。合并重复用例，删除只锁定旧参数、固定文案或内部实现的用例。
+下面是可用命令。先验证改动主路径和已经发现的回归，
 已有 CI 覆盖的完整矩阵无需在本地重复执行。只有新变更、失败或未解决疑点才追加检查。
 
 ```bash

@@ -33,7 +33,7 @@ kan program profiles.json --report profiles --counts-only
 ```
 
 - 默认读取本机数据。需要补齐时显式加 `--sync`。要固定日期，在程序顶层加 `as_of`。研究历史成员可加 `historical_scope: {}`，并核对报告的 `basis`。
-- MCP 用 `kan_program`，传同一份 `program` 和 `report="profiles"`。读取 `analysis.profiles`，同时检查 `coverage` 和 `warnings`。只取汇总时使用 `counts_only=true`，省去 `rows` 和 `reference`。
+- MCP 用 `kan_program`，传同一份 `program` 和 `view="profiles"`。读取 `analysis.profiles`，同时检查 `coverage` 和 `warnings`。只取汇总时使用 `view="counts"`，省去 `rows` 和 `reference`。
 - Web 在研究程序的「专项分析 → 走势与同行」中开启。运行后可切换窗口、附加列和股票，查看收盘波段与截止日日线。
 - `analysis.only=true` 省去主事件历史明细和后续路径。若需一并核对事件发生后的表现，使用完整程序并配置相应观察窗口。
 

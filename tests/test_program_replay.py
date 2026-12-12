@@ -18,7 +18,9 @@ from kan.api import (
 )
 from kan.cli import app
 from kan.mcp import server
+from kan.mcp.research import ResearchSession
 from kan.service import programs
+from kan.service.local_programs import local_program
 from kan.web.app import create_app
 
 DAYS = [date(2026, 6, n) for n in (11, 12, 15, 16)]
@@ -94,7 +96,7 @@ def test_read_cli_web_mcp_and_rerun_changes(daily, tmp_path):
         assert client.post("/api/v1/programs/replay", json={**record, "matched_codes": []}).status_code == 400
     via_cli = runner.invoke(app, ["replay", str(target), "--report", "trace"])
     assert json.loads(via_cli.stdout) == program_output(result, report="trace")
-    args = {"name": "kan_replay", "arguments": {"record": record, "definition": True}}
+    args = {"name": "kan_replay", "arguments": {"record": record, "view": "definition"}}
     response = server._handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": args})
     assert ResearchProgram.model_validate(response["result"]["structuredContent"]) == result.program
     assert daily == [DAYS[-2]]
@@ -105,6 +107,18 @@ def test_read_cli_web_mcp_and_rerun_changes(daily, tmp_path):
     record["current"][0]["close"] = 99
     changed = runner.invoke(app, ["replay", "-", "--verify"], input=json.dumps(record))
     assert changed.exit_code == 1 and json.loads(changed.stdout)["changed"] == ["current"]
+
+
+def test_follow_up_saves_selected_evidence_without_rerun(daily):
+    session = ResearchSession(allow_save=True)
+    analysis = {**QUERY["analysis"], "audit": {"rules": ["条件"]}}
+    key = session.program({"program": {**QUERY, "analysis": analysis}})["run_id"]
+    page = session.replay({"run_id": key, "trace": {"status": "removed"}, "send_to_web": True})
+    saved = local_program(page["saved"]["id"])
+    assert [row.symbol for row in saved.analysis.audit.trace.rows] == ["000003"]
+    definition = session.replay({"run_id": key, "view": "definition"})
+    assert "trace" not in definition["analysis"]["audit"]
+    assert daily == [DAYS[-2]]
 
 
 def test_bad_records_stop_before_reading_market(daily):

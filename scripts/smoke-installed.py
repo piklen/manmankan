@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
         )
         assert result.stdout.strip(), f"empty output for {args}"
     catalog = subprocess.run(
-        [str(command), "ai", "--format", "json"], cwd=state, env=env,
+        [str(command), "ai", "--commands", "--format", "json"], cwd=state, env=env,
         stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
     )
     assert {"trend", "study run", "discover", "experiment", "program", "follow", "replay", "cohorts", "dossier"} <= {

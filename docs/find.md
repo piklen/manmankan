@@ -16,7 +16,9 @@ JSON 保留完整匹配、覆盖率和逐日原始证据。
 
 ## 命令与查询边界
 
-`kan ai --format json` 返回 `command`、`package_version` 和 `commands[]`。每项包含命令路径 `name`、用途 `description`、是否接受 `--format json` 的 `json_option`。默认输出 JSON 的命令也可能没有该参数。结构说明见 `kan schema --section commands --format json`。
+`kan ai --format json` 返回 `command`、`package_version`、`start`、`example`、`analysis`、`tasks` 和 `next`。`example` 可直接传给 `kan program - --check`。研究程序校验失败时，`error.code` 为 `invalid_program`，按 `error.field` 定位首个问题，结合 `error.message` 和 `error.hint` 修改。
+
+`kan ai --commands --format json` 返回 `command`、`package_version` 和 `commands[]`。每项包含命令路径 `name`、用途 `description`、是否接受 `--format json` 的 `json_option`。默认输出 JSON 的命令也可能没有该参数。结构说明见 `kan schema --section commands --format json`。
 
 `find` 提供位置、财务等条件的即时查询。Web 趋势筛选使用 `TrendSearchQuery`。多组日线条件用 [`kan experiment`](trend-research.md#条件对照与复查)，默认输出逐股结果，支持 `--summary` 和 `--counts-only`。三者分别按自己的请求契约运行。
 

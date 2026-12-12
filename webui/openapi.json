@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.2.0"
+    "version": "0.2.0.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -96,6 +96,73 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResearchProgram"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/local": {
+      "get": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "List Local Programs",
+        "operationId": "list_local_programs_api_v1_programs_local_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalProgram"
+                  },
+                  "type": "array",
+                  "title": "Response List Local Programs Api V1 Programs Local Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/local/{record_id}": {
+      "get": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Get Local Program",
+        "operationId": "get_local_program_api_v1_programs_local__record_id__get",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Record Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResult"
                 }
               }
             }
@@ -6358,6 +6425,59 @@
           "interrupted"
         ],
         "title": "JobStatus"
+      },
+      "LocalProgram": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "engine_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "saved_at",
+          "title",
+          "as_of",
+          "matched",
+          "events",
+          "engine_version"
+        ],
+        "title": "LocalProgram"
       },
       "MarketInput": {
         "properties": {

@@ -28,6 +28,21 @@ app.add_typer(mcp_app, name="mcp")
 
 _EXAMPLES = [
     (
+        "用基础事件检验附加条件",
+        "kan program --example audit --event 'close > open' | kan program - --check",
+        "先检查输入。kan program study.json --brief --save-run run.json 只展示概览，同时保留本机完整结果。",
+    ),
+    (
+        "查看保存的反例",
+        "kan replay run.json --report trace",
+        "原文件需含追溯项。在 MCP 可直接用 kan_replay 传 run_id 和 trace 追问。仅在明确需要留给网页时使用 --to-web。",
+    ),
+    (
+        "核对多批原池与独立分组",
+        "kan cohorts --schema",
+        "查看 batches 输入。核对各次原始候选池、分组和同日余组。",
+    ),
+    (
         "首次结构 smoke",
         "kan find --codes 600519,000858 --format json --dry-run",
         "只返回查询计划；确认 CLI、JSON envelope、退出码和免责声明正常。",

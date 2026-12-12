@@ -26,11 +26,15 @@
 
 ## 在网页上复查一次事件
 
+已有 AI 留下的结果时，进入「我的研究 → 研究程序 → 本机研究」打开记录。也可以「导入 JSON」或「粘贴 JSON」读取一份程序或完整结果。点「编辑程序」核对条件。详见[结果复查](replay.md#在网页接着看)。
+
+从头研究时，可以在「条件贡献与反例」中点选「收盘高于开盘」填写基础事件，也可以手写公式。要复查本文开头的问题，按以下步骤操作。
+
 1. 运行 `kan` 打开本机网页，进入「我的研究 → 研究程序」页面（`/studies/program`），查看全部示例，选择「突破后缩量回落」。选择示例只载入计算步骤。填写间隔交易日数，例如上面的问题填 5。
 2. 设定股票范围、截止日与历史范围。展开「编辑指标与公式」，查看 `gap`、`vol` 和两步条件。近两日均量的对照组是紧邻此前的 5 日。
 3. 需要历史名册、市场和财务变量、多个周期、参数实验或费用时，展开「市场、财务与研究实验」。新增变量后，在事件条件或计算步骤中使用其名称。输入、费用和时间口径见上表。
 4. 需要比较不同条件时，展开「对照、分组与逐股核查」。点「校验程序」检查名称、参数和公式，再点「检查数据」查看所需资料。点「运行程序」时默认只用本机资料。勾选「本次联网补齐缺失行情」会按需访问已配置的数据源。
-5. 先看可判断的股票数，再查历史事件。点开一行，核对当天的分项数值、公式和后续路径。点「查看当日日线」检查价格。用「下载程序」保留输入，下一次可从「导入程序」载入同一份 JSON。
+5. 先看可判断的股票数，再查历史事件。点开一行，核对当天的分项数值、公式和后续路径。点「查看当日日线」检查价格。用「下载程序」保留输入，下次通过「导入 JSON」载入。
 
 扩展研究采用同一程序文件。按日期变化的 `historical_scope` 与采用单一名册的 `frozen_scope` 互斥。历史结果中的 `scope_codes` 只列截止日范围，过去的事件可能涉及已退出成员。完整结果中的 `scope_daily` 给出每日范围数量，`market` 列出每日市场变量与有效分母。主结果和原名单追踪均采用第一组参数，其他组合见 `sweep.trials`。
 
@@ -40,7 +44,7 @@
 
 专项可以在同一份 `analysis` 中组合，使用同一轮读入的日线、公式和股票范围。网页从「专项分析」选择一项或多项。开关 `analysis.only: true` 保留截止日名单、采样和专项本身的窗口，跳过主事件历史明细和路径汇总。此时请用 `coverage.events` 查入样数。需要主事件路径阈值、独立条件对照、分组、共同样本、成交模拟、参数实验或导出全部主事件时关闭该开关。
 
-| 想要的内容 | 输入位置 | `--report` 或 MCP `report` |
+| 想要的内容 | 输入位置 | `--report` 或 MCP `view` |
 |---|---|---|
 | 各条件的影响与组间重复 | `analysis.audit` | `audit` 省略逐股追溯 |
 | 符合指定条件的反例 | `analysis.audit.trace` | `trace` 仅逐例证据 |
@@ -51,7 +55,7 @@
 | 每天的命中、入样和变化数量 | `analysis.timeline` | `timeline` |
 | 一并查看以上各项 | `analysis` | `analysis` 省略逐日代码及因子、风格的逐日明细 |
 
-单项输出保留日期、覆盖、提示和 `analysis` 下的目标部分。它控制返回量，不改变计算。用 `kan program --schema --report trace` 可以单独查输入。按需追加 `--counts-only` 省略名单和逐股证据，不能与 `trace` 同用。`--summary` 和 `--report` 分开用。需要事后展开证据时加 `--save-run 新文件.json`，然后用 [kan replay](replay.md) 读取。
+单项输出保留日期、覆盖、提示和 `analysis` 下的目标部分。它控制返回量，不改变计算。用 `kan program --schema --report trace` 可以单独查输入。CLI 按需追加 `--counts-only` 省略名单和逐股证据，不能与 `trace` 同用。`--summary` 和 `--report` 分开用。需要事后展开证据时加 `--save-run 新文件.json`，然后用 [kan replay](replay.md) 读取。
 
 ## 命令行与 AI
 
@@ -63,6 +67,8 @@ kan program --example peers --event "rank >= 80 and spread > 0" | kan program - 
 kan program --example pullback --event "then(breakout, pullback, 5)" > program.json
 kan program program.json --check
 kan program program.json --plan
+kan program program.json --brief --save-run run.json
+kan replay run.json --page current --limit 5
 kan program program.json --counts-only
 kan program program.json --summary
 kan program program.json > result.json
@@ -77,11 +83,13 @@ kan program program.json > result.json
 | `kan program --schema` | 查看程序文件的 JSON Schema |
 | `kan schema --section program --format json` | 查看程序结构、内置变量、函数、运算符和示例 |
 | `kan schema --section metrics --format json` | 读取可用指标、单位、窗口和定义 |
+| `--brief` | 只看口径、覆盖、关键统计和最多 5 个命中代码。原始范围和明细请另用 `--save-run` 保留 |
+| `--to-web` | 把完整结果保存在「本机研究」，返回概览与保存编号 |
 | `--counts-only` | 返回日期、覆盖、分组对照、路径统计及提示，省略代码名单与逐股核查 |
 | `--summary` | 在统计结果上保留截止日的 `matched_codes`、对照名单和指定代码核查 |
 | 省略精简选项 | 返回完整范围、逐项值、截止日匹配、历史事件及路径明细 |
 
-精简输出仍计算完整范围。两个精简选项同传时以 `--counts-only` 为准。校验和预检分开执行，均不能搭配同步、精简或逐行导出选项。只有执行时传 `--sync` 才会补数，例如 `kan program program.json --sync --summary`。
+精简输出仍计算完整范围。`--summary` 和 `--counts-only` 同传时只返回计数版。`--brief` 与 `--to-web` 均输出概览，不与 `--summary`、`--counts-only` 或 `--report` 组合。校验和预检分开执行，均不能搭配同步、精简或逐行导出选项。只有执行时传 `--sync` 才会补数，例如 `kan program program.json --sync --summary`。
 
 ### 预检数据
 
@@ -397,10 +405,10 @@ print(result.coverage)
 ```
 
 - Python 的 `ResearchProgram.model_validate_json` 只校验输入。`plan_program` 预检本机资料。`run_program(program, sync=True)` 显式补数，`on_event` 回调可逐条接收全部主事件。追踪使用 `kan.api.FollowRequest` 和 `run_follow`。
-- MCP `kan_program` 传 `{}` 查看目录。传 `{"program":{"event":"close > open"},"check":true}` 只校验，把 `check` 换成 `plan` 只预检。单独传 `freeze_scope: true` 返回含成员与截止日的完整程序，可直接传给下一次调用。全市场程序较大，推荐用 CLI 保存到本机文件。执行时可用 `counts_only` 或 `summary` 精简输出，显式传 `sync: true` 才补数。
+- MCP `kan_program` 传 `{}` 查看用法和示例。传 `{"program":{"event":"close > open"},"view":"check"}` 只校验，把 `check` 换成 `plan` 只预检。`view="freeze_scope"` 返回含成员与截止日的完整程序。全市场程序较大，推荐用 CLI 保存到本机文件。
+- 仅传 `program` 运行，默认读本机资料，显式传 `sync: true` 才补数。概览附有 `run_id` 时，用 [kan_replay](mcp.md#沿用同一次运行) 分页或追问。单次调用用 `view="counts"` 省略代码，`"summary"` 保留命中代码，`"full"` 返回完整结果。
 - MCP `kan_follow` 直接接收原结果的 `matched_codes` 作为 `codes`、原 `as_of` 作为 `event_date`。可传 `windows`、`benchmark` 和本次的 `as_of`。本机文件路径只由 CLI 读取。
-- 已授权的本机网页使用 `GET /api/v1/programs/examples` 获取示例。`POST /api/v1/programs/validate`、`POST /api/v1/programs/freeze` 和 `POST /api/v1/programs/plan` 直接接收程序。`POST /api/v1/programs/run` 接收 `program` 对象和可选的 `sync` 布尔值。
-
+- 已授权的本机网页使用 `GET /api/v1/programs/examples` 获取示例。`POST /api/v1/programs/validate`、`POST /api/v1/programs/freeze` 和 `POST /api/v1/programs/plan` 直接接收程序。`POST /api/v1/programs/run` 接收 `program` 对象和可选的 `sync` 布尔值。`GET /api/v1/programs/local` 列出主动留在本机的记录，`GET /api/v1/programs/local/{record_id}` 读取其中一份完整结果。
 - 网页用 `POST /api/v1/programs/source` 解析 `{"result": ...,"group": ...}`，取得事件日和代码。选逐日名单时用 `from_day` 和可选的 `from_change` 替换 `group`。用 `POST /api/v1/programs/follow` 传 `request` 和可选的 `sync`。Python 入口为 `kan.api.FollowRequest` 与 `kan.api.run_follow`。
 
 同一程序重跑时，行情修订、名单和分类变化都可能改变结果。历史统计只描述给定范围和样本内发生的事实，历史价格不预示未来，不构成投资建议。

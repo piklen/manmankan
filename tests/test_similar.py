@@ -163,9 +163,8 @@ def test_mixed_analysis_and_token_limited_views(market):
     assert "codes" not in program_output(result, report="timeline")["analysis"]["timeline"][0]
     partial = program_output(result, report="similar")
     assert "matched_codes" not in partial and list(partial["analysis"]) == ["similar"]
-    assert mcp("kan_program", program=program, report="similar")["result"]["structuredContent"] == partial
-    assert mcp("kan_program", program=program, report="trace", counts_only=True)["error"]
-    assert mcp("kan_program", program=BASE, report="audit")["error"]
+    assert mcp("kan_program", program=program, view="similar")["result"]["structuredContent"] == partial
+    assert mcp("kan_program", program=BASE, view="audit")["error"]
     response = CliRunner().invoke(app, ["program", "-", "--report", "similar"], input=json.dumps(program))
     assert response.exit_code == 0, response.output
     assert json.loads(response.stdout) == partial

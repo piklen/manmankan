@@ -19,18 +19,20 @@ export function ProgramResearch({ draft, update }: {
   draft: ProgramDraft; update: (patch: Partial<ProgramDraft>) => void;
 }) {
   const [selected, select] = useState<typeof researchTabs[number][0]>();
-  const active = selected ?? researchTabs.find(([key]) => draft[key])?.[0];
+  const enabled = researchTabs.filter(([key]) => draft[key]);
+  const active = selected;
   const { rules, fields, capFields } = researchFields(draft);
   const windows = pathWindows(draft.windows);
   return (
     <section className="program-research" aria-label="专项分析设置">
       <div className="formula-heading">
         <h2>专项分析</h2>
-        <span>可多选 · 共用事件定义与研究范围</span>
+        <span>{enabled.length ? `已启用 ${enabled.length} 项 · 点开调整` : "可选 · 点开后勾选启用"}</span>
       </div>
       <div className="research-choices">
         {researchTabs.map(([key, label, hint]) => (
-          <button key={key} type="button" aria-pressed={active === key} onClick={() => select(key)}>
+          <button key={key} type="button" aria-expanded={active === key} data-enabled={!!draft[key]}
+            onClick={() => select(active === key ? undefined : key)}>
             <strong>{label}{draft[key] && <Check size={15} aria-label="已启用" />}</strong>
             <small>{hint}</small>
           </button>
@@ -43,7 +45,7 @@ export function ProgramResearch({ draft, update }: {
         {active === "similar" && <SimilarEditor value={draft.similar} fields={fields} onChange={similar => update({ similar })} />}
         {active === "segments" && <SegmentEditor value={draft.segments} rules={rules} onChange={segments => update({ segments })} />}
       </div>}
-      {(active || draft.only || draft.timeline || draft.explain.trim()) && <>
+      {(active || enabled.length > 0 || draft.only || draft.timeline || draft.explain.trim()) && <>
         <div className="program-choices">
           <label><input type="checkbox" checked={draft.only} onChange={e => update({ only: e.target.checked })} />
             仅做专项分析

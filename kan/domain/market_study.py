@@ -42,6 +42,15 @@ SECONDARY_PARAMETERS = {
     "past_return_pct": "区间截止日向前偏移的交易日数，1–360",
     "return_ex_top_pct": "剔除的交易日数，至少 1 且小于窗口",
 }
+WINDOW_FIELDS = set(SECONDARY_PARAMETERS) | (STRUCTURE_FIELDS - {"amount_yi"}) | {
+    "ma_close", "turnover_max_pct", "free_turnover_mean_pct", "free_turnover_max_pct",
+    "top_list_days", "hm_detail_days", "limit_up_touch_days",
+    "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
+    "turnover_sum_pct", "turnover_mean_pct",
+    "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance",
+    "trend_slope", "trend_efficiency", "swing_structure", "swing_direction", "swing_count",
+    "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
+}
 
 
 def metric_key(spec: MetricSpec) -> str:
@@ -115,18 +124,7 @@ class StudyColumn(StudyModel):
 
     @model_validator(mode="after")
     def window_matches_field(self) -> StudyColumn:
-        needs_window = self.field in SECONDARY_PARAMETERS or (
-            self.field in STRUCTURE_FIELDS and self.field != "amount_yi"
-        ) or self.field in {
-            "ma_close", "turnover_max_pct", "free_turnover_mean_pct", "free_turnover_max_pct",
-            "top_list_days", "hm_detail_days", "limit_up_touch_days",
-            "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
-            "turnover_sum_pct", "turnover_mean_pct",
-            "rising_days", "falling_days", "bull_count", "bear_count", "candle_balance",
-            "trend_slope", "trend_efficiency", "swing_structure", "swing_direction", "swing_count",
-            "min_segment_return_pct", "ma_bias_pct", "return_ex_top2_pct", "max_drawdown_pct",
-        }
-        if needs_window != (self.window is not None):
+        if (self.field in WINDOW_FIELDS) != (self.window is not None):
             raise ValueError("区间指标与波段因子必须指定窗口；当日指标和连续段不使用窗口")
         if self.window == 1 and self.field not in EVENT_FIELDS:
             raise ValueError("窗口必须是 2 到 360 的整数，事件天数可查 1 日")

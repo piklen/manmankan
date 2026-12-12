@@ -25,7 +25,7 @@ kan
 
 假设先看收盘高于开盘的股票日，再加一条「收盘高于前收」。留下的样本与原池相比，后续涨跌分布变了多少？被剔除的股票里，有哪些后来仍然上涨？可以让 AI 同时交付**程序、完整结果和反例**。
 
-下列专项分析已进入开发主线。先用 `kan replay --help` 确认安装版支持。需要体验主线可用 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"`。
+下列专项分析已进入开发主线。先用 `kan replay --help` 确认安装版支持 `--to-web`。需要体验主线可用 `uv tool install --force "git+https://github.com/piklen/manmankan.git@main"`。
 
 ```bash
 kan program --example audit --event "close > open" > audit.json
@@ -34,7 +34,11 @@ kan program audit.json --report audit --save-run run.json
 kan replay run.json --report trace
 ```
 
-示例提供收涨和量增加两个附加条件。要单独研究收涨，看「单独加入」或只保留这一条。默认只读本机，先检查所需日期和资料缺口。网页进入「我的研究 → 研究程序」，用「导入程序」修改条件，用「导入结果」检查当时的分母、分项值和后续窗口。详见[条件贡献](docs/condition-audit.md)和[结果复查](docs/replay.md)。
+示例提供收涨和量增加两个附加条件。要单独研究收涨，看「单独加入」或只保留这一条。默认只读本机，先检查所需日期和资料缺口。
+
+**接着问 AI**「把被剔除、3 个交易日后仍收涨的样本找出来，留给我在网页核对。」通过 [MCP](docs/mcp.md) 运行时，AI 可以接着同一次计算查反例。上面的命令行示例也可以用 `kan replay run.json --to-web` 把原结果留在本机。
+
+打开「我的研究 → 研究程序 → 本机研究」查看保存时的证据，点「编辑程序」调整条件。有文件或文字时，直接用「导入 JSON」或「粘贴 JSON」读取程序和完整结果。详见[条件贡献](docs/condition-audit.md)和[结果复查](docs/replay.md)。
 
 | 研究问题 | 入口 |
 |---|---|
@@ -132,7 +136,8 @@ kan follow result.json --windows 1,5,20 --summary
 [多组条件的可运行示例](docs/ai-quickstart.md#多组条件对照)也可直接作为 MCP `kan_experiment` 的输入。
 
 ```bash
-kan ai --format json                         # 读取已安装的完整命令目录
+kan ai --format json                         # 查看研究入口和可离线校验的示例
+kan ai --commands --format json              # 读取已安装的完整命令目录
 kan experiment request.json --counts-only    # 先比较各组数量，不输出代码
 kan experiment request.json --open           # 在本机网页打开条件，确认后再执行
 kan discover                                  # 完整范围的市场观察

@@ -25,6 +25,7 @@ from kan.domain.workspace import Candidate, CandidateList
 from kan.service import focus_service, follow, job_service, market_study, programs
 from kan.service.experiments import ExperimentRequest, ExperimentResult, run_experiment
 from kan.service.hold_service import build_hold_summary
+from kan.service.local_programs import LocalProgram, local_program, local_programs
 from kan.service.replay import read_result
 from kan.service.trend_audit import TrendProgramRequest
 from kan.storage import positions, watchlist, workspace_db
@@ -77,6 +78,19 @@ def program_examples() -> list[programs.ProgramExample]:
 def convert_trend(payload: TrendProgramRequest) -> programs.ResearchProgram:
     try:
         return payload.to_program()
+    except ValueError as exc:
+        _value_error(exc)
+
+
+@router.get("/programs/local")
+def list_local_programs() -> list[LocalProgram]:
+    return local_programs()
+
+
+@router.get("/programs/local/{record_id}")
+def get_local_program(record_id: str) -> programs.ProgramResult:
+    try:
+        return local_program(record_id)
     except ValueError as exc:
         _value_error(exc)
 

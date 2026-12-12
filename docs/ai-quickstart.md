@@ -1,14 +1,17 @@
 # AI agent 快速开始
 
-先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
+用 `kan ai --format json` 查看本机版本、研究入口和最小示例。将 `example` 对象交给 `kan program - --check` 即可离线校验。查完整命令目录用 `kan ai --commands --format json`，查参数用 `kan <命令> --help`。裸 `kan` 与 `kan 600519` 会启动网页。
+
+使用 [MCP](mcp.md) 时先给 `kan_program` 传 `{}`。将返回的 `example` 原样传回即可校验，改成 `view="plan"` 预检，去掉 `view` 运行。读概览里的覆盖、日期和提示。用 `kan_replay` 加 `run_id` 继续查证据，用户要求留到本机网页时再传 `send_to_web=true`。升级后若工具定义仍不一致，请重连 MCP 并刷新工具列表。
 
 ## 从一份研究程序查到反例
 
-先看本机 `kan program --help` 是否列出 `--report`。下面的例子使用调用方填写的基础事件，对照收涨和量增加。想检查额外条件的影响，应先保留加条件前的原池。此例需要本机存在相应日期的日线截面。
+下面的例子使用调用方填写的基础事件，对照收涨和量增加。想检查额外条件的影响，应先保留加条件前的原池。此例需要本机存在相应日期的日线截面。
 
 ```bash
 kan program --schema --report audit
 kan program --example audit --event "close > open" > audit.json
+kan program audit.json --check
 kan program audit.json --plan
 kan program audit.json --report audit --save-run run.json
 kan replay run.json --report trace
@@ -46,10 +49,10 @@ kan follow result.json --windows 1,3,5 --benchmark 000300.SH --summary
 ```
 
 - 先校验，再预检本机缺口，得到用户授权时用 `--sync` 补齐所需行情。检查运行结果中的实际分母，明细分页不影响汇总。
-- 跨批次改变条件时先执行 `kan program study.json --freeze-scope > fixed.json`，再基于固定程序调整公式。MCP 可单独传 `freeze_scope: true`。股票、简称和行业按固定时的本机目录，价格每次重新读取。
+- 跨批次改变条件时先执行 `kan program study.json --freeze-scope > fixed.json`，再基于固定程序调整公式。MCP 使用 `view="freeze_scope"`。股票、简称和行业按固定时的本机目录，价格每次重新读取。
 - 问每天新出现、持续或退出多少时，启用 [`analysis.timeline`](programs.md#逐日变化)。摘要含各日计数。要追踪其中一天，保存完整输出后用 `kan follow full.json --from-day 2026-12-08 --from-change entered`。当天资料不足或范围变动单列，不计作条件退出。
 - 只有显式声明的对照步骤或实验组可以用 `--from-group` 指定。复筛用 `kan trend --from-result` 或 `kan program --from-result`，原名单的事后核对用 `kan follow`。不要重新在今天的范围内筛一遍来代替原名单。
-- MCP `kan_program` 支持 `plan: true`。MCP `kan_follow` 接收 `event_date` 和 `codes`，不接收本机文件路径。ETF 基准的格式为 `ETF:510300.SH`，须有基金日线和同日复权因子。ETF 用作基准，不加入 A 股股票池。
+- MCP `kan_program` 用 `view="plan"` 预检。MCP `kan_follow` 接收 `event_date` 和 `codes`，不接收本机文件路径。ETF 基准的格式为 `ETF:510300.SH`，须有基金日线和同日复权因子。ETF 用作基准，不加入 A 股股票池。
 
 ## 用一个程序组合多种研究条件
 
@@ -61,7 +64,7 @@ kan program grid.json --plan
 kan program grid.json --counts-only
 ```
 
-在 MCP 的 `kan_program` 和 Python 的 `ResearchProgram` 中使用同一 JSON。参数实验的主名单、导出事件和分组属于第一组。逐组检查 `sweep.trials`，核对未到期、跨界、验证样本与净变化分母。仅有一段样本时不能据此判断稳定性。
+在 MCP 的 `kan_program` 和 Python 的 `ResearchProgram` 中使用同一 JSON。MCP 查看逐组统计用 `view="counts"` 或 `view="full"`。参数实验的主名单、导出事件和分组属于第一组。逐组检查 `sweep.trials`，核对未到期、跨界、验证样本与净变化分母。仅有一段样本时不能据此判断稳定性。
 
 ## 从单个指标开始
 
