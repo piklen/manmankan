@@ -69,6 +69,7 @@ def save(
     request_file: Annotated[str, typer.Argument(help="ObservationSaveRequest JSON 文件，- 从标准输入读取；query.as_of须明确")],
     format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal,
 ) -> None:
+    """按明确的请求保存观察、完整成员与用户原文。"""
     try:
         raw = sys.stdin.read() if request_file == "-" else Path(request_file).read_text(encoding="utf-8")
         _show(observation.save_observation(ObservationSaveRequest.model_validate_json(raw)), format)
@@ -78,11 +79,13 @@ def save(
 
 @observe_app.command("list")
 def list_saved(format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal) -> None:
+    """列出本机保存的观察。"""
     _show(list(observation.list_observations()), format)
 
 
 @observe_app.command("show")
 def show(observation_id: str, format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal) -> None:
+    """查看观察保存时的原始事实与笔记。"""
     try:
         _show(observation.get_observation(observation_id), format)
     except ValueError as exc:
@@ -95,6 +98,7 @@ def review(
     as_of: Annotated[str | None, typer.Option("--as-of", help="明确复看日期，留空使用最近完整收盘")] = None,
     format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal,
 ) -> None:
+    """以原成员和原窗口复看两次观察。"""
     try:
         _show(observation.review_observation(observation_id, date.fromisoformat(as_of) if as_of else None), format)
     except (ValueError, OSError) as exc:
@@ -103,4 +107,5 @@ def review(
 
 @observe_app.command("schema")
 def schema() -> None:
+    """输出保存观察所需的 JSON Schema。"""
     typer.echo(json.dumps(ObservationSaveRequest.model_json_schema(), ensure_ascii=False))

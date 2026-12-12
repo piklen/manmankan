@@ -15,7 +15,7 @@ from kan.data.hot import HotList
 @app.command()
 def fetch(
     symbols: Annotated[list[str] | None, typer.Argument(help="股票代码（留空则拉取全部自选）")] = None,
-    missing_sessions: Annotated[int | None, typer.Option("--missing-sessions", min=1, max=1500, help="仅补指定交易日数内缺少的全市场日线与复权因子截面")] = None,
+    missing_sessions: Annotated[int | None, typer.Option("--missing-sessions", min=1, max=1500, help="补缺失的全市场日线和复权因子截面，有连接时同步名单与行业")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="--missing-sessions 的完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     force: Annotated[bool, typer.Option("--force", "-f", help="强制刷新（忽略缓存）")] = False,
     industry: Annotated[
@@ -127,6 +127,11 @@ def fetch(
                 err=True,
             )
             raise typer.Exit(1)
+
+        if all_stocks:
+            from kan.service.market_study import refresh_market_directory
+
+            refresh_market_directory(include_list=False, force=force)
 
     if not symbols and not has_explicit_pool:
         from kan.storage.watchlist import GroupNotFoundError, load_watchlist

@@ -1,23 +1,32 @@
 # 慢慢看 · manmankan
 
-**发现行业相对强弱，核对有多少股票一起变化。**
+**改一个条件，哪些股票会留下？**
 
-打开市场观察，先看完整范围的涨跌中位数，再从行业图中选择一个点。横轴比较行业与原范围的涨跌差，纵轴比较同一批股票在相邻两段的上涨占比。切换时间尺度，点开成员和日线，可以核对群体现象是怎样形成的。
+先看市场，或直接查一只股票。在同一天、同一范围内对照几组条件，点开任意结果核对实际值，再决定跟踪这批股票，还是用完整股票池研究过去的情况。你可以自己操作，也可以让本机 AI 准备条件。
 
-[直接打开交互历史样本](https://piklen.github.io/manmankan/example.html) · [查看发布说明](https://github.com/piklen/manmankan/releases)
+[打开交互历史样本](https://piklen.github.io/manmankan/example.html) · [查看发布说明](https://github.com/piklen/manmankan/releases)
 
 ![慢慢看市场观察](docs/assets/readme-market-observation.png)
 
 ## 安装与主线体验
 
-安装公开发行版并打开本机研究界面。已有安装可用 `uv tool upgrade manmankan` 更新。
+本页介绍主线版本。用 Python 3.11+ 在本机体验全部功能。
 
 ```bash
-uv tool install manmankan
-kan web
+uv tool install "git+https://github.com/piklen/manmankan.git@main"
+kan
 ```
 
-无需注册慢慢看账号。行情使用你配置的数据源，本机保存个人资料与研究。首次没有行情时，可在数据页配置自己的来源，再按原观察范围和所需日期准备数据；完成后回到同一次观察。旧行情会标出真实日期。
+只记住 `kan` 就够了。它打开本机网页，按 `Ctrl+C` 停止。已知代码可直接运行 `kan 600519`。网页里按 `/` 搜股票，在个股页加入自选。自选与命令行 `kan add`、`kan list`、`kan remove` 共用默认分组。日常用法见 `kan --help`。
+
+公开稳定包用 `uv tool install manmankan` 安装，`kan web` 打开网页。公开版功能以已安装版本为准。首次没有行情可先看历史样本，再到“数据”配置自己的来源并补齐日线。无需注册慢慢看账号。
+
+## 筛完以后
+
+1. 在“趋势筛选”选择指标，填入自己的条件。点“对照条件”，复制一组，只改一个窗口或阈值。
+2. 查看共同命中和分歧。点击一只股票对应的“差一项”，查看哪一条没有通过。可在“范围与日期”中选择前一交易日或指定日期，区分新出现、持续、退出和无法核对。
+3. 想跟踪当前名单，点“观察这几只股票”后写观察。想验证一组条件，点“核对历史”，使用本次完整范围，确认窗口和日期后运行。
+4. 可以直接导入本机 AI 生成的条件文件。点击“复制给 AI”带走问题和参数，也可以下载包含本次全部代码和日期的复查文件。应用不会自动把资料发给模型。
 
 ## 从一个现象开始
 
@@ -35,7 +44,7 @@ kan web
 
 ## 留下一个观察，下次再核对
 
-在完整范围或行业剖面点击“记下这个观察”，写下标题和可选的想法。当时的群体统计与全部成员事实一起保存在“我的研究”；当前分组和名称搜索不会悄悄缩小保存范围。
+在市场观察页点击“写观察”，或选择行业后记录该行业，写下标题和可选的想法。当时的群体统计与全部成员事实一起保存在“我的研究”；当前分组和名称搜索不会悄悄缩小保存范围。
 
 下次打开可以直接读原事实。明确点击复看后，工具保持原成员代码和观察窗口，比较两次都完整的同一批成员。原想法与原事实不被覆盖；资料缺失仍是未知。这样能核对“我当时看到了什么、现在发生了什么变化”，而不把回看结果误当因果或预测能力。
 
@@ -51,13 +60,17 @@ kan web
 
 完整口径见[市场观察、趋势筛选与研究](docs/trend-research.md)。
 
-## 终端、Python 与 AI 同源
+## 交给 AI 和脚本
+
+[多组条件的可运行示例](docs/ai-quickstart.md#多组条件对照)也可直接作为 MCP `kan_experiment` 的输入。
 
 ```bash
+kan ai --format json                         # 读取已安装的完整命令目录
+kan experiment request.json --counts-only    # 先比较各组数量，不输出代码
+kan experiment request.json --open           # 在本机网页打开条件，确认后再执行
 kan discover                                  # 完整范围的市场观察
 kan discover --window 5 --industry 通信          # 明确观察窗口与行业
 kan discover --as-of 2026-09-29 --format json    # 指定历史日，不冒充今日
-kan tui                                       # 键盘观察与研究
 kan trend --universe all --up-days 3             # 明确条件后筛选
 kan trend --universe all --where min_segment_return_pct:20:gt:0  # 查三个相邻20日区间均收涨
 kan study run query.json --format json          # 明确历史研究契约
@@ -90,7 +103,7 @@ MCP `kan_discover`、HTTP `/api/v1/discovery`、CLI 和 Python 返回同一份�
 uv sync
 npm --prefix webui ci
 npm --prefix webui run build
-uv run kan web
+uv run kan
 ```
 
 Python 模块化单体，一套计算核心，多入口薄适配；SQLite 保存用户状态，Parquet 保存行情与显式研究证据。先验证受影响事实与用户主路径，CI 执行一次集成检查；不设硬覆盖率或实现形状门禁。详见[贡献说明](CONTRIBUTING.md)与[架构](docs/architecture.md)。

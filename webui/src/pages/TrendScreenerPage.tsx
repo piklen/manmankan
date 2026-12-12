@@ -1,59 +1,46 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
-  Bookmark,
   ChevronLeft,
   ChevronRight,
-  Filter,
-  Layers3,
   List,
-  MapPin,
+  ChartScatter,
   Search,
-  Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import {
-  api,
-  type SavedTrendSearch,
-  type StudyCondition,
-  type TrendSearchQuery,
-  type TrendSearchRow,
-} from "../api/client";
+import { api, type TrendSearchQuery, type TrendSearchRow } from "../api/client";
 import {
   ComparisonSummary,
   TrendChangesTable,
   type ChangeFilter,
 } from "../components/TrendComparison";
-import { TrendMetricLibrary } from "../components/TrendMetricLibrary";
-import "../styles/trend-workspace.css";
-import { SwingSettings } from "../components/SwingSettings";
-import { TrendConditionBuilder } from "../components/TrendConditionBuilder";
+import { TrendFilters } from "../components/TrendFilters";
 import {
-  PriceSparkline,
-  segmentLabel,
-  TrendStockDetail,
-} from "../components/TrendStockDetail";
+  TrendMatches,
+  orderedMatches,
+  type RowOrder,
+} from "../components/TrendMatches";
+import { TrendStockDetail } from "../components/TrendStockDetail";
+import "../styles/trend-workspace.css";
 import {
   TrendScatter,
   type MapBounds,
   type TrendPoint,
 } from "../components/TrendScatter";
 import { Button, Empty, Loading, Notice } from "../components/ui";
-import { conditionLabel, conditionText, ENUM_VALUES, fieldValue, parseCodes, SWING_FIELDS, UNIVERSE_LABELS } from "../lib/study";
+import { conditionText, UNIVERSE_LABELS } from "../lib/study";
 import {
   blankScreenDraft,
-  conditionsToDraft,
-  comparisonInputError,
   historicalQuery,
   screenDraftToQuery,
   screenInputError,
   screenQueryToDraft,
   type ScreenerDraft,
 } from "../lib/screener";
-import { errorMessage, number, percent } from "../lib/format";
+import { errorMessage, number } from "../lib/format";
 
-const storageKey = "manmankan.trend-screen.v4";
+const storageKey = "manmankan.trend-screen";
 function remembered(): {
   draft: ScreenerDraft;
   submitted: TrendSearchQuery | null;
@@ -72,41 +59,9 @@ function remembered(): {
   return { draft: blankScreenDraft(), submitted: null };
 }
 function summary(query: TrendSearchQuery) {
-  if (!query.conditions?.length) return "浏览当前股票池";
-  return conditionsToDraft(query.conditions)
-    .map((item) => {
-      if (
-        [
-          "up_days",
-          "down_days",
-          "previous_up_days",
-          "previous_down_days",
-          "bull_days",
-          "bear_days",
-          "joint_up_days",
-        ].includes(item.field)
-      ) {
-        const labels: Record<string, string> = {
-          up_days: "连续上涨",
-          down_days: "连续下跌",
-          previous_up_days: "先连续上涨",
-          previous_down_days: "先连续下跌",
-          bull_days: "连续收阳",
-          bear_days: "连续收阴",
-          joint_up_days: "连续收阳且上涨",
-        };
-        return `${labels[item.field]}${item.operator === "gte" ? "至少 " : item.operator === "eq" ? "恰好 " : item.operator === "lte" ? "1–" : ""}${item.value} 天`;
-      }
-      return conditionText({
-        field: item.field as NonNullable<
-          TrendSearchQuery["conditions"]
-        >[number]["field"],
-        operator: item.operator,
-        value: Number(item.value),
-        window: item.window ? Number(item.window) : null,
-      });
-    })
-    .join(" · ");
+  if (query.conditions?.length)
+    return query.conditions.map(conditionText).join(" · ");
+  return "浏览当前股票池";
 }
 
 export function TrendScreenerPage() {
@@ -114,18 +69,23 @@ export function TrendScreenerPage() {
     client = useQueryClient();
   const location = useLocation();
   const [initial] = useState(() => {
-    const query = location.state?.discoveryQuery as TrendSearchQuery | undefined;
+    const query = location.state?.discoveryQuery as
+      TrendSearchQuery | undefined;
     return query
-      ? { draft: screenQueryToDraft(query), submitted: query }
+      ? {
+          draft: screenQueryToDraft(query, Boolean(query.conditions?.length)),
+          submitted: query,
+        }
       : remembered();
   });
   const [draft, setDraft] = useState(initial.draft);
   const [submitted, setSubmitted] = useState<TrendSearchQuery | null>(
     initial.submitted,
   );
-  const [catalogOpen, setCatalogOpen] = useState(!initial.submitted);
-  const catalogRef = useRef<HTMLDivElement>(null);
+  const [order, setOrder] = useState<RowOrder>(null);
   const detailRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  const scrollOnResult = useRef(false);
   const [search, setSearch] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const explicitSelection = useRef<string | null>(null);
@@ -135,10 +95,7 @@ export function TrendScreenerPage() {
   );
   const [changeFilter, setChangeFilter] = useState<ChangeFilter>("all");
   const [page, setPage] = useState(0);
-  const [editorOpen, setEditorOpen] = useState(!initial.submitted && initial.draft.conditions.length > 0);
   const [mobileDetail, setMobileDetail] = useState(false);
-  const [saveOpen, setSaveOpen] = useState(false),
-    [saveTitle, setSaveTitle] = useState("");
   const [feedback, setFeedback] = useState("");
   const [positionWindow, setPositionWindow] = useState(180),
     [momentumWindow, setMomentumWindow] = useState(20);
@@ -159,40 +116,22 @@ export function TrendScreenerPage() {
     retry: false,
   });
   const result = query.data;
-  const saved = useQuery({
-    queryKey: ["saved-trends"],
-    queryFn: api.savedTrends,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const save = useMutation({
-    mutationFn: () =>
-      api.saveTrend(saveTitle.trim(), screenDraftToQuery(draft)),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["saved-trends"] });
-      setSaveOpen(false);
-      setSaveTitle("");
-      setFeedback(`已保存筛选「${saveTitle.trim()}」。`);
-    },
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => api.deleteSavedTrend(id),
-    onSuccess: () =>
-      void client.invalidateQueries({ queryKey: ["saved-trends"] }),
-  });
   const validation = screenInputError(draft);
   const dirty = Boolean(
     result &&
-      (validation ||
-        JSON.stringify(screenDraftToQuery(draft)) !==
-          JSON.stringify(screenDraftToQuery(screenQueryToDraft(result.query)))),
+    (validation ||
+      JSON.stringify(screenDraftToQuery(draft)) !==
+        JSON.stringify(
+          screenDraftToQuery(screenQueryToDraft(result.query, true)),
+        )),
+  );
+  const byCode = useMemo(
+    () => orderedMatches(result?.rows ?? [], null),
+    [result],
   );
   const sortedRows = useMemo(
-    () =>
-      [...(result?.rows ?? [])].sort((a, b) =>
-        a.symbol.localeCompare(b.symbol),
-      ),
-    [result],
+    () => (order ? orderedMatches(byCode, order) : byCode),
+    [byCode, order],
   );
   const rows = useMemo(
     () =>
@@ -224,14 +163,6 @@ export function TrendScreenerPage() {
       ),
     [sortedChanges, changeFilter, search],
   );
-  const metricColumns = useMemo(() => {
-    const columns = new Map<string, StudyCondition>();
-    for (const condition of result?.query.conditions ?? []) {
-      const key = condition.window ? `${condition.field}.${condition.window}` : condition.field;
-      columns.set(key, condition);
-    }
-    return Array.from(columns.entries());
-  }, [result]);
   const selectedRow = result?.rows.find((row) => row.symbol === selectedSymbol);
   const selectedChange = sortedChanges.find(
     (row) => row.symbol === selectedSymbol,
@@ -278,25 +209,26 @@ export function TrendScreenerPage() {
     [rows, positionWindow, momentumWindow],
   );
   useEffect(() => {
+    // 入口传入的查询只应用一次，刷新或从个股页返回时继续当前编辑。
+    if (location.state?.discoveryQuery)
+      void navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
+  useEffect(() => {
     try {
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({ draft, submitted }),
-      );
+      sessionStorage.setItem(storageKey, JSON.stringify({ draft, submitted }));
     } catch {
       /* 当前筛选仍可正常运行。 */
     }
   }, [draft, submitted]);
   useEffect(() => {
     if (result && !query.isFetching) {
-      const retained =
-        sortedRows.find((row) => row.symbol === explicitSelection.current) ??
+      const next =
+        byCode.find((row) => row.symbol === explicitSelection.current) ??
         sortedChanges.find((row) => row.symbol === explicitSelection.current);
-      const next = retained;
-      if (!retained) explicitSelection.current = null;
+      if (!next) explicitSelection.current = null;
       setSelectedSymbol(next?.symbol ?? null);
       const currentIndex = next
-        ? sortedRows.findIndex((row) => row.symbol === next.symbol)
+        ? byCode.findIndex((row) => row.symbol === next.symbol)
         : -1;
       if (next && currentIndex < 0) {
         setListMode("changes");
@@ -315,37 +247,12 @@ export function TrendScreenerPage() {
           : 0,
       );
       setBounds(null);
-      if (window.innerWidth > 700) window.scrollTo(0, 0);
     }
-  }, [result, query.isFetching, sortedRows, sortedChanges]);
-  const update = <K extends keyof ScreenerDraft>(
-    key: K,
-    value: ScreenerDraft[K],
-  ) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const openCatalog = () => {
-    setCatalogOpen(true);
-    setEditorOpen(false);
-    setMobileDetail(false);
-    requestAnimationFrame(() => catalogRef.current?.querySelector("input")?.focus());
-  };
-  const addMetrics = (fields: StudyCondition["field"][]) => {
-    if (draft.conditions.length + fields.length > 10) return;
-    const firstId = Math.max(0, ...draft.conditions.map((item) => item.id)) + 1;
-    update("conditions", [...draft.conditions, ...fields.map((field, index) => ({
-      id: firstId + index,
-      field,
-      operator: ENUM_VALUES[field] ? "eq" as const : field === "shape_distance" ? "lte" as const : "gte" as const,
-      value: "",
-      window: "",
-    }))]);
-    setEditorOpen(true);
-    setMobileDetail(false);
-    if (result) setCatalogOpen(false);
-    setFeedback("");
-    requestAnimationFrame(() => {
-      document.getElementById(`trend-rule-${firstId}`)?.querySelector<HTMLElement>("input, select[aria-label$='波段状态']")?.focus();
-    });
-  };
+    if (scrollOnResult.current && !query.isFetching) {
+      scrollOnResult.current = false;
+      resultsRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [result, query.isFetching, byCode, sortedChanges]);
   const run = (next = screenDraftToQuery(draft)) => {
     // 明确执行始终读当前缓存；返回页面仍可复用未主动重跑的结果。
     void client.invalidateQueries({
@@ -353,39 +260,36 @@ export function TrendScreenerPage() {
       exact: true,
       refetchType: "none",
     });
-    setCatalogOpen(false);
+    setOrder(null);
     setSubmitted(next);
     setSearch("");
     setPage(0);
     setListMode("matches");
     setChangeFilter("all");
     setBounds(null);
-    setEditorOpen(false);
     setMobileDetail(false);
     setFeedback("");
-    window.scrollTo(0, 0);
-    if (JSON.stringify(next) === JSON.stringify(submitted))
-      void query.refetch();
-  };
-  const browse = () => {
-    const next = {
-      ...screenDraftToQuery({ ...draft, conditions: [] }),
-      reference: null,
-    };
-    run(next);
+    scrollOnResult.current = true;
+    if (hashKey([next]) === hashKey([submitted])) void query.refetch();
   };
   const pick = (symbol: string) => {
     explicitSelection.current = symbol;
     setSelectedSymbol(symbol);
     setMobileDetail(true);
-    requestAnimationFrame(() => detailRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+    requestAnimationFrame(() => {
+      detailRef.current?.scrollIntoView?.({ block: "start" });
+      detailRef.current
+        ?.querySelector<HTMLButtonElement>("button")
+        ?.focus({ preventScroll: true });
+    });
   };
   const backToResults = () => {
     setMobileDetail(false);
     setSelectedSymbol(null);
     explicitSelection.current = null;
     requestAnimationFrame(() => {
-      const source = document.getElementById(`trend-stock-${selectedSymbol}`) ??
+      const source =
+        document.getElementById(`trend-stock-${selectedSymbol}`) ??
         document.getElementById("trend-result-title");
       source?.focus();
     });
@@ -398,35 +302,43 @@ export function TrendScreenerPage() {
         },
       });
   };
-  const loadSaved = (item: SavedTrendSearch) => {
-    setDraft(screenQueryToDraft(item.query));
-    setCatalogOpen(!result);
-    setEditorOpen(true);
-    setMobileDetail(false);
-    setFeedback(`已载入「${item.title}」，点击开始筛选查看当前匹配。`);
-  };
   const shape = (row: TrendSearchRow) => {
-    const existing = draft.conditions.find((item) => item.field === "shape_distance");
-    if (!existing && draft.conditions.length >= 10) {
-      setFeedback("已有 10 项条件。请先移除一项，再加入形态条件。");
+    const existing = draft.conditions.find(
+      (item) => item.field === "shape_distance",
+    );
+    if (!existing && draft.conditions.length >= 12) {
+      setFeedback("已有 12 项条件。请先移除一项，再加入形态条件。");
       setMobileDetail(false);
-      setEditorOpen(true);
       return;
     }
-    const id = existing?.id ?? Math.max(0, ...draft.conditions.map((item) => item.id)) + 1;
+    const id =
+      existing?.id ??
+      Math.max(0, ...draft.conditions.map((item) => item.id)) + 1;
     setDraft({
       ...draft,
-      conditions: existing ? draft.conditions : [...draft.conditions, {
-        id, field: "shape_distance", operator: "lte", value: "", window: "",
-      }],
+      conditions: existing
+        ? draft.conditions
+        : [
+            ...draft.conditions,
+            {
+              id,
+              field: "shape_distance",
+              operator: "lte",
+              value: "",
+              window: "",
+            },
+          ],
       referenceSymbol: row.symbol,
       referenceDate: row.date,
     });
-    setCatalogOpen(false);
-    setEditorOpen(true);
     setMobileDetail(false);
     setFeedback(`已将 ${row.name} 在 ${row.date} 的收盘路径设为参照。`);
-    requestAnimationFrame(() => document.getElementById(`trend-rule-${id}`)?.querySelector("input")?.focus());
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`trend-rule-${id}`)
+        ?.querySelector("input")
+        ?.focus(),
+    );
   };
   const changeBounds = (value: MapBounds | null) => {
     setBounds(value);
@@ -478,296 +390,24 @@ export function TrendScreenerPage() {
         },
       ],
     };
-    setDraft(screenQueryToDraft(next));
-    setEditorOpen(true);
-    setFeedback("框选已转成可见的位置与涨幅条件，确认后点击开始筛选。");
+    setDraft(screenQueryToDraft(next, draft.literal));
+    setFeedback("框选已加入条件，确认后点击开始筛选。");
+    window.scrollTo(0, 0);
   };
-  const scopeError =
-    comparisonInputError(draft) ||
-    (draft.universe === "codes" &&
-      (!parseCodes(draft.codes).length ||
-        parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code))));
   return (
     <div
-      className={`screener-page${catalogOpen && !query.isFetching ? " screener-page--catalog" : ""}${editorOpen ? " screener-page--editing" : ""}${mobileDetail && selected ? " screener-page--detail" : ""}`}
+      className={`screener-page${mobileDetail && selected ? " screener-page--detail" : ""}`}
     >
-      <header className="screener-heading">
-        <h1>趋势筛选</h1>
-        <p>用自己的条件筛选股票，再逐只核对匹配当日的价格与走势。</p>
-      </header>
-      <button
-        className="mobile-filter-toggle"
-        type="button"
-        aria-expanded={editorOpen}
-        onClick={() => {
-          setEditorOpen(!editorOpen);
-          setMobileDetail(false);
-        }}
-      >
-        <Filter size={16} />
-        筛选条件（{draft.conditions.length}）
-        <span>{editorOpen ? "收起" : "编辑条件"}</span>
-      </button>
+      <TrendFilters
+        draft={draft}
+        result={result}
+        busy={query.isFetching}
+        onChange={setDraft}
+        onRun={() => run()}
+        onFeedback={setFeedback}
+      />
       <div className="screener-layout">
-        <aside className={`screener-editor${editorOpen ? " is-open" : ""}`}>
-          <div className="screen-editor-scroll">
-            <form
-              id="trend-filter-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!validation && !query.isFetching) run();
-              }}
-            >
-              <fieldset disabled={query.isFetching}>
-                <div className="rule-editor-title"><h2><Layers3 size={18} />筛选条件</h2><span>{draft.conditions.length} 项</span></div>
-                {!draft.conditions.length && <p className="rule-empty">从指标目录加入第一项条件。</p>}
-                <TrendConditionBuilder
-                  onAdd={openCatalog}
-                  conditions={draft.conditions}
-                  onChange={(items) => update("conditions", items)}
-                />
-                {draft.conditions.some((item) => item.field && SWING_FIELDS.has(item.field)) ? (
-                  <SwingSettings value={draft.swingReversal} onChange={(value) => update("swingReversal", value)} />
-                ) : null}
-                {draft.conditions.some(
-                  (item) => item.field === "shape_distance",
-                ) ? (
-                  <div className="trend-reference">
-                    <label>
-                      参照股票
-                      <input
-                        value={draft.referenceSymbol}
-                        maxLength={6}
-                        placeholder="6位股票代码"
-                        onChange={(e) =>
-                          update("referenceSymbol", e.target.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      参照截止日
-                      <input
-                        type="date"
-                        value={draft.referenceDate}
-                        onChange={(e) =>
-                          update("referenceDate", e.target.value)
-                        }
-                      />
-                    </label>
-                    <p className="field-hint">
-                      相似度采用归一收盘的均方根距离，不代表后续走势相同。
-                    </p>
-                  </div>
-                ) : null}
-                <details className="rule-scope">
-                  <summary>范围与日期<small>{UNIVERSE_LABELS[draft.universe]} · {draft.asOf || "最近完整交易日"}</small></summary>
-                  <div className="rule-scope-inputs">
-                <label>
-                  筛选范围
-                  <select
-                    value={draft.universe}
-                    onChange={(e) => {
-                      update(
-                        "universe",
-                        e.target.value as ScreenerDraft["universe"],
-                      );
-                      update("industries", "");
-                    }}
-                  >
-                    {Object.entries(UNIVERSE_LABELS).map(([value, label]) => (
-                      <option value={value} key={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {draft.universe === "codes" ? (
-                  <label>
-                    股票代码
-                    <textarea
-                      value={draft.codes}
-                      onChange={(e) => update("codes", e.target.value)}
-                      placeholder="填写6位代码，多个代码用逗号分隔"
-                      rows={2}
-                    />
-                  </label>
-                ) : draft.universe === "personal" ? (
-                  <Link className="small-link" to="/data">
-                    管理个人池 <ArrowRight size={13} />
-                  </Link>
-                ) : null}
-                <label>
-                  截止日期
-                  <input
-                    type="date"
-                    aria-label="截止日期"
-                    value={draft.asOf}
-                    onChange={(e) => update("asOf", e.target.value)}
-                  />
-                  <small>留空使用最近完整交易日</small>
-                </label>
-                <label>
-                  风险警示范围
-                  <span><input type="checkbox" checked={Boolean(draft.excludeSt)}
-                    onChange={(event) => update("excludeSt", event.target.checked)} /> 排除当前简称含 ST 或退市标记的股票</span>
-                </label>
-                <label className="comparison-setting">
-                  两日对比
-                  <select
-                    aria-label="两日对比"
-                    value={draft.compareMode}
-                    onChange={(e) =>
-                      update(
-                        "compareMode",
-                        e.target.value as ScreenerDraft["compareMode"],
-                      )
-                    }
-                  >
-                    <option value="none">不对比</option>
-                    <option value="previous_session">与上一交易日对比</option>
-                    <option value="date">指定对照日期</option>
-                  </select>
-                  <small>看哪些新出现、持续匹配或已退出</small>
-                </label>
-                {draft.compareMode === "date" ? (
-                  <label>
-                    对照日期
-                    <input
-                      type="date"
-                      value={draft.compareDate}
-                      max={draft.asOf || undefined}
-                      onChange={(e) => update("compareDate", e.target.value)}
-                    />
-                  </label>
-                ) : null}
-                <label>
-                  行业
-                  <input
-                    list="trend-industry-options"
-                    aria-label="筛选行业"
-                    value={draft.industries}
-                    placeholder="全部行业"
-                    onChange={(event) => update("industries", event.target.value)}
-                  />
-                  <datalist id="trend-industry-options">
-                    {result?.industries.map((industry) => (
-                      <option key={industry.name} value={industry.name}>
-                        {industry.total}只
-                      </option>
-                    ))}
-                  </datalist>
-                  <small>行业归属按当前股票池；多个行业用顿号分隔</small>
-                </label>
-                  </div>
-                </details>
-              </fieldset>
-            </form>
-            {saveOpen ? (
-              <form
-                className="save-screen-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (saveTitle.trim() && !validation && !save.isPending) save.mutate();
-                }}
-              >
-                <label>
-                  筛选名称
-                  <input
-                    autoFocus
-                    value={saveTitle}
-                    maxLength={120}
-                    onChange={(e) => setSaveTitle(e.target.value)}
-                    placeholder="给自己的条件命名"
-                  />
-                </label>
-                <div className="button-row">
-                  <Button
-                    type="submit"
-                    disabled={!saveTitle.trim() || Boolean(validation) || save.isPending}
-                  >
-                    确认保存
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    onClick={() => setSaveOpen(false)}
-                  >
-                    取消
-                  </Button>
-                </div>
-              </form>
-            ) : null}
-            {save.error || remove.error || saved.error ? (
-              <Notice error>
-                {errorMessage(save.error || remove.error || saved.error)}
-              </Notice>
-            ) : null}
-            <section className="saved-trends">
-              <h3>已存筛选</h3>
-              {saved.data?.length ? (
-                saved.data.map((item) => (
-                  <div key={item.id}>
-                    <button
-                      type="button"
-                      className="saved-trend-name"
-                      disabled={query.isFetching}
-                      onClick={() => loadSaved(item)}
-                    >
-                      {item.title}
-                      <small>{item.query.as_of ?? "最近完整交易日"}</small>
-                    </button>
-                    <button
-                      className="icon-button"
-                      type="button"
-                      aria-label={`删除筛选 ${item.title}`}
-                      disabled={remove.isPending}
-                      onClick={() => {
-                        if (window.confirm(`删除已存筛选「${item.title}」？`))
-                          remove.mutate(item.id);
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p>保存你常用的条件，下次直接载入。</p>
-              )}
-            </section>
-            <Link to="/data" className="small-link">
-              行情与数据更新 <ArrowRight size={13} />
-            </Link>
-          </div>
-          <div className="screen-filter-actions">
-            <Button
-              type="submit"
-              form="trend-filter-form"
-              className="screen-submit"
-              disabled={Boolean(validation) || query.isFetching}
-            >
-              {query.isFetching ? "正在筛选" : "开始筛选"}
-              <ArrowRight size={15} />
-            </Button>
-            <Button
-              variant="secondary"
-              type="button"
-              disabled={Boolean(validation) || query.isFetching}
-              onClick={() => {
-                setSaveOpen(!saveOpen);
-                setSaveTitle("");
-              }}
-            >
-              <Bookmark size={15} />
-              保存筛选
-            </Button>
-            {validation ? (
-              <p className="field-hint">{validation}</p>
-            ) : (
-              <p className="field-hint">只查当前匹配，不计算历史或保存研究。</p>
-            )}
-          </div>
-        </aside>
-        <section className="screener-results">
+        <section className="screener-results" ref={resultsRef}>
           {feedback ? <Notice>{feedback}</Notice> : null}
           {query.error ? (
             <Notice error>
@@ -779,22 +419,10 @@ export function TrendScreenerPage() {
           ) : null}
           {query.isFetching && result ? (
             <Loading>
-              {result
-                ? `正在筛选新的条件；下方仍是 ${result.as_of} 的上次结果。`
-                : "正在读取同一截止日的日线并核对条件，不计算历史样本。"}
+              正在重新筛选，下方仍显示 {result.as_of} 的上次结果。
             </Loading>
           ) : null}
-          {catalogOpen && !query.isFetching ? (
-            <div ref={catalogRef}>
-              <TrendMetricLibrary
-                count={draft.conditions.length}
-                onPick={addMetrics}
-                onBrowse={browse}
-                browseDisabled={Boolean(scopeError)}
-                onClose={result ? () => setCatalogOpen(false) : undefined}
-              />
-            </div>
-          ) : !result && query.isFetching && submitted ? (
+          {!result && query.isFetching && submitted ? (
             <div className="screener-pending">
               <h2>{summary(submitted)}</h2>
               <p>
@@ -816,8 +444,17 @@ export function TrendScreenerPage() {
               inert={query.isFetching}
             >
               <header className="screen-result-heading">
-                <h2 id="trend-result-title" tabIndex={-1}>{summary(result.query)}</h2>
+                <h2 id="trend-result-title" tabIndex={-1}>
+                  {summary(result.query)}
+                </h2>
                 <span className="result-data-date">数据日 {result.as_of}</span>
+                <button
+                  type="button"
+                  className="small-link"
+                  onClick={() => window.scrollTo(0, 0)}
+                >
+                  修改条件
+                </button>
               </header>
               <div className="screen-coverage">
                 <span>
@@ -826,7 +463,12 @@ export function TrendScreenerPage() {
                 <span>
                   可判定 <b>{number(result.coverage.evaluated, 0)}</b>
                 </span>
-                {result.query.exclude_st && <span>按名称排除 <b>{number(result.coverage.excluded_st ?? 0, 0)}</b></span>}
+                {result.query.exclude_st && (
+                  <span>
+                    按名称排除{" "}
+                    <b>{number(result.coverage.excluded_st ?? 0, 0)}</b>
+                  </span>
+                )}
                 <button
                   type="button"
                   className={listMode === "matches" ? "active" : ""}
@@ -842,6 +484,7 @@ export function TrendScreenerPage() {
                   className={listMode === "missing" ? "active" : ""}
                   onClick={() => {
                     setListMode("missing");
+                    setView("table");
                     setPage(0);
                   }}
                 >
@@ -858,7 +501,9 @@ export function TrendScreenerPage() {
               ) : null}
               {dirty && !query.isFetching ? (
                 <p className="result-stale-note">
-                  条件已修改，点击开始筛选后更新结果。
+                  条件已修改，点击
+                  {draft.conditions.length ? "开始筛选" : "浏览当前范围"}
+                  后更新结果。
                 </p>
               ) : null}
               {result.common_data_date &&
@@ -876,7 +521,7 @@ export function TrendScreenerPage() {
                         ...result.query,
                         as_of: result.common_data_date,
                       };
-                      setDraft(screenQueryToDraft(next));
+                      setDraft(screenQueryToDraft(next, draft.literal));
                       run(next);
                     }}
                   >
@@ -895,7 +540,7 @@ export function TrendScreenerPage() {
                 >
                   <button
                     type="button"
-                    aria-pressed={view === "table" && listMode !== "changes"}
+                    aria-pressed={view === "table" && listMode === "matches"}
                     onClick={() => {
                       setView("table");
                       setListMode("matches");
@@ -913,7 +558,7 @@ export function TrendScreenerPage() {
                       setListMode("matches");
                     }}
                   >
-                    <MapPin size={16} />
+                    <ChartScatter size={16} />
                     地图
                   </button>
                   {result.comparison ? (
@@ -959,7 +604,7 @@ export function TrendScreenerPage() {
                       setView("table");
                       const inChanges = Boolean(
                         selectedChange &&
-                          (listMode === "changes" || !selectedRow),
+                        (listMode === "changes" || !selectedRow),
                       );
                       setListMode(inChanges ? "changes" : "matches");
                       setChangeFilter("all");
@@ -1095,7 +740,10 @@ export function TrendScreenerPage() {
                       </p>
                       <Button
                         variant="secondary"
-                        disabled={(result.query.conditions?.length ?? 0) > 8}
+                        disabled={
+                          Boolean(dirty) ||
+                          (result.query.conditions?.length ?? 0) > 8
+                        }
                         onClick={applyRegion}
                       >
                         把框选加入筛选条件
@@ -1127,56 +775,25 @@ export function TrendScreenerPage() {
                     </tbody>
                   </table>
                   {!missingRows.length ? (
-                    <Empty title="当前范围没有数据缺口" />
+                    <Empty
+                      title={
+                        search ? "没有符合搜索的缺口" : "当前范围没有数据缺口"
+                      }
+                    />
                   ) : null}
                 </div>
               ) : rows.length ? (
-                <div className="table-scroll">
-                  <table className="trend-result-table">
-                    <thead>
-                      <tr>
-                        <th>股票</th>
-                        {metricColumns.map(([key, condition]) => <th key={key}>{conditionLabel(condition)}</th>)}
-                        <th>当前连续段</th>
-                        <th>本段变化</th>
-                        <th>近20日走势</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.slice(page * 10, (page + 1) * 10).map((row) => (
-                        <tr
-                          key={row.symbol}
-                          className={
-                            selectedSymbol === row.symbol ? "selected" : ""
-                          }
-                          onClick={() => pick(row.symbol)}
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              id={`trend-stock-${row.symbol}`}
-                              className="stock-button"
-                              aria-label={`查看 ${row.name} ${row.symbol}`}
-                            >
-                              <small>{row.symbol}</small>
-                              <strong>{row.name}</strong>
-                            </button>
-                          </td>
-                          {metricColumns.map(([key, condition]) => (
-                            <td key={key} className="metric-actual">
-                              {row.lower_bounds.includes(key) ? "≥ " : ""}{fieldValue(condition.field, row.values[key])}
-                            </td>
-                          ))}
-                          <td><span className="segment-tag">{segmentLabel(row)}</span></td>
-                          <td>{percent(row.current_segment?.return_pct, 2)}</td>
-                          <td>
-                            <PriceSparkline points={row.sparkline} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <TrendMatches
+                  rows={rows.slice(page * 10, (page + 1) * 10)}
+                  conditions={result.query.conditions ?? []}
+                  selected={selectedSymbol}
+                  onSelect={pick}
+                  order={order}
+                  onOrder={(next) => {
+                    setOrder(next);
+                    setPage(0);
+                  }}
+                />
               ) : (
                 <Empty
                   title={
@@ -1189,7 +806,17 @@ export function TrendScreenerPage() {
                           : "可判断的股票中没有匹配"
                   }
                 >
-                  <p>可核对数据缺口、调整条件或明确选择另一个数据日。</p>
+                  {search ? (
+                    <Button variant="secondary" onClick={() => setSearch("")}>
+                      清空搜索
+                    </Button>
+                  ) : !result.coverage.evaluated && result.coverage.total ? (
+                    <Link className="button button--secondary" to="/data">
+                      准备行情
+                    </Link>
+                  ) : (
+                    <p>调整范围或条件后可以重新筛选。</p>
+                  )}
                 </Empty>
               )}
               {(view === "table" || listMode !== "matches") &&
@@ -1215,19 +842,18 @@ export function TrendScreenerPage() {
                   </Button>
                 </div>
               ) : null}
-              <div className="screen-history-action">
-                <Button
-                  variant="secondary"
-                  disabled={
-                    !result.query.conditions?.length ||
-                    !result.scope_codes.length
-                  }
-                  onClick={openHistory}
-                >
-                  核对历史 / 保存研究 <ArrowRight size={14} />
-                </Button>
-                <p>先确认历史范围与观察窗口，再运行并保存研究。</p>
-              </div>
+              {Boolean(result.query.conditions?.length) && (
+                <div className="screen-history-action">
+                  <Button
+                    variant="secondary"
+                    disabled={dirty || !result.scope_codes.length}
+                    onClick={openHistory}
+                  >
+                    核对历史 / 保存研究 <ArrowRight size={14} />
+                  </Button>
+                  <p>先确认历史范围与观察窗口，再运行并保存研究。</p>
+                </div>
+              )}
               {result.warnings.length ? (
                 <details className="screen-warnings">
                   <summary>数据说明（{result.warnings.length}）</summary>
@@ -1237,13 +863,17 @@ export function TrendScreenerPage() {
                 </details>
               ) : null}
               <p className="screen-disclaimer">
-                工具仅返回符合您设置规则的股票数据，不构成任何形式的推荐或建议。
+                仅展示指定范围和条件下的历史行情，不构成投资建议。
               </p>
             </div>
           )}
         </section>
-        {selected && result && !catalogOpen ? (
-          <div className="trend-detail-holder" ref={detailRef} inert={query.isFetching}>
+        {selected && result ? (
+          <div
+            className="trend-detail-holder"
+            ref={detailRef}
+            inert={query.isFetching}
+          >
             <TrendStockDetail
               key={`${selected.symbol}-${result.as_of}-${result.comparison?.as_of ?? ""}`}
               selection={selected}
@@ -1253,7 +883,7 @@ export function TrendScreenerPage() {
               currentDate={result.as_of}
               revision={query.dataUpdatedAt}
               query={{ ...result.query, as_of: result.as_of }}
-              busy={query.isFetching}
+              busy={query.isFetching || dirty}
               onBack={backToResults}
               onHistory={openHistory}
               onShape={shape}

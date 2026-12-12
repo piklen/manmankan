@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.1.1"
+    "version": "0.1.1.2"
   },
   "paths": {
     "/api/v1/health": {
@@ -40,6 +40,119 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiMeta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/experiments/prefill": {
+      "get": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Experiment Prefill",
+        "description": "\u4ec5\u8fd4\u56de\u542f\u52a8\u672c\u6b21 Web \u65f6\u663e\u5f0f\u4f20\u5165\u7684\u7ec4\u6761\u4ef6\uff0c\u4e0d\u5199\u5165\u5b58\u6863\u3002",
+        "operationId": "experiment_prefill_api_v1_experiments_prefill_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ExperimentRequest"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Experiment Prefill Api V1 Experiments Prefill Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/experiments/validate": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Validate Experiment",
+        "description": "\u4ec5\u6821\u9a8c\u5e76\u89c4\u8303\u5316\u5bfc\u5165\u7684\u6761\u4ef6\uff0c\u4e0d\u8bfb\u53d6\u884c\u60c5\u6216\u4fdd\u5b58\u7814\u7a76\u3002",
+        "operationId": "validate_experiment_api_v1_experiments_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentRequest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/experiments": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Experiment",
+        "operationId": "experiment_api_v1_experiments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -953,6 +1066,170 @@
         "responses": {
           "200": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stocks/search": {
+      "get": {
+        "tags": [
+          "stocks"
+        ],
+        "summary": "Search Stocks",
+        "description": "\u53ea\u67e5\u672c\u673a\u5df2\u6709\u540d\u79f0\u4e0e\u884c\u4e1a\uff1b\u8f93\u5165\u4e0d\u4f1a\u53d1\u9001\u7ed9\u884c\u60c5\u63d0\u4f9b\u65b9\u3002",
+        "operationId": "search_stocks_api_v1_stocks_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockMatch"
+                  },
+                  "title": "Response Search Stocks Api V1 Stocks Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist": {
+      "get": {
+        "tags": [
+          "stocks"
+        ],
+        "summary": "List Watchlist",
+        "operationId": "list_watchlist_api_v1_watchlist_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchlistItem"
+                  },
+                  "type": "array",
+                  "title": "Response List Watchlist Api V1 Watchlist Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stocks"
+        ],
+        "summary": "Add Watchlist",
+        "operationId": "add_watchlist_api_v1_watchlist_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistAddRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchlistItem"
+                  },
+                  "type": "array",
+                  "title": "Response Add Watchlist Api V1 Watchlist Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watchlist/{symbol}": {
+      "delete": {
+        "tags": [
+          "stocks"
+        ],
+        "summary": "Remove Watchlist",
+        "operationId": "remove_watchlist_api_v1_watchlist__symbol__delete",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$",
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchlistItem"
+                  },
+                  "title": "Response Remove Watchlist Api V1 Watchlist  Symbol  Delete"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2408,6 +2685,18 @@
             "type": "integer",
             "title": "Common Data Count"
           },
+          "latest_cached_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Cached Session"
+          },
           "market": {
             "$ref": "#/components/schemas/DiscoveryGroup"
           },
@@ -2576,6 +2865,347 @@
           "count"
         ],
         "title": "DiscoveryTransition"
+      },
+      "ExperimentOutcome": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "current": {
+            "$ref": "#/components/schemas/TrendComparisonSnapshot"
+          },
+          "near_miss": {
+            "type": "boolean",
+            "title": "Near Miss"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendComparisonSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "entered",
+                  "continued",
+                  "exited",
+                  "unchanged",
+                  "uncertain"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "current",
+          "near_miss",
+          "previous",
+          "status"
+        ],
+        "title": "ExperimentOutcome"
+      },
+      "ExperimentRequest": {
+        "properties": {
+          "universe": {
+            "type": "string",
+            "enum": [
+              "all",
+              "personal",
+              "codes"
+            ],
+            "title": "Universe",
+            "default": "all"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Codes"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Industries"
+          },
+          "exclude_st": {
+            "type": "boolean",
+            "title": "Exclude St",
+            "description": "\u6309\u5f53\u524d\u4e0a\u5e02\u7b80\u79f0\u6392\u9664 ST\u3001*ST \u4e0e\u9000\u5e02\u6807\u8bb0",
+            "default": false
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "previous_session"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare To"
+          },
+          "swing_reversal_pct": {
+            "type": "number",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Swing Reversal Pct",
+            "default": 5
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentVariant"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Variants"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variants"
+        ],
+        "title": "ExperimentRequest"
+      },
+      "ExperimentResult": {
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/ExperimentRequest"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "compared_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compared At"
+          },
+          "scope_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scope Codes"
+          },
+          "excluded_st": {
+            "type": "integer",
+            "title": "Excluded St"
+          },
+          "common_data_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Data Date"
+          },
+          "common_data_count": {
+            "type": "integer",
+            "title": "Common Data Count"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentVariantSummary"
+            },
+            "type": "array",
+            "title": "Variants"
+          },
+          "union_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Union Codes"
+          },
+          "intersection_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Intersection Codes"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query",
+          "as_of",
+          "compared_at",
+          "scope_codes",
+          "excluded_st",
+          "common_data_date",
+          "common_data_count",
+          "variants",
+          "union_codes",
+          "intersection_codes",
+          "rows",
+          "warnings"
+        ],
+        "title": "ExperimentResult"
+      },
+      "ExperimentRow": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentOutcome"
+            },
+            "type": "array",
+            "title": "Outcomes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "outcomes"
+        ],
+        "title": "ExperimentRow"
+      },
+      "ExperimentVariant": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/StudyCondition"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Conditions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "conditions"
+        ],
+        "title": "ExperimentVariant"
+      },
+      "ExperimentVariantSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TrendSearchCoverage"
+          },
+          "near_miss": {
+            "type": "integer",
+            "title": "Near Miss"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendComparisonCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "coverage",
+          "near_miss",
+          "comparison"
+        ],
+        "title": "ExperimentVariantSummary"
       },
       "FocusAddRequest": {
         "properties": {
@@ -3582,6 +4212,37 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsUpdateRequest"
+      },
+      "StockMatch": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry"
+        ],
+        "title": "StockMatch"
       },
       "StudyBar": {
         "properties": {
@@ -5383,6 +6044,13 @@
             ],
             "title": "Compare To"
           },
+          "swing_reversal_pct": {
+            "type": "number",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Swing Reversal Pct",
+            "default": 5
+          },
           "conditions": {
             "items": {
               "$ref": "#/components/schemas/StudyCondition"
@@ -5400,13 +6068,6 @@
                 "type": "null"
               }
             ]
-          },
-          "swing_reversal_pct": {
-            "type": "number",
-            "exclusiveMaximum": 100.0,
-            "exclusiveMinimum": 0.0,
-            "title": "Swing Reversal Pct",
-            "default": 5
           }
         },
         "additionalProperties": false,
@@ -5760,6 +6421,59 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WatchlistAddRequest": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Symbol",
+            "description": "\u516d\u4f4d\u80a1\u7968\u4ee3\u7801"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "WatchlistAddRequest"
+      },
+      "WatchlistItem": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date",
+            "title": "Added At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "name",
+          "industry",
+          "added_at"
+        ],
+        "title": "WatchlistItem"
       },
       "WorkspaceJob": {
         "properties": {

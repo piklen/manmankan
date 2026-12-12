@@ -74,7 +74,11 @@ export function DiscoveryEvidence({
           <span>
             {member.symbol} · {member.industry}
           </span>
-          <h3>{member.name}</h3>
+          <h3>
+            <Link to={`/stock/${member.symbol}?date=${result.as_of}`}>
+              {member.name} <ArrowRight size={15} />
+            </Link>
+          </h3>
         </div>
         <button
           type="button"

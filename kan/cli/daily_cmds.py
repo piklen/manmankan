@@ -13,7 +13,8 @@ _DAILY_SCHEMA_VERSION = "0.1"
 
 _GUIDE_TOPICS: dict[str, list[tuple[str, str]]] = {
     "start": [
-        ("打开市场观察", "kan web"),
+        ("打开市场观察", "kan"),
+        ("直接打开个股", "kan 600519"),
         ("查看可用研究指标", "kan study catalog"),
         ("在终端看一日概览", "kan daily"),
         ("只看自选", "kan scan --only-watchlist"),
@@ -32,7 +33,8 @@ _GUIDE_TOPICS: dict[str, list[tuple[str, str]]] = {
         ("外部代码池", "kan scan --codes 600519,000858"),
     ],
     "ai": [
-        ("结构 smoke", "kan find --codes 600519,000858 --format json"),
+        ("命令目录", "kan ai --format json"),
+        ("查询计划", "kan find --codes 600519,000858 --format json --dry-run"),
         ("真实坐标 JSON", "kan scan --codes 600519,000858 --format json"),
         ("字段清单", "kan fields list --format json"),
         ("schema", "kan schema --format json --section find --compact"),
@@ -59,7 +61,7 @@ def guide(
         typer.echo(f"{title}")
         typer.echo(f"  {command}")
     typer.echo()
-    typer.echo("普通用户优先用 kan web · 工具输出客观数据，不替你做交易决定")
+    typer.echo("运行 kan 打开网页 · 历史价格不预示未来，不构成投资建议")
 
 
 def _command_rows() -> list[str]:

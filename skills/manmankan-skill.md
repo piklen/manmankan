@@ -1,5 +1,7 @@
 # manmankan Skill · AI Agent 能力清单
 
+裸 `kan` 和 `kan 600519` 启动网页。AI 先查 `kan ai --format json`，再直接调用命令。比较几种日线条件、解释差异或追踪进出名单，用 [`kan experiment`](../docs/ai-quickstart.md#多组条件对照) 或 MCP `kan_experiment`。大范围先用 `--counts-only`，需要逐组代码时用 `--summary`，核对实际值时用完整 JSON。组内全部通过才命中，资料不足不算差一项或退出。需交给用户编辑时提供条件文件或用 `--open` 预填，不替用户执行写入。
+
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。
 
 当前主线是 **发现群体现象 → 核对成员证据 → 留下观察与自己的想法 → 显式复看同一批成员**。先用 `kan discover` / MCP `kan_discover` 获取完整范围的分布、行业变化与各自分母；用户明确要求留存时再用 `kan observe` / MCP `kan_observe` 保存原事实与用户文字。复看保持原成员和窗口，不覆盖原记录；两个滚动窗口可能重叠，不是持有收益或因果验证。
@@ -61,7 +63,7 @@
 
 ### 0. 保存条件与核对历史
 
-保存筛选使用 Web/TUI 或 Python `save_trend_search`；只保存名称与查询。
+保存筛选使用 Web 或 Python `save_trend_search`；只保存名称与查询。
 历史研究使用 `kan study run query.json --format json`，明确原完整范围、条件、历史窗口和后续窗口。
 `kan study list/show/rerun` 查看或复算已保存研究，历史证据使用当次封存事实。
 `kan workspace status/migrate/rollback` 检查或切换个人状态存储，不回显配置/持仓内容。
@@ -319,7 +321,7 @@ Agent 可以通过以下方式发现 manmankan 的能力：
 
 1. **本文件**（`skills/manmankan-skill.md`）——完整的能力清单
 2. **`kan schema --format json`**——机器可读发现 CLI JSON、find DSL、MCP tools 和错误 envelope
-3. **`kan --help` / `kan help`**——中文速记，含 group / JSON / fields / MCP 入口
+3. **`kan ai` / `kan ai --format json`**——按实际注册生成完整目录
 4. **`kan examples`**——端到端工作流示例
 5. **`kan fields list --format json`**——字段 preset 和白名单
 6. **`kan mcp install --dry-run --format json`**——机器可读预览可注册的本机 MCP 客户端和目标配置

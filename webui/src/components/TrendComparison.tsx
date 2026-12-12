@@ -18,7 +18,7 @@ export type ChangeFilter = "all" | keyof typeof CHANGE_LABELS;
 
 function actualText(check: StudyCheck | undefined) {
   if (!check || check.actual == null) return "资料不足";
-  return `${check.bound === "at_least" ? "至少 " : ""}${fieldValue(check.condition.field, check.actual)}`;
+  return `${check.bound === "at_least" ? "至少 " : ""}${fieldValue(check.condition.field, check.actual, check.condition.value)}`;
 }
 export function matchText(matched: boolean | null) {
   return matched == null ? "无法判断" : matched ? "符合" : "不符合";
@@ -176,7 +176,6 @@ export function TrendChangesTable({
                   type="button"
                   className="stock-button"
                   aria-label={`查看变化 ${row.name} ${row.symbol}`}
-                  onClick={() => onSelect(row.symbol)}
                 >
                   <small>{row.symbol}</small>
                   <strong>{row.name}</strong>
@@ -241,7 +240,7 @@ export function ConditionChanges({
                 <strong>{conditionLabel(check.condition)}</strong>
                 <small>
                   要求 {OP_SYMBOLS[check.condition.operator]}{" "}
-                  {fieldValue(check.condition.field, check.condition.value)}
+                  {fieldValue(check.condition.field, check.condition.value, check.condition.value)}
                 </small>
               </div>
               <span

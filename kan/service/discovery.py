@@ -9,6 +9,7 @@ from math import isclose
 import numpy as np
 
 from kan.core.returns import rolling_returns
+from kan.data.ohlc_history import MARKET_BATCH_SOURCE, latest_cached_session
 from kan.domain.discovery import (
     DiscoveryBenchmark,
     DiscoveryBin,
@@ -178,14 +179,15 @@ def _group(
 
 def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = None) -> DiscoveryResult:
     """以查询范围为基准。复看行业时只展示已保存的成员，仍对照当初冻结的基准池。"""
+    # 新工作区缺少市场名单时直接给出准备入口，无需等待交易日历请求。
+    scope, industries, _choices = _scope(TrendSearchQuery(
+        universe=query.universe, codes=query.codes, industries=query.industries, as_of=query.as_of,
+    ))
     calendar, as_of = resolve_market_calendar(query.as_of)
     sessions = [day for day in calendar if day <= as_of]
     previous_as_of = sessions[-query.window - 1] if len(sessions) > query.window else None
     previous_start = sessions[-2 * query.window - 1] if len(sessions) > 2 * query.window else None
     days = sessions[-query.window:]
-    scope, industries, _choices = _scope(TrendSearchQuery(
-        universe=query.universe, codes=query.codes, industries=query.industries, as_of=as_of,
-    ))
     scope.sort(key=lambda item: item[0])
     history = np.full((len(scope), len(days)), np.nan)
     members: list[DiscoveryMember] = []
@@ -194,7 +196,11 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
     selected_indices: list[int] = []
     current_returns: list[float] = []
     industry_indices: dict[str, list[int]] = defaultdict(list)
-    read = cached_history_reader([symbol for symbol, _ in scope], sessions, raw_sessions=sessions[-2 * query.window - 1:])
+    required = sessions[-2 * query.window - 1:]
+    complete = np.ones(len(required), dtype=bool)
+    read = cached_history_reader(
+        [symbol for symbol, _ in scope], sessions, raw_sessions=required, complete_closes=True,
+    )
     for index, (symbol, name) in enumerate(scope):
         in_group = frozen_members is None or symbol in frozen_members
         current = previous = change = None
@@ -203,15 +209,21 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
         reason = None
         try:
             frame = read(symbol)
-            close = frame["close"].to_numpy(dtype=float)
-            valid = frame["valid"].to_numpy(dtype=bool)
-            valid_dates = frame.index[valid]
-            if in_group and len(valid_dates):
-                cutoffs[valid_dates[-1]] += 1
-                source = " / ".join(dict.fromkeys(frame["_source"].to_numpy()[valid]))
-                # 仅统计已经有过有效行情之后、两个所需窗口内的缺日；不猜上市前历史。
-                gap_start = max(valid_dates[0], previous_start or sessions[0])
-                missing_dates.update(day for day in frame.index[~valid] if day >= gap_start)
+            if isinstance(frame, np.ndarray):
+                close, valid = frame, complete
+                if in_group:
+                    cutoffs[as_of] += 1
+                    source = MARKET_BATCH_SOURCE
+            else:
+                close = frame["close"].to_numpy(dtype=float)
+                valid = frame["valid"].to_numpy(dtype=bool)
+                valid_dates = frame.index[valid]
+                if in_group and len(valid_dates):
+                    cutoffs[valid_dates[-1]] += 1
+                    source = " / ".join(dict.fromkeys(frame["_source"].to_numpy()[valid]))
+                    # 仅统计已经有过有效行情之后、两个所需窗口内的缺日；不猜上市前历史。
+                    gap_start = max(valid_dates[0], previous_start or sessions[0])
+                    missing_dates.update(day for day in frame.index[~valid] if day >= gap_start)
             returns = rolling_returns(close, valid, query.window)
             changes = rolling_returns(close, valid, 1)
             if len(frame):
@@ -268,6 +280,7 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
     return DiscoveryResult(
         query=query, as_of=as_of, current_start=previous_as_of, previous_as_of=previous_as_of,
         previous_start=previous_start, common_data_date=common_date,
+        latest_cached_session=latest_cached_session(required) if query.universe == "all" else None,
         common_data_count=cutoffs[common_date] if common_date else 0,
         market=_group(
             "全部范围" if frozen_members is None else "原观察成员", members, history, days,
@@ -283,7 +296,7 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
         members=members, data_gaps=data_gaps,
         warnings=[
             *gap_warnings,
-            "使用当前上市范围与当前行业归属回溯，不代表历史时点全市场。",
+            "使用本机的上市名单与行业归属回溯，不代表历史时点全市场。更新全市场数据可刷新资料。",
             "当前分布使用本窗口完整成员；两段变化仅使用两个相邻等长窗口均完整的同一批成员。",
             "轨迹在每个日期计算同一长度的滚动收益，所有点使用整条轨迹均可判断的固定成员；其分母可能小于当前分布。",
             "区间涨跌使用同一复权基准的端点比值，缺市场交易日不跳过、不填零。中位数与分位数不是行业指数。",

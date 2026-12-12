@@ -8,12 +8,11 @@ JSON 保留完整匹配、覆盖率和逐日原始证据。
 
 `kan find` 是用户主导的条件筛选器。规则必须由命令参数显式给出;工具只返回符合规则的数据,不提供评分、评级、目标价、买卖建议或策略 preset。
 
-## Web / Screen 适配契约
+## 命令与查询边界
 
+`kan ai --format json` 返回 `command`、`package_version` 和 `commands[]`。每项包含命令路径 `name`、用途 `description`、是否接受 `--format json` 的 `json_option`。默认输出 JSON 的命令也可能没有该参数。结构说明见 `kan schema --section commands --format json`。
 
-Screen 条件清单仍从核心 `FILTER_SPECS` 生成，覆盖除独立“排除 ST”开关外的全部 27 类 filter，最多组合 12 条，支持 AND / OR、六种比较符和 2–360 日周期。全市场模式开放其中 23 类；ROE、股东户数、前十大流通集中度和北向持股比例需要逐股或报告期数据，只能用于其余股票池。Screen 额外提供版本、多键排序、结果字段、缺失策略、数据新鲜度、逐条件 evidence、运行哈希和相邻运行 diff。
-
-需要一次性 shell 查询时继续使用下文 `kan find`；需要保存趋势条件和核对历史时使用 [`趋势与研究`](trend-research.md) 中的 `kan trend` / `kan study`。
+`find` 提供位置、财务等条件的即时查询。Web 趋势筛选使用 `TrendSearchQuery`。多组日线条件用 [`kan experiment`](trend-research.md#条件对照与复查)，默认输出逐股结果，支持 `--summary` 和 `--counts-only`。三者分别按自己的请求契约运行。
 
 ## JSON 输出
 

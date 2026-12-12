@@ -10,9 +10,13 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
 
 `kan_observe` 的`action`为`list/show/save/review`。只有用户明确要求留存才`save`，此时`query.as_of`必须固定；`title/note`是用户的观察与自己的想法。`show`读取存档，`review`保留原代码集合和窗口，不覆盖原事实。列表返回`observations`数组，其余返回相应记录或复看结果。两次窗口可能重叠，不能当作从原日持有至当前的收益。
 
+## 多组条件对照
+
+`kan_experiment` 直接接收 [ExperimentRequest 示例](ai-quickstart.md#多组条件对照)中的顶层字段。另可传 `counts_only: true` 只看覆盖与计数，或 `summary: true` 取得各组完整命中代码。两者同时指定时以计数为准。默认返回各组条件判定、交并集和可选跨日变化。工具不写研究或自选，也不启动浏览器。
+
 ## 当前趋势筛选：`kan_trend`
 
-`kan_trend` 使用 `TrendSearchQuery → TrendSearchResult`，与 Web、TUI 和 `kan trend` 直接调用同一服务。它读取本地日线，不自动补行情、保存筛选或创建历史研究。先明确股票范围和条件；`conditions: []` 表示调用方明确选择无条件浏览，不会暗加策略阈值。
+`kan_trend` 使用 `TrendSearchQuery → TrendSearchResult`，与 Web 和 `kan trend` 直接调用同一服务。它读取本地日线，不自动补行情、保存筛选或创建历史研究。先明确股票范围和条件；`conditions: []` 表示调用方明确选择无条件浏览，不会暗加策略阈值。
 
 下面是调用 `kan_trend` 的 `arguments`，数字仅演示用户明确填写的条件：
 
@@ -46,7 +50,7 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
 
 可选 `compare_to: "previous_session"` 或明确的 `YYYY-MM-DD` 开启两日对比。`comparison.as_of` 是对照日，`comparison.coverage` 汇总新出现、持续、退出、未知和自匹配排除；`comparison.rows` 给出两日 `matched / close / conditions / reason`。资料不足的 `matched` 为 `null`，不能当作 `false`。当前 `rows` 仍只代表截止日匹配，保存研究与当前对照分开。
 
-当前筛选需要历史验证时，沿用完整 `scope_codes` 构造明确的 Study 条件和观察窗口，使用 `kan study` 或 Web/TUI 历史入口；不要只拿今天的匹配对象冒充原研究池。当前 MCP 不提供 Study 或保存筛选工具，不能虚构对应工具名。
+当前筛选需要历史验证时，沿用完整 `scope_codes` 构造明确的 Study 条件和观察窗口，使用 `kan study` 或 Web 历史入口；不要只拿今天的匹配对象冒充原研究池。当前 MCP 不提供 Study 或保存筛选工具，不能虚构对应工具名。
 
 ## 公司研究事实
 

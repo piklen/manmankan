@@ -9,6 +9,13 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.1.1.2] - 主线构建
+
+- `kan` 直接打开本机网页，`kan 600519` 打开个股。日常帮助精简为常用操作，完整命令目录见 `kan ai`。移除 TUI、`kan tui` 和 Textual 依赖。
+- 新增条件对照。网页、`kan experiment`、MCP 和 Python 共用同一个计算，支持交并集、差一项、前后日期变化与逐项证据。支持导入条件、复制给 AI 和导出固定范围的复查文件。
+- 重做市场首页、趋势筛选和移动导航。新增全局搜索、个股日线、默认自选管理与持仓盈亏列。网页刷新可在同一标签页恢复会话。
+- 普通浏览读取本机上市名单和行业归属。全市场首次准备或显式补日线时，连接可用会同步名单和行业。缺失成员过半时先提示资料不足，由用户决定查看已有统计或改用其他日期。
+
 ## [0.1.1.1] - 主线构建
 
 - 市场观察、趋势筛选和单股证据都可以使用按交易日保存的原始行情与复权因子。逐股文件落后时仍可核对目标收盘日，未成交、缺因子和历史不足的股票保留缺口。
@@ -873,7 +880,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.1...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.2...HEAD
+[0.1.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1.1...v0.1.1.2
 [0.1.1.1]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.1.1
 [0.1.1]: https://github.com/piklen/manmankan/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/piklen/manmankan/compare/v0.0.6.9.44...v0.1.0

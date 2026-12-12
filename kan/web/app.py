@@ -12,17 +12,20 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from kan import __version__
+from kan.service.experiments import ExperimentRequest
 from kan.service.job_service import recover_incomplete_jobs
 from kan.web.api_v1 import router as api_v1_router
 from kan.web.discovery_routes import router as discovery_router
 from kan.web.observation_routes import router as observation_router
 from kan.web.security import (
     MUTATING_METHODS,
+    SESSION_QUERY_NAME,
     browser_request_error,
     host_allowed,
     mutating_request_error,
     session_allowed,
 )
+from kan.web.stock_routes import router as stock_router
 from kan.web.trend_routes import router as trend_router
 
 SPA_DIR = Path(__file__).with_name("spa")
@@ -32,6 +35,7 @@ SPA_INDEX = SPA_DIR / "index.html"
 def create_app(
     *,
     session_token: str | None = None,
+    experiment: ExperimentRequest | None = None,
     session_required: bool = True,
     recover_jobs: bool = True,
 ) -> FastAPI:
@@ -45,6 +49,7 @@ def create_app(
         openapi_url="/api/v1/openapi.json",
     )
     app.state.kan_session_token = active_session_token
+    app.state.experiment = experiment
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
@@ -60,12 +65,13 @@ def create_app(
         name="spa-assets",
     )
     app.include_router(api_v1_router)
+    app.include_router(stock_router)
     app.include_router(trend_router)
     app.include_router(discovery_router)
     app.include_router(observation_router)
 
     @app.get("/{full_path:path}", response_class=HTMLResponse, include_in_schema=False)
-    def spa(full_path: str) -> Response:
+    def spa(full_path: str, request: Request) -> Response:
         if full_path == "api" or full_path.startswith("api/"):
             return JSONResponse(
                 {"detail": {"code": "not_found", "message": "API 路径不存在"}},
@@ -78,7 +84,7 @@ def create_app(
             )
         html = SPA_INDEX.read_text(encoding="utf-8").replace(
             "__KAN_SESSION_TOKEN__",
-            escape(active_session_token, quote=True),
+            escape(request.state.page_token, quote=True),
         )
         return HTMLResponse(html)
 
@@ -88,19 +94,25 @@ def create_app(
             return _secure_response(
                 JSONResponse({"ok": False, "error": "host not allowed"}, status_code=403)
             )
-        if request.url.path.startswith(("/static/", "/assets/")):
+        if request.url.path.startswith("/assets/"):
             return _secure_response(await call_next(request))
-        if session_required and not session_allowed(request, active_session_token):
+        authorized = session_allowed(request, active_session_token)
+        # 刷新深层路由时只返回无凭据的静态页面。API 仍须提供本次进程的会话。
+        request.state.page_token = active_session_token if authorized else ""
+        if session_required and not authorized:
             if request.url.path.startswith("/api/"):
-                response: Response = JSONResponse(
+                return _secure_response(JSONResponse(
                     {"ok": False, "error": "session required"}, status_code=401
-                )
-            else:
-                response = PlainTextResponse(
-                    "当前访问链接无效 · 请回到运行 kan web 的终端，打开本次访问地址。",
+                ))
+            if (
+                request.method != "GET"
+                or SESSION_QUERY_NAME in request.query_params
+                or "text/html" not in request.headers.get("accept", "")
+            ):
+                return _secure_response(PlainTextResponse(
+                    "当前访问链接无效，请从运行 kan 的终端打开本次访问地址。",
                     status_code=401,
-                )
-            return _secure_response(response)
+                ))
         browser_error = browser_request_error(request)
         if browser_error is not None:
             return _secure_response(
@@ -119,6 +131,8 @@ def create_app(
 
 def _secure_response(response: Response) -> Response:
     """本地页面禁止被第三方 frame 嵌入，并避免启动凭证经 Referer 外泄。"""
+    if "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"

@@ -91,13 +91,14 @@ def test_schema_command_json_is_machine_readable() -> None:
     assert payload["schema_version"] == 1
     assert payload["section"] == "all"
     assert {item["name"] for item in payload["commands"]} >= {
-        "schema", "find", "scan", "range",
+        "schema", "find", "scan", "range", "ai", "discover", "observe", "experiment",
     }
     assert any(item["name"] == "pe" and item["flag"] == "--pe" for item in payload["find"]["filters"])
     assert "@valuation" in payload["find"]["field_presets"]
     assert "valuation.pe_ttm" in {item["path"] for item in payload["find"]["fields"]}
     mcp_tools = {item["name"]: item for item in payload["mcp"]["tools"]}
     assert "kan_schema" in mcp_tools
+    assert "kan_experiment" in mcp_tools
     assert "kan_screen_then_hydrate" in mcp_tools
     assert mcp_tools["kan_find"]["outputSchema"]["type"] == "object"
     assert "agent_summary" in payload["find"]["result_schemas"]
@@ -151,6 +152,7 @@ def test_schema_command_commands_compact_is_low_context() -> None:
     commands = {item["name"]: item for item in payload["commands"]}
     assert commands["mcp install"]["example"] == "kan mcp install --dry-run --format json"
     assert commands["range"]["example"] == "kan range 600519 --format json"
+    assert commands["experiment"]["example"] == "kan experiment request.json --counts-only"
 
 
 def test_schema_command_mcp_compact_preserves_required_fields() -> None:

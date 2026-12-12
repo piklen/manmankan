@@ -177,15 +177,22 @@ export const ENUM_VALUES: Partial<Record<StudyCondition["field"], Record<string,
   swing_structure: { "1": "上升结构", "-1": "下降结构", "0": "混合结构" },
   swing_direction: { "1": "当前上行", "-1": "当前下行", "0": "尚未形成方向" },
 };
-export const fieldValue = (field: StudyCondition["field"], value: number | null | undefined) => {
+export const fieldValue = (field: StudyCondition["field"], value: number | null | undefined, threshold?: number) => {
   if (value == null) return "无法确认";
   const label = ENUM_VALUES[field]?.[String(value)];
-  return label ?? `${number(value, FIELDS[field].unit === "天" || FIELDS[field].unit === "段" ? 0 : field === "trend_slope" ? 3 : 2)}${FIELDS[field].unit}`;
+  if (label) return label;
+  const unit = FIELDS[field].unit;
+  const digits = unit === "天" || unit === "段" ? 0 : field === "trend_slope" ? 3 : 2;
+  const formatted = number(value, digits);
+  // 原阈值不能取整。读数若因舍入跨过阈值或看似相等，也显示原值。
+  const exact = threshold != null && (value === threshold ||
+    Math.sign(Number(formatted.replaceAll(",", "")) - threshold) !== Math.sign(value - threshold));
+  return (exact ? String(value) : formatted) + unit;
 };
 export const conditionLabel = (condition: StudyCondition) =>
   `${condition.window ? `${condition.window}日` : ""}${FIELDS[condition.field].label}`;
 export const conditionText = (condition: StudyCondition) =>
-  `${conditionLabel(condition)} ${OP_SYMBOLS[condition.operator]} ${fieldValue(condition.field, condition.value)}`;
+  `${conditionLabel(condition)} ${OP_SYMBOLS[condition.operator]} ${fieldValue(condition.field, condition.value, condition.value)}`;
 export const parseCodes = (value: string) => [
   ...new Set(
     value

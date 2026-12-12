@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import urljoin
+import socket
+from urllib.parse import parse_qs, urljoin, urlsplit
 
+import pytest
 from fastapi.testclient import TestClient
 
 from kan.web.app import create_app
@@ -37,7 +39,7 @@ def test_session_is_required_and_query_opens_authenticated_page() -> None:
 
     unauthorized = client.get("/")
     assert unauthorized.status_code == 401
-    assert "运行 kan web 的终端" in unauthorized.text
+    assert "运行 kan 的终端" in unauthorized.text
 
     page = client.get(f"/?{SESSION_QUERY_NAME}={_TEST_SESSION_TOKEN}")
     assert page.status_code == 200
@@ -46,6 +48,22 @@ def test_session_is_required_and_query_opens_authenticated_page() -> None:
     assert page.headers["x-frame-options"] == "DENY"
     assert page.headers["content-security-policy"] == "frame-ancestors 'none'"
     assert page.headers["referrer-policy"] == "no-referrer"
+
+
+def test_page_reload_serves_only_an_empty_shell_without_session() -> None:
+    client = _raw_client()
+    headers = {"Accept": "text/html"}
+    for path in ("/", "/stock/600519", "/static/example", "/data?tab=personal"):
+        page = client.get(path, headers=headers)
+        assert page.status_code == 200
+        assert _TEST_SESSION_TOKEN not in page.text
+        assert page.headers["cache-control"] == "no-store"
+        assert "set-cookie" not in page.headers
+    assert client.get("/static/example").status_code == 401
+    assert client.get("/api/v1/watchlist", headers=headers).status_code == 401
+    assert client.get(f"/?{SESSION_QUERY_NAME}=wrong", headers=headers).status_code == 401
+    denied = client.get("/stock/600519", headers={**headers, "Sec-Fetch-Site": "cross-site"})
+    assert denied.status_code == 403
 
 
 def test_api_requires_current_web_session() -> None:
@@ -121,23 +139,43 @@ def test_spa_deep_routes_share_the_same_entry_shell() -> None:
         assert "javascript" in response.headers["content-type"]
 
 
-def test_server_host_constant_and_uvicorn_host(monkeypatch) -> None:
+@pytest.mark.parametrize("code,open_browser", [(None, False), ("000001", True)])
+def test_server_uses_listening_loopback_socket_and_session(monkeypatch, capsys, code, open_browser):
     from kan.web import server
 
-    calls = {}
+    opened = []
     monkeypatch.setattr(server, "create_app", lambda **_kwargs: object())
+    monkeypatch.setattr(server.secrets, "token_urlsafe", lambda n: _TEST_SESSION_TOKEN)
+    monkeypatch.setattr(server.webbrowser, "open", opened.append)
+    monkeypatch.setattr(server.Thread, "start", lambda self: self.run())
 
-    def fake_run(app, **kwargs):
-        calls["app"] = app
-        calls.update(kwargs)
+    def fake_run(instance, sockets):
+        listener, = sockets
+        host, port = listener.getsockname()
+        assert host == instance.config.host == "127.0.0.1"
+        assert port == instance.config.port
+        with socket.create_connection((host, port), timeout=1):
+            pass
+        assert instance.config.access_log is False
+        url = capsys.readouterr().out.split()[-1]
+        parts = urlsplit(url)
+        assert parts.hostname == host
+        assert parts.port == port
+        assert parts.path == (f"/stock/{code}" if code else "/")
+        assert parse_qs(parts.query) == {SESSION_QUERY_NAME: [_TEST_SESSION_TOKEN]}
+        assert opened == ([url] if open_browser else [])
 
-    monkeypatch.setattr(server, "_ensure_port_available", lambda port: None)
-    monkeypatch.setattr("uvicorn.run", fake_run)
+    monkeypatch.setattr(server.uvicorn.Server, "run", fake_run)
+    server.run_server(port=0, open_browser=open_browser, code=code)
 
-    assert server.WEB_HOST == "127.0.0.1"
-    server.run_server(port=8877, open_browser=False)
-    assert calls["host"] == server.WEB_HOST
-    assert calls["access_log"] is False
+
+def test_used_port_does_not_recover_another_instances_jobs(monkeypatch):
+    from kan.web import server
+
+    monkeypatch.setattr(server, "create_app", lambda **_: pytest.fail("unexpected recovery"))
+    with socket.create_server(("127.0.0.1", 0)) as listener, pytest.raises(RuntimeError, match="--port"):
+        server.run_server(port=listener.getsockname()[1], open_browser=True)
+
 
 def test_api_header_and_job_event_query_session(monkeypatch) -> None:
     monkeypatch.setattr("kan.web.api_v1.workspace_db.get_job", lambda _id: object())

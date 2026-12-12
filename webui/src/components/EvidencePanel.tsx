@@ -43,12 +43,12 @@ export function EvidencePanel({
                     实际{" "}
                     <strong>
                       {check.bound === "at_least" ? "≥ " : ""}
-                      {fieldValue(check.condition.field, check.actual)}
+                      {fieldValue(check.condition.field, check.actual, check.condition.value)}
                     </strong>
                   </span>
                   <span>
                     条件 {OP_SYMBOLS[check.condition.operator]}{" "}
-                    {fieldValue(check.condition.field, check.condition.value)}
+                    {fieldValue(check.condition.field, check.condition.value, check.condition.value)}
                   </span>
                 </div>
                 <p>{FIELDS[check.condition.field].detail}</p>

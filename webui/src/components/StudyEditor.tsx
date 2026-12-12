@@ -94,7 +94,7 @@ export function StudyEditor({
               />
             </label>
           ) : draft.universe === "personal" ? (
-            <Link to="/data?tab=personal" className="small-link">
+            <Link to="/watchlist?tab=personal" className="small-link">
               管理个人股票池
               <ArrowRight size={12} />
             </Link>

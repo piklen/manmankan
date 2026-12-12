@@ -1,8 +1,11 @@
 import { Link, Route, Routes } from "react-router-dom";
+import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { AppShell } from "./components/AppShell";
 import { StudyPage, SavedStudyPage } from "./pages/StudyPage";
 import { StudiesPage } from "./pages/StudiesPage";
 import { TrendScreenerPage } from "./pages/TrendScreenerPage";
+import { WatchlistPage } from "./pages/WatchlistPage";
+import { StockPage } from "./pages/StockPage";
 import { DataPage } from "./pages/DataPage";
 import { DiscoveryPage } from "./pages/DiscoveryPage";
 import { ObservationPage } from "./pages/ObservationPage";
@@ -15,6 +18,7 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<DiscoveryPage />} />
         <Route path="example" element={<HistoricalExample />} />
+        <Route path="experiments" element={<ExperimentsPage />} />
         <Route path="explore" element={<TrendScreenerPage />} />
         <Route path="studies/new" element={<StudyPage key="new" />} />
         <Route path="studies" element={<StudiesPage />} />
@@ -23,6 +27,8 @@ export default function App() {
           path="observations/:observationId"
           element={<ObservationPage />}
         />
+        <Route path="watchlist" element={<WatchlistPage />} />
+        <Route path="stock/:symbol" element={<StockPage />} />
         <Route path="data" element={<DataPage />} />
         <Route
           path="*"

@@ -1,6 +1,6 @@
 [project]
 name = "manmankan"
-version = "0.1.1.1"
+version = "0.1.1.2"
 description = "A 股趋势研究与选股工作台 · 行业相对强度、上涨参与变化与日线证据"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
@@ -36,13 +36,13 @@ dependencies = [
     "pandas>=2.0,<3",  # 避免提前吃 pandas 3.x 行为变更
     "pydantic>=2.13.4,<3",
     "rich>=13.0,<16",
+    "click>=8.2.1,<9",  # CLI 命令目录使用 Click 的命令树和参数定义
     "typer>=0.12,<0.26",  # 保持当前已验证的 CLI 依赖范围
     "fastapi>=0.139.0,<0.141",  # 本地 Web 服务端路由 · 窄范围避免 Starlette 契约漂移
     "uvicorn>=0.32,<0.52",  # 本地 Web ASGI 运行时 · 只监听 127.0.0.1
     "pyarrow>=15.0,<25",  # pandas 读写 parquet 的运行时依赖
     "baostock==0.9.3",  # 数据源 SDK 精确 pin · 降低上游 API 漂移面
     "numpy>=2.4.6,<2.5",  # 间接 → 直接依赖 · 控制版本面 · 防 macOS Gatekeeper .so 签名问题
-    "textual>=6,<7",
 ]
 
 [project.urls]

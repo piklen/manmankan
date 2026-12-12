@@ -65,6 +65,7 @@ def test_batch_evidence_and_discovery_share_adjustment_and_holes(tmp_path, monke
                                   "conditions": [StudyCondition(field="shape_distance", window=2, operator="gte", value=0)]})
     assert [bar.close for bar in search.trend_search_evidence(ref, codes[0]).reference_bars] == [50, 50]
     disc = discovery.discover_market(DiscoveryQuery(as_of=days[-1], window=2))
+    assert disc.latest_cached_session == days[-1]
     assert disc.members[0].return_pct == a.values["return_pct.2"]
     assert disc.market.current.available == 2 and not disc.members[1].latest_available
     assert {p.name: p.stat().st_mtime_ns for p in tmp_path.iterdir()} == before
@@ -150,3 +151,75 @@ def test_corrupt_daily_facts_identify_the_date_without_overwriting(tmp_path, mon
     with pytest.raises(ValueError, match="本地原始日线截面 20261203 无法读取"):
         search.cached_history_reader(["000001"], [cutoff])
     assert path.read_bytes() == b"broken file"
+
+
+def test_discovery_matrix_and_dataframe_have_identical_facts_and_fingerprints(tmp_path, monkeypatch):
+    """有效截面、省略成员、损坏日线与同基准长历史可在一次观察中共存。"""
+    days = pd.bdate_range("2026-11-02", periods=6).date.tolist()
+    codes = ["000001", "000002", "000003", "000004"]
+    monkeypatch.setattr(facts, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(discovery, "resolve_market_calendar", lambda _: (days, days[-1]))
+    monkeypatch.setattr(search, "resolve_study_members", lambda *_: [(s, s) for s in codes])
+    monkeypatch.setattr(search, "_industries", lambda: {codes[0]: "甲", codes[2]: "乙"})
+    for i, day in enumerate(days[1:], 1):
+        write_day(day, {
+            codes[0]: (10 + i, 1 + i / 10),
+            codes[1]: (20 + i, 1),
+            codes[2]: (30 + i, 1),
+            codes[3]: (40 + i, 0 if i == 4 else 1),
+        })
+    # 收盘看似齐全，但最高价小于收盘，不能进入矩阵快路。
+    path = facts._facts_path(days[-2].strftime("%Y%m%d"))
+    frame = pd.read_parquet(path)
+    frame.loc[frame.ts_code == f"{codes[1]}.SZ", "high"] = 1
+    frame.to_parquet(path)
+    # 略有尾差、仍符合既有同基准判定，必须保留逐股来源和逐股实际值。
+    values = np.arange(30., 36.)
+    values[-1] += 1e-12
+    stock = pd.DataFrame({
+        "date": days, "open": values, "high": values, "low": values, "close": values,
+        "_source": "daily_history",
+    })
+    stock.attrs.update(price_basis=facts.PRICE_BASIS, price_basis_date=days[-1].isoformat())
+    monkeypatch.setattr("kan.data.fetcher.get_cached", lambda symbol, **_: stock if symbol == codes[2] else None)
+    query = DiscoveryQuery(window=2, as_of=days[-1])
+    frozen = {codes[0], codes[2]}
+    with monkeypatch.context() as scoped:
+        def frames_only(symbols, sessions, *, raw_sessions, complete_closes):
+            return search.cached_history_reader(symbols, sessions, raw_sessions=raw_sessions)
+
+        scoped.setattr(discovery, "cached_history_reader", frames_only)
+        expected = discovery.discover_market(query)
+        expected_frozen = discovery.discover_market(query, frozen_members=frozen)
+
+    built = []
+    get = facts.CachedDailyHistory.get
+
+    def record(panel, symbol):
+        built.append(symbol)
+        return get(panel, symbol)
+
+    monkeypatch.setattr(facts.CachedDailyHistory, "get", record)
+    result = discovery.discover_market(query)
+    assert built == codes[1:]
+    assert result.model_dump_json() == expected.model_dump_json()
+    assert result.members[2].source == "daily_history"
+    assert result.market.current.available == 2
+    assert [(gap.date, gap.missing) for gap in result.data_gaps] == [(days[-2], 2)]
+    assert discovery.discover_market(query, frozen_members=frozen) == expected_frozen
+
+    # 某一整日截面缺失时，每个成员都必须沿用原有行情来源和缺口判定。
+    path.unlink()
+    built.clear()
+    incomplete = discovery.discover_market(query)
+    assert built == codes
+    assert incomplete.market.current.available == 1
+    assert incomplete.members[2].source == "daily_history"
+
+def test_latest_cached_session_is_a_hint_within_the_requested_window(tmp_path, monkeypatch):
+    days = pd.bdate_range("2026-11-02", periods=5).date.tolist()
+    monkeypatch.setattr(facts, "DATA_DIR", tmp_path)
+    for day in [days[0], days[2], days[4]]:
+        write_day(day, {"000001": (12., 1.)})
+    assert facts.latest_cached_session(days[:4]) == days[2]
+    assert facts.latest_cached_session(days[3:4]) is None

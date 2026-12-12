@@ -18,7 +18,6 @@ package = Path(kan.__file__).resolve().parent
 assert package.is_relative_to(Path(sys.prefix).resolve()), "package must come from the clean environment"
 assert version("manmankan") == kan.__version__
 assert not any(package.glob("*.json")), "package root must not contain local JSON data"
-assert (package / "tui" / "workbench.tcss").is_file()
 spa = package / "web" / "spa"
 for entry in ("index.html", "example.html"):
     html = (spa / entry).read_text(encoding="utf-8")
@@ -40,12 +39,19 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
         # 验证普通 Windows 父进程的默认管道，避免 CI 的 UTF-8 模式遮蔽启动失败。
         env["PYTHONUTF8"] = "0"
         env.pop("PYTHONIOENCODING", None)
-    for args in ([], ["--version"], ["web", "--help"]):
+    for args in (["--help"], ["--version"], ["web", "--help"]):
         result = subprocess.run(
             [str(command), *args], cwd=state, env=env,
             stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
         )
         assert result.stdout.strip(), f"empty output for {args}"
+    catalog = subprocess.run(
+        [str(command), "ai", "--format", "json"], cwd=state, env=env,
+        stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
+    )
+    assert {"trend", "study run", "discover", "experiment"} <= {
+        item["name"] for item in json.loads(catalog.stdout)["commands"] if item["json_option"]
+    }
     planned = subprocess.run(
         [str(command), "find", "--codes", "600519,000858", "--format", "json", "--dry-run"],
         cwd=state, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,

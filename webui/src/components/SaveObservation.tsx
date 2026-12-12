@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, RefreshCw, X } from "lucide-react";
+import { PencilLine, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -223,9 +223,13 @@ function ObservationForm({
   };
   if (!open)
     return (
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-        <BookmarkPlus size={16} />
-        {`记下${scope}观察`}
+      <Button
+        type="button"
+        variant={industry ? "secondary" : "primary"}
+        onClick={() => setOpen(true)}
+      >
+        <PencilLine size={16} />
+        {industry ? `记下${scope}观察` : "写观察"}
       </Button>
     );
   return (

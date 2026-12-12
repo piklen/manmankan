@@ -17,32 +17,11 @@ from kan.cli.helpers import (
 )
 from kan.core.models import Stock
 
-_A_SHARE_CODE_PREFIXES = (
-    "000",
-    "001",
-    "002",
-    "003",
-    "300",
-    "301",
-    "302",
-    "600",
-    "601",
-    "603",
-    "605",
-    "688",
-    "689",
-)
-
 
 def _clean_code_token(raw: str) -> str | None:
     """把代码形输入归一化为 6 位数字；非代码返回 None。"""
     cleaned = _re.sub(r"^(sh|sz|SH|SZ)", "", raw.strip())
     return cleaned if _re.match(r"^\d{6}$", cleaned) else None
-
-
-def _looks_like_a_share_code(code: str) -> bool:
-    """仅用于无缓存数字代码添加路径的低成本语法判断。"""
-    return code.startswith(_A_SHARE_CODE_PREFIXES)
 
 
 def _expand_stdin_symbols(symbols: list[str] | None) -> list[str] | None:
@@ -271,14 +250,14 @@ def run_add(
         GroupNotFoundError,
         add_many,
         add_stock,
-        load_stock_names_cache,
         load_watchlist,
         search_by_name,
     )
+    from kan.storage.watchlist_names import load_local_stock_names, looks_like_a_share_code
 
     code_only_input = all(_clean_code_token(sym) is not None for sym in symbols)
     if code_only_input:
-        names = load_stock_names_cache(allow_stale=True) or {}
+        names = load_local_stock_names()
     else:
         names = _load_names_with_optional_spinner(console)
 
@@ -328,7 +307,7 @@ def run_add(
                     continue
                 name = names.get(cleaned)
                 if not name:
-                    if code_only_input and _looks_like_a_share_code(cleaned):
+                    if code_only_input and looks_like_a_share_code(cleaned):
                         name = cleaned
                         unresolved_names += 1
                     else:

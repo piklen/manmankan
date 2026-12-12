@@ -1,9 +1,85 @@
-"""kan help 命令 · 命令速记 cheat-sheet 注册模块。"""
+"""区分日常帮助和从实际注册命令生成的自动化目录。"""
+
+from __future__ import annotations
+
+import json
+from enum import StrEnum
+from typing import Annotated
+
+import typer
+from click import Command, Context, Group
+from typer.core import TyperCommand
+
+from kan import __version__
 from kan.app import app
 from kan.help_text import print_root_help
 
 
 @app.command(name="help")
 def help_cmd() -> None:
-    """查看命令帮助"""
+    """查看日常用法。"""
     print_root_help()
+
+
+class CatalogFormat(StrEnum):
+    terminal = "terminal"
+    json = "json"
+
+
+def _commands(group: Command) -> dict[str, Command]:
+    if not isinstance(group, Group):
+        return {}
+    return {name: cmd for name, cmd in sorted(group.commands.items()) if not cmd.hidden}
+
+
+def _catalog(group: Command, prefix: str = "") -> list[dict[str, object]]:
+    rows = []
+    for name, command in _commands(group).items():
+        path = prefix + name
+        rows.append({
+            "name": path,
+            "description": command.get_short_help_str(limit=80),
+            "json_option": any(
+                "--format" in param.opts and "json" in getattr(param.type, "choices", ())
+                for param in command.params
+            ),
+        })
+        rows.extend(_catalog(command, path + " "))
+    return rows
+
+
+class CatalogCommand(TyperCommand):
+    def get_help(self, ctx: Context) -> str:
+        lines = [
+            "慢慢看 · AI 与脚本命令目录",
+            "",
+            "  kan ai --format json                     读取本机命令目录",
+            "  kan schema --section find --format json  查询筛选字段与参数",
+            "  kan examples --format json               获取完整示例",
+            "  kan mcp install --dry-run                预览本机 MCP 注册",
+            "",
+            "直接执行下列命令，加 --help 核对参数。示例：kan trend --help",
+            "",
+        ]
+        for name, command in _commands(ctx.find_root().command).items():
+            children = " / ".join(_commands(command))
+            detail = children or command.get_short_help_str(limit=58)
+            lines.append(f"  kan {name:<12} {detail}")
+        return "\n".join(lines)
+
+
+@app.command(cls=CatalogCommand)
+def ai(
+    ctx: typer.Context,
+    fmt: Annotated[CatalogFormat, typer.Option("--format")] = CatalogFormat.terminal,
+) -> None:
+    """从已安装命令读取自动化目录，不调用模型。"""
+    if fmt is CatalogFormat.json:
+        payload = {
+            "command": "ai",
+            "package_version": __version__,
+            "commands": _catalog(ctx.find_root().command),
+        }
+        typer.echo(json.dumps(payload, ensure_ascii=False))
+    else:
+        typer.echo(ctx.get_help())

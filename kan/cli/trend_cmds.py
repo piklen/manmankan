@@ -1,4 +1,4 @@
-"""当前趋势筛选 CLI；与 Web、TUI 共用条件和计算。"""
+"""当前趋势筛选 CLI；与 Web 共用条件和计算。"""
 from __future__ import annotations
 
 import json

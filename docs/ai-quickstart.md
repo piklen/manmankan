@@ -1,8 +1,48 @@
 # AI agent 快速开始
 
+先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
+
+## 多组条件对照
+
+例如用户问“20 日上涨的股票，去掉最高两天的影响后，还有哪些符合？与前一天相比呢？”把同一范围、日期和两种定义一起传入。下方数值仅演示这个问题，可保存为 `request.json`。
+
+```json
+{
+  "universe": "codes",
+  "codes": ["000001", "600519", "000858"],
+  "as_of": "2026-12-08",
+  "compare_to": "previous_session",
+  "variants": [
+    {"name": "区间上涨", "conditions": [
+      {"field": "return_pct", "window": 20, "operator": "gt", "value": 0}
+    ]},
+    {"name": "去掉两天后仍上涨", "conditions": [
+      {"field": "return_pct", "window": 20, "operator": "gt", "value": 0},
+      {"field": "return_ex_top2_pct", "window": 20, "operator": "gt", "value": 0}
+    ]}
+  ]
+}
+```
+
+```bash
+kan experiment --schema
+kan experiment request.json --counts-only
+kan experiment request.json --summary
+kan experiment request.json
+kan experiment request.json --open
+```
+
+按需选一步即可。文件名换成 `-` 可读标准输入。默认 JSON。大范围先用 `--counts-only` 只取分组、交并集计数与覆盖。需要各组完整命中代码用 `--summary`，返回长度随名单增长。两者同传取计数版。要解释分歧或差一项，读取完整输出，关注 `rows[].outcomes[].current.conditions` 和 `previous`。计数模式只精简输出，不减少计算范围。
+
+`--open` 只启动本机网页并预填条件，确认后才运行。已有页面时，在“趋势筛选 → 对照条件”直接导入 JSON。网页可以复制问题和条件，或下载固定全池代码和日期的复查文件。文件可能包含个人代码，仅按用户授权分享。MCP `kan_experiment` 直接接收上面的字段，另可传 `counts_only: true` 或 `summary: true`。详见[比较口径](trend-research.md#条件对照与复查)。
+
+查看已有日线不会自动下载缺日、上市名单或行业归属。完整市场缺少名单时，明确更新市场数据（例如准备两个 20 日窗口，按需执行 `kan fetch --missing-sessions 41`）。首次或过期交易日历仍可能联网。对历史查询请保留用户要求的实际日期。
+
+## 单项研究与观察
+
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。
 
-> 本文对应 `main` 主线契约。`uv tool install manmankan` 安装 PyPI 稳定包；调用新入口前按 [README 的安装与主线说明](../README.md#安装与主线体验) 核对安装来源，再通过 `kan --version` 和 `--help` 发现实际能力。
+> 本文对应 `main` 主线契约。`uv tool install manmankan` 安装 PyPI 稳定包；调用新入口前按 [README 的安装与主线说明](../README.md#安装与主线体验) 核对安装来源，再通过 `kan --version` 和 `kan ai` 发现实际能力。
 
 当前主线是观察群体现象、核对成员证据，再明确条件研究。先用 `kan discover --format json` 或 MCP `kan_discover` 获取完整范围的分布、行业剖面和同组变化；保留日期、窗口和各自分母。用户明确要求保留时，用 `kan observe` / MCP `kan_observe` 保存当时的事实与用户文字，之后显式复看同一批成员，不自动生成候选或判断。
 

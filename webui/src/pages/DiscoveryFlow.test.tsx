@@ -235,7 +235,7 @@ it("links whole-population observations to industry, exact distribution members 
       warnings: [],
     }));
   mount();
-  await screen.findByRole("heading", { name: "行业剖面" });
+  await screen.findByRole("heading", { name: "行业表现" });
   fireEvent.click(screen.getByText(/数据覆盖 ·/));
   expect(screen.getByText("行情存在共同缺口：2026-10-27 · 1 只")).toBeVisible();
   expect(discover).toHaveBeenCalledWith({
@@ -300,6 +300,7 @@ it("links whole-population observations to industry, exact distribution members 
   expect(discover).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "关闭价格证据" }));
   fireEvent.click(screen.getByRole("button", { name: "清除分组" }));
+  fireEvent.click(screen.getByText(/对比前后两期 ·/));
   fireEvent.click(
     screen.getByRole("button", { name: "两段无法比较，1只，查看成员" }),
   );
@@ -320,6 +321,7 @@ it("switches windows directly and drills down using comparable strength without 
     members: result.members.map((row, i) => ({ ...row, return_pct: [-2, 4, null][i] ?? null, relative_return_pp: [-3, 3, null][i] ?? null })),
   }));
   mount();
+  fireEvent.click(await screen.findByRole("button", { name: "强度分布" }));
   await screen.findByRole("region", { name: "行业强度分布" });
   fireEvent.click(screen.getByRole("button", { name: "5 日" }));
   await waitFor(() => expect(discover).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -335,9 +337,9 @@ it("switches windows directly and drills down using comparable strength without 
   expect(displayed()).toEqual(["000002", "000001", "000003"]);
   fireEvent.change(order, { target: { value: "low" } });
   expect(displayed()).toEqual(["000001", "000002", "000003"]);
-  const trajectory = screen.getByRole("group", { name: "全部 A 股轨迹指标" });
+  const trajectory = screen.getByRole("group", { name: "测试行业轨迹指标" });
   fireEvent.click(within(trajectory).getByRole("button", { name: "上涨占比" }));
-  expect(screen.getByRole("img", { name: /全部 A 股上涨占比轨迹/ })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: /测试行业上涨占比轨迹/ })).toBeInTheDocument();
 });
 
 it("keeps the requested date visible until the user explicitly chooses the local data date", async () => {
@@ -369,7 +371,7 @@ it("keeps the requested date visible until the user explicitly chooses the local
     })
     .mockResolvedValue(result);
   mount();
-  await screen.findByRole("heading", { name: "这个日期，暂时还看不清整体" });
+  await screen.findByRole("heading", { name: "所选日期没有完整行情" });
   expect(screen.getByText("2026-11-06")).toBeInTheDocument();
   expect(
     within(screen.getByRole("group", { name: "资料不足原因" })).getByText(
@@ -380,7 +382,7 @@ it("keeps the requested date visible until the user explicitly chooses the local
   fireEvent.click(
     screen.getByRole("button", { name: "查看本地数据日 2026-10-28" }),
   );
-  await screen.findByRole("heading", { name: "行业剖面" });
+  await screen.findByRole("heading", { name: "行业表现" });
   expect(discover).toHaveBeenLastCalledWith(
     expect.objectContaining({ as_of: "2026-10-28" }),
   );
@@ -632,7 +634,7 @@ it("saves the complete observation beyond the displayed subgroup and reviews a c
     });
   vi.spyOn(api, "studies").mockResolvedValue([]);
   mount();
-  await screen.findByRole("heading", { name: "行业剖面" });
+  await screen.findByRole("heading", { name: "行业表现" });
   fireEvent.click(screen.getByRole("button", { name: "测试行业" }));
   fireEvent.click(
     screen.getByRole("button", { name: "0% 至 5%，1只，查看成员" }),
@@ -658,7 +660,7 @@ it("saves the complete observation beyond the displayed subgroup and reviews a c
     screen.getByText(/已恢复这个范围、日期与窗口的草稿/),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "重新观察" }));
-  await screen.findByRole("heading", { name: "行业剖面" });
+  await screen.findByRole("heading", { name: "行业表现" });
   fireEvent.click(screen.getByRole("button", { name: "测试行业" }));
   expect(screen.getByLabelText("观察标题")).toHaveValue(title);
   expect(screen.getByLabelText("当时的想法")).toHaveValue(thought);
@@ -693,7 +695,7 @@ it("saves the complete observation beyond the displayed subgroup and reviews a c
   });
   expect(screen.getByText(thought)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("link", { name: "回到这个范围" }));
-  await screen.findByRole("heading", { name: "行业剖面" });
+  await screen.findByRole("heading", { name: "行业表现" });
   expect(discover).toHaveBeenLastCalledWith({
     ...record.query,
     universe: "codes",
@@ -830,4 +832,20 @@ it("keeps a vanished industry's draft after refresh without relabelling market s
     ).getByRole("heading", { name: "本期涨跌分布" }),
   ).toBeInTheDocument();
   expect(discover).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a tiny covered subset out of the headline and offers the newer local market date explicitly", async () => {
+  const sparse: DiscoveryResult = {
+    ...result, as_of: "2026-11-06", common_data_date: "2026-10-28",
+    latest_cached_session: "2026-11-04",
+    market: { ...result.market, current: {...result.market.current,available:1,missing:2,positive_share:100} },
+  };
+  const discover=vi.spyOn(api,"discover").mockResolvedValueOnce(sparse).mockResolvedValue(result);
+  mount();
+  await screen.findByRole("heading",{name:"多数股票缺少完整行情"});
+  expect(screen.queryByText("100%")).not.toBeInTheDocument();
+  expect(discover).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button",{name:"查看本地数据日 2026-11-04"}));
+  await screen.findByRole("heading",{name:"行业表现"});
+  expect(discover).toHaveBeenLastCalledWith({...result.query,as_of:"2026-11-04"});
 });

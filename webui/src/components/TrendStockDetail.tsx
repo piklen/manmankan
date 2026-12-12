@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert } from "lucide-react";
 import {
@@ -110,7 +111,9 @@ export function TrendStockDetail({
   const data = noQuote ? undefined : evidence.data;
   const actual = data?.row ?? (at === currentDate ? row : undefined);
   const segment = actual?.current_segment;
-  const swing = data?.swings?.find((item) => item.window === swingWindow) ?? data?.swings?.[0];
+  const swing =
+    data?.swings?.find((item) => item.window === swingWindow) ??
+    data?.swings?.[0];
   const chart: StudyEvidence | undefined =
     data && actual
       ? {
@@ -130,14 +133,18 @@ export function TrendStockDetail({
       : undefined;
   return (
     <aside className="trend-detail">
-      <button
-        className="small-link mobile-detail-back"
-        type="button"
-        onClick={onBack}
-      >
-        <ArrowLeft size={16} />
-        返回筛选结果
-      </button>
+      <div className="trend-detail-links">
+        <button className="small-link" type="button" onClick={onBack}>
+          <ArrowLeft size={16} />
+          返回筛选结果
+        </button>
+        <Link
+          className="small-link"
+          to={`/stock/${selection.symbol}?date=${at}`}
+        >
+          打开个股页 <ArrowRight size={15} />
+        </Link>
+      </div>
       <header className="trend-detail-heading">
         <h2>
           <span>{selection.symbol}</span>
@@ -208,7 +215,13 @@ export function TrendStockDetail({
       ) : null}
       {actual ? (
         <>
-          {swing ? <SwingEvidencePanel evidence={swing} windows={data?.swings?.map((item) => item.window) ?? []} onWindow={setSwingWindow} /> : null}
+          {swing ? (
+            <SwingEvidencePanel
+              evidence={swing}
+              windows={data?.swings?.map((item) => item.window) ?? []}
+              onWindow={setSwingWindow}
+            />
+          ) : null}
           {segment && !swing ? (
             <div className="segment-facts">
               <div>
@@ -241,7 +254,10 @@ export function TrendStockDetail({
               <h3>相邻区间涨跌幅</h3>
               {actual.interval_returns!.map((interval) => (
                 <div key={`${interval.window}-${interval.base_date}`}>
-                  <span>{interval.base_date} → {interval.end_date}<small>每段 {interval.window} 个交易日</small></span>
+                  <span>
+                    {interval.base_date} → {interval.end_date}
+                    <small>每段 {interval.window} 个交易日</small>
+                  </span>
                   <strong>{percent(interval.return_pct, 2)}</strong>
                 </div>
               ))}
@@ -256,12 +272,12 @@ export function TrendStockDetail({
                     {conditionLabel(check.condition)}
                     <small>
                       要求 {OP_SYMBOLS[check.condition.operator]}{" "}
-                      {fieldValue(check.condition.field, check.condition.value)}
+                      {fieldValue(check.condition.field, check.condition.value, check.condition.value)}
                     </small>
                   </span>
                   <strong>
                     {check.bound === "at_least" ? "≥ " : ""}
-                    {fieldValue(check.condition.field, check.actual)}
+                    {fieldValue(check.condition.field, check.actual, check.condition.value)}
                   </strong>
                   {check.matched === true ? (
                     <CheckCircle2 size={16} />
@@ -296,18 +312,19 @@ export function TrendStockDetail({
             <ShapeOverlay evidence={chart} context="market" />
           ) : null}
           <div className="trend-detail-actions">
-            <Button
-              variant="secondary"
-              onClick={onHistory}
-              disabled={busy || !query.conditions?.length}
-            >
-              核对历史
-            </Button>
+            {Boolean(query.conditions?.length) && (
+              <Button
+                variant="secondary"
+                onClick={onHistory}
+                disabled={busy || !query.conditions?.length}
+              >
+                核对历史
+              </Button>
+            )}
             <button
               type="button"
               className="small-link"
               onClick={() => onShape(actual)}
-              disabled={busy}
             >
               按这段形态查找 <ArrowRight size={14} />
             </button>
