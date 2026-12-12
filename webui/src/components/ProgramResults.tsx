@@ -8,6 +8,8 @@ import { barNames } from "../lib/program";
 import { conditionLabel, fieldValue, SAMPLE_LABELS } from "../lib/study";
 import { pathLabels, ProgramPaths, RowPaths } from "./ProgramPaths";
 import { ProgramReport } from "./ProgramReport";
+import { ProgramTimeline, type TimelineView } from "./ProgramTimeline";
+import type { TimelineFollow } from "../lib/follow";
 import { ExecutionEvidence, ExecutionReport } from "./ProgramExecution";
 import { ProgramMarket, marketLabel, marketValue } from "./ProgramMarket";
 import { inputName } from "./ProgramDimensions";
@@ -16,10 +18,11 @@ import "../styles/program-dimension-results.css";
 import { Button, Empty, Notice } from "./ui";
 
 export type ProgramView = {
-  tab: "current" | "history" | "analysis" | "checks" | "sweep" | "market" | "execution";
+  tab: "current" | "history" | "timeline" | "analysis" | "checks" | "sweep" | "market" | "execution";
   search: string;
   page: number;
   selected?: string;
+  timeline?: TimelineView;
 };
 type Check = NonNullable<ProgramResult["analysis"]>["explanations"][number];
 type Row = ProgramRow | Check;
@@ -120,10 +123,12 @@ export function ProgramResults({
   result,
   view,
   onView,
+  onFollow,
 }: {
   result: ProgramResult;
   view?: ProgramView;
   onView: (value: ProgramView) => void;
+  onFollow?: TimelineFollow;
 }) {
   const { coverage, program, analysis } = result;
   const detail = useRef<HTMLDivElement>(null);
@@ -152,6 +157,7 @@ export function ProgramResults({
   const metrics = Object.entries(program.metrics ?? {}).slice(0, 3);
   const aliases = [...Object.keys(program.inputs ?? {}), ...Object.keys(program.market ?? {})].slice(0, 3);
   const additionalTabs: [ProgramView["tab"], string][] = [];
+  if (analysis?.timeline?.length) additionalTabs.push(["timeline", "逐日变化"]);
   if (result.sweep) additionalTabs.push(["sweep", `参数实验 ${result.sweep.trials.length}`]);
   if (result.market?.length || Object.keys(result.scope_daily ?? {}).length) {
     additionalTabs.push(["market", "市场与范围"]);
@@ -255,6 +261,16 @@ export function ProgramResults({
         )}
       </div>
       {tab === "analysis" && analysis && <ProgramReport result={result} report={analysis} />}
+      {tab === "timeline" && analysis?.timeline && (
+        <ProgramTimeline
+          days={analysis.timeline}
+          names={analysis.timeline_names}
+          historical={Boolean(program.historical_scope)}
+          view={view?.timeline}
+          onView={(timeline) => onView({ tab, page, search, timeline })}
+          onFollow={onFollow}
+        />
+      )}
       {tab === "sweep" && result.sweep && (
         <ProgramTrials sweep={result.sweep} simulated={Boolean(program.execution)} />
       )}

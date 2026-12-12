@@ -435,14 +435,14 @@ TOOLS = {
     ),
     "kan_program": ToolSpec(
         name="kan_program",
-        description="按明确条件组合指标、时序、历史事件，支持 historical_scope、market、inputs（财报、估值、资金、周月及分钟）、sweep 参数实验和 execution 成交成本。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
+        description="按明确条件组合指标、时序、历史事件，支持 historical_scope、market、inputs（财报、估值、资金、周月及分钟）、sweep 参数实验和 execution 成交成本。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验，plan=true 只查看计算计划，freeze_scope=true 返回固定成员、简称和行业的程序供复用。默认只读，sync=true 才补数据。analysis.timeline=true 核对每天的名单变化。大范围先用 counts_only=true 看统计，summary=true 保留截止日命中代码，逐日代码只在完整结果中。",
         input_schema=_ProgramToolInput.model_json_schema(),
         handler=_kan_program,
         output_schema=DEFAULT_OUTPUT_SCHEMA,
     ),
     "kan_follow": ToolSpec(
         name="kan_follow",
-        description="追踪原名单之后的日线变化。把原 trend 或 program 的 matched_codes 传给 codes，原 as_of 传给 event_date。本次 as_of 仅限定观察截止日，不重筛。可用 windows 指定窗口，benchmark 核对同期超额，例如 000300.SH 或 ETF:510300.SH。默认只读，sync=true 才补数据。支持 summary 或 counts_only。",
+        description="追踪原名单之后的日线变化。把原 trend 或 program 的 matched_codes 传给 codes，原 as_of 传给 event_date。追踪逐日分组时取同一行的 date 和 codes.entered、codes.continued 或 codes.exited。本次 as_of 仅限定观察截止日，不重筛。可用 windows 指定窗口，benchmark 核对同期超额，例如 000300.SH 或 ETF:510300.SH。默认只读，sync=true 才补数据。支持 summary 或 counts_only。",
         input_schema=_FollowToolInput.model_json_schema(),
         handler=_kan_follow,
         output_schema={

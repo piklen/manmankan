@@ -182,6 +182,17 @@ function AnalysisOptions({ draft, update }: Props) {
         对照、分组与逐股核查 {hasAnalysis(draft) && <span>已设置</span>}
         <ChevronDown size={14} />
       </summary>
+      <div className="program-choices">
+        <label>
+          <input
+            type="checkbox"
+            checked={draft.timeline}
+            onChange={(e) => update({ timeline: e.target.checked })}
+          />
+          逐日变化 · 查看每天的新增、持续和退出名单
+        </label>
+      </div>
+      <p>逐日比较主条件和前一交易日的命中名单。未选作入样日的交易日也会列出。</p>
       <div className="program-settings">
         <label>
           历史事件分组

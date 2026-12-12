@@ -498,6 +498,7 @@ it("retains imported analysis and shows the right denominators, code checks and 
     benchmark: "000300.SH",
     detail_offset: 1,
     analysis: {
+      timeline: true,
       compare: ["above"],
       breakdown: "industry",
       common_windows: true,
@@ -565,6 +566,7 @@ it("retains imported analysis and shows the right denominators, code checks and 
   click("校验并应用");
   await screen.findByText(/校验通过/);
   expect(screen.getByLabelText("历史事件分组")).toHaveValue("industry");
+  expect(screen.getByLabelText(/逐日变化/)).toBeChecked();
   expect(screen.getByLabelText("对照 above")).toBeChecked();
   expect(screen.getByLabelText("跳过明细条数")).toHaveValue(1);
   click("下载程序");

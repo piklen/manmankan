@@ -58,6 +58,7 @@ class ProgramBuckets(StudyModel):
 
 
 class ProgramAnalysis(StudyModel):
+    timeline: bool = Field(default=False, strict=True, description="逐日核对主条件、前一交易日的名单变化和实际入样数")
     compare: list[str] = Field(default_factory=list, max_length=12, description="对照的布尔步骤，各自独立取样")
     breakdown: Literal["industry", "month", "date"] | ProgramBuckets | None = Field(
         default=None, description="主事件入样后按事件日分组，不改变采样规则",
@@ -127,6 +128,10 @@ class ProgramTemplate(TrendScope):
 
 class ResearchProgram(ProgramTemplate):
     event: str = Field(min_length=1, max_length=1024)
+
+    @property
+    def needs_previous_day(self) -> bool:
+        return self.sample_policy == "first" or bool(self.analysis and self.analysis.timeline)
 
     @property
     def daily_factors(self) -> bool:
@@ -264,17 +269,68 @@ class ProgramCheck(StudyModel):
     values: dict[str, float | bool | None]
 
 
-class ResearchReport(StudyModel):
+class DayChanges(StudyModel):
+    comparable: int = Field(description="两个交易日均在范围内且可判断的股票数")
+    entered: int = Field(description="未命中转为命中")
+    continued: int = Field(description="两日都命中")
+    exited: int = Field(description="命中转为未命中")
+    previous_unknown: int = Field(description="前日未知，当日命中")
+    current_unknown: int = Field(description="前日命中，当日未知")
+    joined: int = Field(description="前日在范围外，当日命中")
+    left: int = Field(description="前日命中，当日在范围外")
+
+
+class DayCodes(StudyModel):
+    baseline: list[str] = Field(description="仅无前一交易日时列出当日全部命中")
+    entered: list[str]
+    continued: list[str]
+    exited: list[str]
+    previous_unknown: list[str]
+    current_unknown: list[str]
+    joined: list[str]
+    left: list[str]
+
+
+class ProgramDayStats(StudyModel):
+    date: dt.date
+    total: int
+    evaluated: int
+    missing: int
+    matched: int
+    matched_pct: float | None = Field(description="命中数占可判断数的百分比，无可判断成员时为空")
+    eligible: bool = Field(description="是否允许在这一天采样")
+    events: int = Field(description="按采样规则实际入样的主事件数")
+    previous_date: dt.date | None
+    changes: DayChanges | None
+
+
+class ProgramDay(ProgramDayStats):
+    codes: DayCodes
+
+    def matched_codes(self) -> list[str]:
+        rows = self.codes
+        return sorted([*rows.baseline, *rows.entered, *rows.continued, *rows.previous_unknown, *rows.joined])
+
+
+class _AnalysisStats(StudyModel):
     comparisons: list[RuleReport]
     groups: list[GroupReport]
     common_summaries: list[PathSummary]
     explanations: list[ProgramCheck]
 
 
+class ResearchReport(_AnalysisStats):
+    timeline: list[ProgramDay] = Field(default_factory=list, description="按市场交易日升序，包含不可入样日")
+    timeline_names: dict[str, str] = Field(default_factory=dict, description="逐日名单检索用的目录简称，历史范围取截止日仍在范围内的简称")
+
+
+class _AnalysisSummary(_AnalysisStats):
+    timeline: list[ProgramDayStats] = Field(default_factory=list)
+
+
 class ProgramStats(StudyModel):
     as_of: dt.date
     first_date: dt.date
-    analysis: ResearchReport | None = None
     coverage: ProgramCoverage
     summaries: list[PathSummary]
     warnings: list[str]
@@ -283,10 +339,12 @@ class ProgramStats(StudyModel):
 
 
 class ProgramSummary(ProgramStats):
+    analysis: _AnalysisSummary | None = None
     matched_codes: list[str]
 
 
 class ProgramResult(ProgramStats):
+    analysis: ResearchReport | None = None
     program: ResearchProgram
     scope_codes: list[str]
     market: list[MarketPoint] = Field(default_factory=list)

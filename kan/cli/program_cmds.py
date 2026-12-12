@@ -37,6 +37,7 @@ def program(
     example: Annotated[str | None, typer.Option("--example", help="按名称导出模板，事件条件留空")] = None,
     event: Annotated[str | None, typer.Option("--event", help="导出模板时明确填写事件公式")] = None,
     schema: Annotated[bool, typer.Option("--schema", help="输出程序的 JSON Schema")] = False,
+    timeline: Annotated[bool, typer.Option("--timeline", help="为输入程序开启逐日变化，完整结果含各日名单")] = False,
     plan: Annotated[bool, typer.Option("--plan", help="只读预检各来源所需截面及缺失日期")] = False,
     freeze_scope: Annotated[bool, typer.Option("--freeze-scope", help="导出固定当前成员、简称和行业的可运行程序，保留截止日，不保存行情")] = False,
     events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
@@ -44,8 +45,8 @@ def program(
     from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
     from_result: Annotated[str | None, typer.Option("--from-result", help="用上次 trend、program 或 experiment 的命中名单限定范围")] = None,
     sync: Annotated[bool, typer.Option("--sync", help="先从已配置的数据源补齐所需行情和指数")] = False,
-    summary: Annotated[bool, typer.Option("--summary", help="只看覆盖、路径统计和当前命中代码")] = False,
-    counts_only: Annotated[bool, typer.Option("--counts-only", help="只看覆盖与路径统计，不列名单")] = False,
+    summary: Annotated[bool, typer.Option("--summary", help="保留统计和当前命中代码，省略逐日代码")] = False,
+    counts_only: Annotated[bool, typer.Option("--counts-only", help="保留覆盖和统计，不列名单")] = False,
     fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,
 ) -> None:
     """组合日线、财报、分钟和市场条件，支持历史范围、参数实验与成交模拟。
@@ -59,6 +60,8 @@ def program(
     kan program frozen.json --summary
 
     kan program study.json --summary --events-jsonl events.jsonl
+
+    kan program study.json --timeline > days.json
 
     kan schema --section program --format json 查看函数，改用 --section metrics 查看字段。
     """
@@ -80,7 +83,7 @@ def program(
     mode_count = sum((check, plan, freeze_scope))
     execution_options = sync or summary or counts_only or events_jsonl is not None
     if file is None:
-        if mode_count or execution_options or from_result is not None:
+        if mode_count or execution_options or timeline or from_result is not None:
             _fail("运行参数需配合程序文件或标准输入。")
         if schema:
             typer.echo(export.to_json(ResearchProgram.model_json_schema()))
@@ -109,6 +112,11 @@ def program(
     try:
         raw = sys.stdin.buffer.read() if file == "-" else Path(file).read_bytes()
         request = ResearchProgram.model_validate_json(raw.decode("utf-8-sig"))
+        if timeline:
+            from kan.domain.programs import ProgramAnalysis
+
+            request.analysis = request.analysis or ProgramAnalysis()
+            request.analysis.timeline = True
         if from_result is not None:
             from kan.cli.trend_cmds import _codes_from_result
 

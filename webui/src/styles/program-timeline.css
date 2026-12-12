@@ -1,0 +1,53 @@
+.program-timeline { font-variant-numeric: tabular-nums; }
+.timeline-heading, .timeline-heading label {
+  display: flex; flex-flow: row wrap; align-items: center;
+  justify-content: space-between; min-width: 0; gap: 8px; font-size: 13px;
+}
+.timeline-heading select { width: auto; max-width: 100%; }
+.timeline-chart {
+  display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px;
+  margin-top: 12px; color: var(--muted); font-size: 11px;
+}
+.timeline-axis {
+  display: flex; flex-direction: column; justify-content: space-between;
+  text-align: right; height: 110px;
+}
+.timeline-bars {
+  position: relative; display: flex; overflow-x: auto;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 55px;
+  padding-bottom: 24px;
+}
+.timeline-bars button {
+  position: relative; flex: 1; min-width: 16px; height: 110px; padding: 0;
+  display: flex; justify-content: center; align-items: end;
+  border: 0; background: none; font-size: 11px; color: var(--muted);
+}
+.timeline-bars button:hover, .timeline-bars button[aria-pressed=true] { background: #245de80d; color: var(--blue); }
+.timeline-bars i {
+  display: block; width: 75%; max-width: 48px; min-height: 2px;
+  background: #a2bdfb; border-radius: 3px 3px 0 0;
+}
+.timeline-bars button[aria-pressed=true] i, .timeline-bars button:hover i { background: var(--blue); }
+.timeline-bars span { position: absolute; top: calc(100% + 5px); white-space: nowrap; }
+.timeline-bars button:first-child:not(:only-child) span { left: max(0px, 50% - 16px); }
+.timeline-bars button:last-child:not(:only-child) span { right: max(0px, 50% - 16px); }
+.timeline-groups {
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px;
+  margin-top: 14px;
+}
+.timeline-groups button {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px;
+  background: white; color: var(--muted); font-size: 13px; text-align: left;
+}
+.timeline-groups button:hover { border-color: #99b2eb; }
+.timeline-groups button[aria-pressed=true] { background: var(--soft); color: var(--blue); border-color: var(--blue); }
+.program-timeline td a { color: var(--blue); }
+.program-timeline td a:hover { text-decoration: underline; }
+@media (max-width: 880px) {
+  .timeline-groups { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .timeline-groups button { padding: 9px 8px; font-size: 12px; }
+  .program-timeline table :is(td, th) { padding-inline: 6px; }
+  .program-report.program-timeline table tr > :first-child { min-width: 64px; }
+  .timeline-bars button { min-width: 24px; }
+}

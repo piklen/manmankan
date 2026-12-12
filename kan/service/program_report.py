@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from kan.core.event_paths import EventPath, PathAccumulator, PathOptions, PathSummary, event_path
-from kan.core.event_samples import detail_positions, group_key, select_events
+from kan.core.event_samples import daily_timeline, detail_positions, group_key, select_events
 from kan.core.execution import ExecutionSimulator
 from kan.core.trials import TrialStats
 from kan.data.historical_scope import HistoricalScope
@@ -215,6 +215,13 @@ class ProgramPanel:
         report = None
         if analysis := self.program.analysis:
             report = ResearchReport(
+                timeline=daily_timeline(
+                    self.members, self.points, self.program.lookback_days, matches, selected, self.eligible, self.active,
+                ) if analysis.timeline else [],
+                timeline_names={
+                    code: name for i, (code, name) in enumerate(self.members)
+                    if name and name != code and (self.history is None or self.history.active[i, -1])
+                } if analysis.timeline else {},
                 comparisons=[self._compare(name, matches) for name in analysis.compare],
                 groups=[GroupReport(name=label, events=group.events, summaries=group.summaries(), execution=group.executions())
                         for (_, label), group in sorted(result.groups.items())],

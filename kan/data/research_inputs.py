@@ -155,7 +155,7 @@ def _point_days(
 ) -> list[date]:
     if history is None:
         return points
-    required = program.lookback_days + history + int(program.sample_policy == "first")
+    required = program.lookback_days + history + int(program.needs_previous_day)
     return points[-required:]
 
 

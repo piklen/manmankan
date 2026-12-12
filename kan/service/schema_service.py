@@ -147,13 +147,15 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
         },
         {
             "name": "follow",
-            "purpose": "固定已有结果的日期和命中名单，观察原股票后续变化，保留行情缺口。",
+            "purpose": "固定已有结果的日期和名单，观察原股票后续变化，保留行情缺口。",
             "formats": ["json"],
             "success_keys": ["event_date", "as_of", "windows", "coverage", "summaries", "warnings"],
             "examples": ["kan follow result.json --windows 1,5,20 --summary",
                          "kan follow - --benchmark 000300.SH --counts-only",
+                         "kan follow result.json --from-day 2026-05-07 --from-change entered --summary",
                          "kan follow result.json --from-group 观察组 --benchmark ETF:510300.SH --summary"],
-            "notes": ["输入为 trend、program 或 experiment 的完整 JSON 或摘要。用 --from-group 选择对照组，experiment 必填。--as-of 不改变事件日。"],
+            "notes": ["输入为 trend、program 或 experiment 的完整 JSON 或摘要。用 --from-group 选择对照组，experiment 必填。--as-of 不改变事件日。",
+                      "另选日期用 --from-day，需要开启 analysis.timeline 的完整程序结果。--from-change 可选 matched、entered、continued、exited。"],
         },
         {
             "name": "program",
@@ -164,7 +166,7 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
                          "kan program study.json --counts-only", "kan program study.json --summary",
                          "kan program study.json --plan", "kan program study.json --freeze-scope > fixed.json",
                          "kan program study.json --events-jsonl events.jsonl --summary"],
-            "notes": ["kan schema --section program --format json", "完整结果和摘要都包含 matched_codes。"],
+            "notes": ["kan schema --section program --format json", "完整结果和摘要都包含截止日 matched_codes。开启 analysis.timeline 后仅完整结果保留逐日分组代码。"],
         },
         {
             "name": "trend",

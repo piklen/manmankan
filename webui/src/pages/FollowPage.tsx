@@ -2,24 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type FollowResult, type MatchedSource } from "../api/client";
+import { api } from "../api/client";
 import { FollowResults } from "../components/FollowResults";
 import { Button, Loading, Notice } from "../components/ui";
 import { errorMessage } from "../lib/format";
+import {
+  changeLabels, followKey, initialFollow, type Change, type FollowInput, type FollowWorkspace,
+} from "../lib/follow";
 import { pathWindows, pathWindowsError } from "../lib/program";
 import "../styles/program.css";
 import "../styles/follow.css";
 
-type Input = { file: File; group: string; groups: string[]; experiment: boolean };
-type Workspace = {
-  input?: Input;
-  source?: MatchedSource;
-  result?: FollowResult;
-  asOf: string;
-  windows: string;
-  benchmark: string;
-};
-const key = ["follow-workspace"];
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -45,13 +38,19 @@ async function readResult(file: File) {
       )
     : [];
   if (experiment && !groups.length) throw new Error("未找到实验分组，请检查是否为条件对照的结果文件。");
-  return { result, experiment, groups };
+  const timeline = !experiment && isRecord(result.analysis) && result.analysis.timeline;
+  const days = Array.isArray(timeline)
+    ? timeline.flatMap((item) =>
+        isRecord(item) && typeof item.date === "string" && isRecord(item.codes) ? [item.date] : [],
+      ).reverse()
+    : [];
+  return { result, experiment, groups, days };
 }
 
 export function FollowPage() {
   const client = useQueryClient();
-  const [state, setState] = useState<Workspace>(
-    () => client.getQueryData<Workspace>(key) ?? { asOf: "", windows: "1, 3, 5, 10, 20", benchmark: "" },
+  const [state, setState] = useState<FollowWorkspace>(
+    () => client.getQueryData<FollowWorkspace>(followKey) ?? initialFollow,
   );
   const { input, source, result } = state;
   const [sync, setSync] = useState(false);
@@ -59,9 +58,9 @@ export function FollowPage() {
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLDivElement>(null);
-  const save = (patch: Partial<Workspace>) => {
+  const save = (patch: Partial<FollowWorkspace>) => {
     const next = { ...state, ...patch };
-    client.setQueryData(key, next);
+    client.setQueryData(followKey, next);
     setState(next);
   };
   const run = useMutation({
@@ -72,24 +71,25 @@ export function FollowPage() {
       requestAnimationFrame(() => output.current?.scrollIntoView?.({ block: "start" }));
     },
   });
-  const edit = (patch: Partial<Workspace>) => {
+  const edit = (patch: Partial<FollowWorkspace>) => {
     run.reset();
     save({ ...patch, result: undefined });
   };
-  const load = async (file: File, group = "") => {
+  const load = async (file: File, group = "", day = "", change: Change = "matched") => {
     setLoading(true);
     setError("");
     setSync(false);
-    let opened: Input | undefined;
+    let opened: FollowInput | undefined;
     try {
       // 仅识别可选分组。股票和原日期只采用本机服务核验后的结果。
-      const { result, experiment, groups } = await readResult(file);
-      opened = { file, group, groups, experiment };
-      const source =
-        experiment && !group ? undefined : await api.programSource({ result, group: group || null });
-      edit({ input: opened, source });
+      const { result, experiment, groups, days } = await readResult(file);
+      opened = { file, group, groups, experiment, days, day, change };
+      const source = experiment && !group ? undefined : await api.programSource(
+        day ? { result, from_day: day, from_change: change } : { result, group: group || null },
+      );
+      edit({ input: opened, source, origin: undefined });
     } catch (e) {
-      edit({ input: opened, source: undefined });
+      edit({ input: opened, source: undefined, origin: undefined });
       setError(errorMessage(e));
     } finally {
       setLoading(false);
@@ -109,7 +109,7 @@ export function FollowPage() {
       <header className="page-heading">
         <div>
           <h1>追踪原名单</h1>
-          <p>固定上次命中的股票和事件日，核对之后的行情。原条件不会重新运行。</p>
+          <p>固定所选名单和事件日，核对之后的行情。原条件不会重新运行。</p>
         </div>
       </header>
       <div className="program-sheet">
@@ -132,6 +132,9 @@ export function FollowPage() {
               {input ? "更换结果文件" : "选择结果文件"}
             </Button>
             {input && <span>{input.file.name}</span>}
+            {state.origin && (
+              <span>{state.origin} · <Link to="/studies/program">返回逐日变化</Link></span>
+            )}
             {input && input.groups.length > 0 && (
               <label>
                 追踪分组
@@ -145,10 +148,34 @@ export function FollowPage() {
                 </select>
               </label>
             )}
+            {input && input.days.length > 0 && !input.group && (
+              <>
+                <label>
+                  名单日期
+                  <select value={input.day} onChange={(e) => void load(input.file, "", e.target.value)}>
+                    <option value="">原截止日</option>
+                    {input.days.map((day, index) => <option key={index} value={day}>{day}</option>)}
+                  </select>
+                </label>
+                {input.day && (
+                  <label>
+                    名单变化
+                    <select
+                      value={input.change}
+                      onChange={(e) => void load(input.file, "", input.day, e.target.value as Change)}
+                    >
+                      {Object.entries(changeLabels).map(([key, label]) => (
+                        <option key={key} value={key}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
           </div>
           <p>
-            支持趋势筛选、研究程序或条件对照的完整结果及摘要
-            JSON。导入只在本机校验名单和日期，点击「运行追踪」才读取行情。
+            支持趋势筛选、研究程序或条件对照的完整结果及摘要 JSON。另选日期需要含逐日名单的完整结果。
+            点击「运行追踪」才读取行情。
           </p>
           {error && <Notice error>{error}</Notice>}
           {loading ? (

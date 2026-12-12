@@ -8,6 +8,8 @@
 
 若安装版的 `kan schema --section program --format json --compact` 含 `research`，可在同一程序里使用 `historical_scope` 逐日还原范围，`market` 指定全市场或独立指数变量，`inputs` 加入财务公告、估值、资金、已完成周月和分钟区间。参数敏感性见 `sweep.axes`，按 `validation_start` 分段。主名单取第一组。成交模拟要显式填写 `execution` 和 `paths.windows`，核对完整、阻断、缺资料与未到期的数量。见[扩展手册](../docs/parameter-research.md)。
 
+想查每日新增、持续、退出时，用 `kan program study.json --timeline` 或设置 `analysis.timeline: true`。先核对每天的可判断数和两天均可判断数。范围变化、未知单列，历史事件明细不能代替逐日名单。要继续追踪，保留完整结果，用 `kan follow full.json --from-day 2026-12-08 --from-change entered`。MCP 取同一行的 `date` 和对应组的 `codes` 数组。见[逐日变化](../docs/programs.md#逐日变化)。
+
 跨次调整公式前先用 `kan program study.json --freeze-scope > fixed.json` 或 MCP `freeze_scope: true` 固定原范围、简称与行业，保留未命中的同业成员。固定时使用本机目录，仍有存续偏差，行情每次重新读取。
 
 安装目录有 `follow` 时先用 `kan program study.json --plan` 检查缺口。比较多组条件用 `analysis.compare`，原事件的分层统计用 `analysis.breakdown`，共同窗口样本用 `common_windows`，逐股核查用 `explain`。涉及大量事件时用 `--events-jsonl 新文件` 输出全量主事件。复查已有名单后续表现用 `kan follow result.json --windows 1,5,20 --summary`，组名用 `--from-group`。MCP `kan_follow` 传原命中代码及事件日。指数和 ETF 的后续超额只计同一窗口内基准完整的事件。

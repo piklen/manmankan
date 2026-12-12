@@ -7,7 +7,14 @@ from datetime import date
 import numpy as np
 
 from kan.core.swings import price_relation
-from kan.domain.programs import ProgramBuckets, ProgramCoverage, ResearchProgram
+from kan.domain.programs import (
+    DayChanges,
+    DayCodes,
+    ProgramBuckets,
+    ProgramCoverage,
+    ProgramDay,
+    ResearchProgram,
+)
 
 
 def sample_mask(program: ResearchProgram, points: list[date]) -> np.ndarray:
@@ -54,6 +61,55 @@ def select_events(
         historical_evaluated=int((np.isfinite(matches) & eligible).sum()),
         historical_matched=historical_matched, events=int(selected.sum()),
     )
+
+
+def daily_timeline(
+    members: list[tuple[str, str]], points: list[date], lookback: int, matches: np.ndarray,
+    selected: np.ndarray, eligible: np.ndarray, active: np.ndarray | None,
+) -> list[ProgramDay]:
+    """匹配按相邻市场交易日比较。入样日期和采样规则只影响每天的事件数。"""
+    codes = np.asarray([code for code, _ in members], dtype=object)
+    scope = active if active is not None else np.broadcast_to(True, matches.shape)
+    result = []
+    for j in range(max(0, len(points) - lookback), len(points)):
+        current = matches[:, j]
+        hit = current == 1
+        total = int(scope[:, j].sum())
+        evaluated = int(np.isfinite(current).sum())
+        matched = int(hit.sum())
+        changes = None
+        if j == 0:
+            # 交易日历到头了，无法把首日名单解释成新增或缺失。
+            groups = DayCodes(
+                baseline=codes[hit].tolist(), entered=[], continued=[], exited=[],
+                previous_unknown=[], current_unknown=[], joined=[], left=[],
+            )
+        else:
+            previous = matches[:, j - 1]
+            before = previous == 1
+            groups = DayCodes(
+                baseline=[],
+                entered=codes[hit & (previous == 0)].tolist(),
+                continued=codes[hit & before].tolist(),
+                exited=codes[before & (current == 0)].tolist(),
+                previous_unknown=codes[hit & scope[:, j - 1] & ~np.isfinite(previous)].tolist(),
+                current_unknown=codes[before & scope[:, j] & ~np.isfinite(current)].tolist(),
+                joined=codes[hit & ~scope[:, j - 1]].tolist(),
+                left=codes[before & ~scope[:, j]].tolist(),
+            )
+            changes = DayChanges(
+                comparable=int((np.isfinite(previous) & np.isfinite(current)).sum()),
+                entered=len(groups.entered), continued=len(groups.continued), exited=len(groups.exited),
+                previous_unknown=len(groups.previous_unknown), current_unknown=len(groups.current_unknown),
+                joined=len(groups.joined), left=len(groups.left),
+            )
+        result.append(ProgramDay(
+            date=points[j], previous_date=points[j - 1] if j else None,
+            total=total, evaluated=evaluated, missing=total - evaluated, matched=matched,
+            matched_pct=100 * matched / evaluated if evaluated else None,
+            eligible=bool(eligible[j]), events=int(selected[:, j].sum()), changes=changes, codes=groups,
+        ))
+    return result
 
 
 def detail_positions(selected: np.ndarray, offset: int, limit: int) -> set[tuple[int, int]]:

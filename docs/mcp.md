@@ -10,6 +10,10 @@ MCP `tools/list` 会返回每个工具的 `inputSchema` 和 `outputSchema`。`to
 
 `kan_observe` 的`action`为`list/show/save/review`。只有用户明确要求留存才`save`，此时`query.as_of`必须固定；`title/note`是用户的观察与自己的想法。`show`读取存档，`review`保留原代码集合和窗口，不覆盖原事实。列表返回`observations`数组，其余返回相应记录或复看结果。两次窗口可能重叠，不能当作从原日持有至当前的收益。
 
+## 逐日名单与追踪
+
+`kan_program` 的 `program.analysis.timeline` 设为 `true` 可查[每天的命中占比、名单变化和采样数](programs.md#逐日变化)。大范围先传 `counts_only: true`。要核对某日的新增组，用完整返回的 `analysis.timeline` 中同一行的 `date` 和 `codes.entered` 分别传给 `kan_follow` 的 `event_date` 和 `codes`。持续与退出组分别用 `codes.continued` 和 `codes.exited`。退出组从退出当天收盘开始观察。只有完整输出会列出各日代码。
+
 ## 多组条件对照
 
 `kan_experiment` 直接接收 [ExperimentRequest 示例](ai-quickstart.md#多组条件对照)中的顶层字段。另可传 `counts_only: true` 只看覆盖与计数，或 `summary: true` 取得各组完整命中代码。两者同时指定时以计数为准。默认返回各组条件判定、交并集和可选跨日变化。工具不写研究或自选，也不启动浏览器。

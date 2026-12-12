@@ -1,10 +1,10 @@
-"""固定已保存的命中名单和事件日，仅核对之后的行情。"""
+"""固定已保存的名单和事件日，仅核对之后的行情。"""
 
 from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -15,6 +15,7 @@ from kan.domain.programs import (
     FrozenScope,
     ProgramAnalysis,
     ProgramCoverage,
+    ProgramDay,
     ProgramRow,
     ResearchProgram,
 )
@@ -25,6 +26,7 @@ from kan.service.trend_search import TrendSearchCoverage, TrendSearchResult
 from kan.service.trend_summary import TrendSummary, recheck_query
 
 _Code = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
+DayChange = Literal["matched", "entered", "continued", "exited"]
 
 
 # 旧程序输出的路径字段与当前版本不同。只核对原范围、截止日、覆盖与命中明细。
@@ -62,6 +64,7 @@ class _CurrentMatch(BaseModel):
 
 class _AnalysisRequest(BaseModel):
     compare: list[str] = Field(default_factory=list)
+    timeline: bool = False
 
 
 class _OriginalScope(BaseModel):
@@ -71,6 +74,8 @@ class _OriginalScope(BaseModel):
     event: str
     analysis: _AnalysisRequest | None = None
     frozen_scope: FrozenScope | None = None
+    historical_scope: dict[str, Any] | None = None
+    lookback_days: int = 252
 
 
 class _SavedResult(_ProgramSnapshot):
@@ -84,8 +89,16 @@ class _SavedResult(_ProgramSnapshot):
     matched_codes: list[_Code] | None = None
 
 
+class _TimelineAnalysis(_Analysis):
+    timeline: list[ProgramDay] = Field(min_length=1, max_length=252)
+
+
+class _TimelineResult(_SavedResult):
+    analysis: _TimelineAnalysis
+
+
 _SavedQuery = TrendSummary | TrendSearchResult | _SavedSummary | _SavedResult | ExperimentResult | ExperimentSummary
-_INCONSISTENT = "结果的命中明细与日期、范围或数量不一致，请重新导出"
+_INCONSISTENT = "结果的名单明细与日期、范围或数量不一致，请重新导出"
 
 
 def _validate_codes(
@@ -211,8 +224,112 @@ def _experiment_codes(previous: ExperimentResult | ExperimentSummary, group: str
     return groups[group]
 
 
-def source_matches(raw: bytes, *, group: str | None = None) -> tuple[date, list[str]]:
-    """只消费完整或精简结果。裸名单、计数、空命中和不一致的范围均不可用于追踪。"""
+def _check_day_codes(row: ProgramDay, allowed: set[str] | None) -> None:
+    """七种变化互斥。没有上一交易日时仅能给出当日基准名单。"""
+    counts = row.changes
+    seen: set[str] = set()
+    for name, members in row.codes:
+        if name == "baseline":
+            expected = 0 if counts else row.matched
+        else:
+            expected = getattr(counts, name) if counts else 0
+        before = len(seen)
+        seen.update(members)
+        if len(members) != expected or len(seen) != before + expected:
+            raise ValueError(_INCONSISTENT)
+    if ((allowed is not None and not seen <= allowed)
+            or any(len(code) != 6 or not code.isascii() or not code.isdigit() for code in seen)):
+        raise ValueError(_INCONSISTENT)
+
+
+def _timeline_codes(previous: _TimelineResult, day: date, change: str) -> list[str]:
+    """只信任能逐日对上前后名单、范围和截止日明细的完整结果。"""
+    program = previous.program
+    rows = previous.analysis.timeline
+    if not program.analysis or not program.analysis.timeline:
+        raise ValueError("请在研究程序中启用逐日变化并导出完整结果")
+    current = _program_codes(previous, None)
+    scope = set(previous.scope_codes)
+    historical = program.historical_scope is not None
+    # 历史名册可以含截止日已退出范围的股票，不能仅按截止日名单校验。
+    allowed = set(program.codes) if program.universe == "codes" else None
+    if not historical:
+        allowed = scope
+    if (len(rows) > program.lookback_days or rows[-1].date != previous.as_of
+            or (rows[0].previous_date is not None and len(rows) < program.lookback_days)
+            or historical != bool(previous.scope_daily)
+            or (historical and len(previous.scope_daily) != len(rows))):
+        raise ValueError(_INCONSISTENT)
+
+    selected = None
+    prior: ProgramDay | None = None
+    matches: set[str] = set()
+    for row in rows:
+        counts, codes = row.changes, row.codes
+        total = previous.scope_daily.get(row.date.isoformat()) if historical else len(scope)
+        if (row.total != total or not 0 <= row.matched <= row.evaluated <= row.total
+                or row.evaluated + row.missing != row.total
+                or not 0 <= row.events <= (row.matched if row.eligible else 0)
+                or (row.previous_date is None) != (counts is None)
+                or (row.previous_date is not None and row.previous_date >= row.date)
+                or (prior is not None and row.previous_date != prior.date)):
+            raise ValueError(_INCONSISTENT)
+        _check_day_codes(row, allowed)
+        if counts and (
+            (not historical and (counts.joined or counts.left))
+            or counts.current_unknown > row.missing
+            or counts.entered + counts.continued + counts.exited > counts.comparable
+            or counts.comparable + counts.previous_unknown + counts.joined > row.evaluated
+            or (prior is not None and (
+                counts.previous_unknown > prior.missing
+                or counts.comparable + counts.current_unknown + counts.left > prior.evaluated
+                or matches != {*codes.continued, *codes.exited, *codes.current_unknown, *codes.left}
+            ))
+        ):
+            raise ValueError(_INCONSISTENT)
+        matches = set(row.matched_codes())
+        if len(matches) != row.matched:
+            raise ValueError(_INCONSISTENT)
+        if row.date == day:
+            selected = row
+        prior = row
+    coverage = previous.coverage
+    eligible = [r for r in rows if r.eligible]
+    if (matches != set(current) or rows[-1].evaluated != coverage.evaluated
+            or not eligible or eligible[0].date != previous.first_date
+            or sum(r.total for r in eligible) != coverage.historical_total
+            or sum(r.evaluated for r in eligible) != coverage.historical_evaluated
+            or sum(r.matched for r in eligible) != coverage.historical_matched
+            or sum(r.events for r in eligible) != coverage.events):
+        raise ValueError(_INCONSISTENT)
+    if selected is None:
+        raise ValueError("--from-day 不在原结果的逐日变化中，请核对交易日")
+    if change == "matched":
+        return selected.matched_codes()
+    if selected.changes is None:
+        raise ValueError("所选日期没有前一交易日，无法核对变化，请选择 matched")
+    return getattr(selected.codes, change)
+
+
+def source_matches(
+    raw: bytes, *, group: str | None = None, from_day: date | None = None, from_change: str | None = None,
+) -> tuple[date, list[str]]:
+    """只消费完整或精简结果。裸名单、计数、空名单和不一致的范围均不可用于追踪。"""
+    if from_change is not None and from_day is None:
+        raise ValueError("--from-change 需要配合 --from-day")
+    if from_day is not None:
+        if group is not None:
+            raise ValueError("--from-day 不能与 --from-group 同用")
+        if from_change is not None and from_change not in get_args(DayChange):
+            raise ValueError("--from-change 请选择 matched、entered、continued 或 exited")
+        try:
+            result = _TimelineResult.model_validate_json(raw.decode("utf-8-sig"), strict=True)
+        except (ValueError, RecursionError):
+            raise ValueError("--from-day 需要启用逐日变化的 program 完整结果，不能使用精简输出") from None
+        codes = _timeline_codes(result, from_day, from_change or "matched")
+        if not codes:
+            raise ValueError("所选日期和分组的名单为空，无法追踪")
+        return from_day, codes
     if group is not None:
         group = group.strip()
         if not group:
@@ -237,7 +354,7 @@ def source_matches(raw: bytes, *, group: str | None = None) -> tuple[date, list[
 
 class _FollowOptions(PathOptions):
     model_config = ConfigDict(hide_input_in_errors=True)
-    event_date: date = Field(description="原结果的 as_of，按这一天的收盘核对之后的变化")
+    event_date: date = Field(description="原结果截止日或选定的逐日变化日期，按这一天的收盘核对之后的变化")
     benchmark: BenchmarkCode | None = None
     windows: list[Annotated[int, Field(strict=True, ge=1, le=120)]] = Field(
         default_factory=lambda: [1, 3, 5, 10, 20], min_length=1, max_length=8,
@@ -246,13 +363,13 @@ class _FollowOptions(PathOptions):
 
 
 class FollowRequest(_FollowOptions):
-    codes: list[_Code] = Field(min_length=1, max_length=10_000, description="原结果实际命中的六位代码")
+    codes: list[_Code] = Field(min_length=1, max_length=10_000, description="原结果选定名单中的六位代码")
     as_of: date | None = Field(default=None, description="观察截止日，默认最近已收盘交易日")
 
     @model_validator(mode="after")
     def check_scope(self) -> FollowRequest:
         if len(set(self.codes)) != len(self.codes):
-            raise ValueError("原命中代码不能重复")
+            raise ValueError("原名单代码不能重复")
         if self.as_of is not None and self.as_of < self.event_date:
             raise ValueError("观察截止日不能早于原结果的事件日")
         return self
@@ -306,7 +423,7 @@ def run_follow(request: FollowRequest, *, sync: bool = False) -> FollowResult:
 
     def collect(event: ProgramRow) -> None:
         if event.date != request.event_date or event.symbol in rows:
-            raise ValueError("事件日或命中成员不一致，无法核对原名单")
+            raise ValueError("事件日或成员不一致，无法核对原名单")
         # 只投影行情字段。恒真条件的重现时间不代表原筛选条件再次成立。
         rows[event.symbol] = FollowRow(
             symbol=event.symbol, name=event.name, industry=event.industry, close=event.close,
@@ -320,7 +437,7 @@ def run_follow(request: FollowRequest, *, sync: bool = False) -> FollowResult:
     total = len(request.codes)
     coverage = FollowCoverage(total=total, evaluated=len(rows), missing=total - len(rows))
     warnings = [
-        "固定原命中名单和事件日，按本次读取的日线核对，不重新筛选或判断原条件重现。名称与行业取自当前目录。",
+        "固定原名单和事件日，按本次读取的日线核对价格变化，不重新筛选或判断原条件重现。名称与行业取自当前目录。",
     ]
     if coverage.missing:
         warnings.append(f"原名单中 {coverage.missing} 只股票缺少事件日行情，不计入各窗口样本。")
