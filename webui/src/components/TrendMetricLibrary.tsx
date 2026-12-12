@@ -35,6 +35,29 @@ const sections: { name: string; metrics: Metric[] }[] = [
     ],
   },
   {
+    name: "量价结构",
+    metrics: [
+      metric("prior_high_gap_pct", "收盘是否突破此前高点，不含当日"),
+      metric("higher_high_days", "盘中高点有几天比前一天更高"),
+      metric("higher_low_days", "盘中低点有几天比前一天更高"),
+      metric("high_distance_pct", "收盘距含当天的最高点有多远"),
+      metric("low_distance_pct", "收盘距含当天的最低点有多远"),
+      metric("range_pct", "区间最高价相对最低价的涨幅"),
+      metric("volatility_pct", "每日收益率的样本标准差，不年化"),
+    ],
+  },
+  {
+    name: "量能变化",
+    metrics: [
+      metric("volume_mean_ratio", "从相邻两期的成交量看放量或缩量"),
+      metric("up_down_volume_ratio", "上涨日与下跌日成交量的均值比"),
+      metric("amount_yi", "收盘时的当日成交金额"),
+      metric("amount_mean_yi", "观察期内平均每天成交了多少"),
+      metric("amount_mean_ratio", "相邻两期日均成交金额的比值"),
+      metric("amount_peak_ratio", "最大单日成交额是区间中位数的几倍"),
+    ],
+  },
+  {
     name: "区间表现",
     metrics: [
       metric("return_pct", "一段时间里涨跌了多少"),
@@ -61,6 +84,7 @@ const sections: { name: string; metrics: Metric[] }[] = [
       metric("ma_close", "指定交易日窗口内的平均收盘价"),
       metric("ma_bias_pct", "收盘价在均线上方或下方多少"),
       metric("ma_spread_pct", "两条不同周期的均线相差多少"),
+      metric("ma_gap_abs_pct", "两条均线是否靠拢，只看距离"),
       metric("ma_change_pct", "一条均线与几天前相比变化多少"),
     ],
   },

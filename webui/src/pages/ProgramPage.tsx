@@ -1,0 +1,406 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Download, Play, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, type ProgramExample, type ProgramResult } from "../api/client";
+import { ProgramEditor } from "../components/ProgramEditor";
+import { ProgramResults, type ProgramView } from "../components/ProgramResults";
+import { Button, Loading, Notice } from "../components/ui";
+import { downloadJson } from "../lib/download";
+import { errorMessage } from "../lib/format";
+import { compileProgram, programDraft, programError, type ProgramDraft } from "../lib/program";
+import "../styles/program.css";
+
+const workspaceKey = ["program-workspace"];
+type Workspace = {
+  draft: ProgramDraft;
+  source?: string;
+  parameter?: string;
+  raw?: string;
+  result?: ProgramResult;
+  notice?: string;
+  view?: ProgramView;
+};
+
+function blank() {
+  return programDraft({
+    title: "自定义研究",
+    universe: "all",
+    exclude_st: false,
+    swing_reversal_pct: 5,
+    lookback_days: 60,
+    sample_policy: "first",
+    detail_limit: 200,
+    metrics: {},
+    rules: {},
+    event: "",
+  });
+}
+
+const parameters = new Map<
+  string,
+  {
+    label: string;
+    hint: string;
+    valid: (n: number) => boolean;
+    formula: (n: number) => string;
+  }
+>([
+  [
+    "pullback",
+    {
+      label: "此前多少个交易日内出现突破",
+      hint: "填写 1–360 之间的整数",
+      valid: (n) => Number.isInteger(n) && n >= 1 && n <= 360,
+      formula: (n) => `then(breakout, pullback, ${n})`,
+    },
+  ],
+  [
+    "peers",
+    {
+      label: "最低百分位",
+      hint: "填写 0–100 之间的数值",
+      valid: (n) => n >= 0 && n <= 100,
+      formula: (n) => `rank >= ${n} and spread > 0`,
+    },
+  ],
+  [
+    "index",
+    {
+      label: "相对指数上穿幅度（百分点）",
+      hint: "可填负数、零或正数",
+      valid: Number.isFinite,
+      formula: (n) => `cross_above(spread, ${n})`,
+    },
+  ],
+]);
+
+function parseProgram(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("JSON 格式有误，请检查括号、引号和逗号。");
+  }
+}
+
+export function ProgramPage() {
+  const examples = useQuery({
+    queryKey: ["program-examples"],
+    queryFn: api.programExamples,
+    staleTime: Infinity,
+    retry: false,
+  });
+  return (
+    <>
+      {examples.error && (
+        <Notice error>
+          {errorMessage(examples.error)}
+          <Button variant="ghost" onClick={() => void examples.refetch()}>
+            重新读取
+          </Button>
+        </Notice>
+      )}
+      <Editor examples={examples.data ?? []} />
+    </>
+  );
+}
+
+function Editor({ examples }: { examples: ProgramExample[] }) {
+  const client = useQueryClient();
+  // 用户可能长时间停在个股页。仅保留这一份工作区，关闭网页即释放。
+  useEffect(() => {
+    client.setQueryDefaults(workspaceKey, { gcTime: Infinity });
+  }, [client]);
+  const [workspace, setWorkspace] = useState<Workspace>(
+    () => client.getQueryData<Workspace>(workspaceKey) ?? { draft: blank() },
+  );
+  const { draft, source, raw, result, notice } = workspace;
+  const file = useRef<HTMLInputElement>(null);
+  const output = useRef<HTMLDivElement>(null);
+  const json = useRef<HTMLDetailsElement>(null);
+  const [sync, setSync] = useState(false);
+  const parameter = source ? parameters.get(source) : undefined;
+  const issue =
+    parameter && !draft.event ? `${parameter.label} · ${parameter.hint}` : programError(draft);
+  const program = issue ? null : compileProgram(draft);
+  const pendingJson = raw != null;
+  const current =
+    result &&
+    !pendingJson &&
+    program &&
+    JSON.stringify(program) === JSON.stringify(compileProgram(programDraft(result.program)));
+  const change = (patch: Partial<Workspace>) => {
+    const next = { ...workspace, notice: undefined, ...patch };
+    // 查询草稿和结果只留在这次应用会话，切换到个股页再返回时不重跑程序。
+    client.setQueryData(workspaceKey, next);
+    setWorkspace(next);
+  };
+  const validate = useMutation({
+    mutationFn: async (input: File | string) => {
+      if (typeof input !== "string" && input.size > 4 * 1024 * 1024)
+        throw new Error("程序文件超过 4 MiB。请导入请求 JSON，检查是否误选了结果文件。");
+      return api.validateProgram(parseProgram(typeof input === "string" ? input : await input.text()));
+    },
+    onSuccess: (checked, input) => {
+      if (json.current) json.current.open = false;
+      const imported = typeof input !== "string";
+      change({
+        draft: programDraft(checked),
+        raw: undefined,
+        source: imported || raw != null ? undefined : source,
+        parameter: imported || raw != null ? undefined : workspace.parameter,
+        notice: imported ? "程序已在本机校验并载入，尚未运行。" : "校验通过，当前程序可以运行。",
+      });
+      setSync(false);
+    },
+  });
+  const run = useMutation({
+    mutationFn: api.runProgram,
+    onSuccess: (data) => {
+      change({ result: data, draft: programDraft(data.program), view: undefined });
+      setSync(false);
+      requestAnimationFrame(() => output.current?.scrollIntoView?.({ block: "start" }));
+    },
+  });
+  const busy = validate.isPending || run.isPending;
+  const reset = () => {
+    validate.reset();
+    run.reset();
+  };
+  const start = (example?: ProgramExample) => {
+    reset();
+    setSync(false);
+    if (json.current) json.current.open = false;
+    change({
+      source: example?.id,
+      parameter: "",
+      raw: undefined,
+      draft: example ? programDraft({ ...example.program, event: "" }) : blank(),
+    });
+  };
+  return (
+    <div className="program-page">
+      <header className="page-heading">
+        <div>
+          <h1>研究程序</h1>
+          <p>从示例开始，或者自己定义事件。填好条件后，可核对截止日命中和历史变化。</p>
+        </div>
+        <div className="button-row">
+          <Button variant="ghost" disabled={busy} onClick={() => start()}>
+            新建空白
+          </Button>
+          <input
+            type="file"
+            accept=".json,application/json"
+            hidden
+            aria-label="选择研究程序"
+            ref={file}
+            onChange={(e) => {
+              const selected = e.target.files?.[0];
+              e.target.value = "";
+              if (selected) {
+                reset();
+                validate.mutate(selected);
+              }
+            }}
+          />
+          <Button variant="secondary" disabled={busy} onClick={() => file.current?.click()}>
+            <Upload size={15} />
+            导入程序
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy || !program || pendingJson}
+            title="包含所选范围与代码，仅在本机下载"
+            onClick={() => downloadJson(program, "program.json")}
+          >
+            <Download size={15} />
+            下载程序
+          </Button>
+        </div>
+      </header>
+      <div className="program-examples" role="group" aria-label="选择研究示例">
+        {examples.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            disabled={busy}
+            aria-pressed={item.id === source}
+            onClick={() => start(item)}
+          >
+            <strong>{item.title}</strong>
+            <span>{item.description}</span>
+          </button>
+        ))}
+      </div>
+      <div className="program-sheet">
+        <fieldset disabled={busy || pendingJson}>
+          <label className="program-title">
+            程序名称
+            <input
+              value={draft.title}
+              maxLength={120}
+              onChange={(e) => {
+                reset();
+                change({ draft: { ...draft, title: e.target.value } });
+              }}
+            />
+          </label>
+          <div className="program-trigger">
+            {parameter && (
+              <label>
+                {parameter.label}
+                <input
+                  type="number"
+                  step={source === "pullback" ? "1" : "any"}
+                  placeholder={parameter.hint}
+                  value={workspace.parameter ?? ""}
+                  onChange={(e) => {
+                    reset();
+                    const value = e.target.value;
+                    const n = Number(value);
+                    const event = value.trim() && parameter.valid(n) ? parameter.formula(n) : "";
+                    change({ parameter: value, draft: { ...draft, event } });
+                  }}
+                />
+              </label>
+            )}
+            <label>
+              事件条件
+              <textarea
+                rows={1}
+                spellCheck={false}
+                maxLength={1024}
+                className="program-expression"
+                placeholder={
+                  parameter
+                    ? "填写参数生成公式，或直接改写为自定义事件"
+                    : "输入自定义事件公式，或在下方粘贴 JSON"
+                }
+                value={draft.event}
+                onChange={(e) => {
+                  reset();
+                  change({
+                    source: undefined,
+                    parameter: undefined,
+                    draft: { ...draft, event: e.target.value },
+                  });
+                }}
+              />
+            </label>
+          </div>
+          <ProgramEditor
+            key={source ?? "custom"}
+            draft={draft}
+            update={(patch) => {
+              reset();
+              change({ draft: { ...draft, ...patch } });
+            }}
+          />
+        </fieldset>
+        <details ref={json} className="program-json">
+          <summary>编辑程序 JSON</summary>
+          <textarea
+            rows={12}
+            spellCheck={false}
+            aria-label="程序 JSON"
+            placeholder="粘贴研究程序 JSON，校验后应用到编辑器"
+            value={raw ?? (program ? JSON.stringify(program, null, 2) : "")}
+            disabled={busy}
+            onChange={(e) => {
+              reset();
+              change({ raw: e.target.value });
+            }}
+          />
+          <div className="button-row">
+            <Button
+              variant="secondary"
+              disabled={!pendingJson || busy}
+              onClick={() => {
+                reset();
+                change({ raw: undefined });
+              }}
+            >
+              放弃 JSON 修改
+            </Button>
+          </div>
+        </details>
+        {notice && <Notice>{notice}</Notice>}
+        {validate.error && <Notice error>{errorMessage(validate.error)}</Notice>}
+        {run.error && (
+          <Notice error>
+            {errorMessage(run.error)} <Link to="/data">检查数据来源</Link>
+          </Notice>
+        )}
+        {pendingJson ? (
+          <p role="status">JSON 已修改，校验并应用后再运行。</p>
+        ) : (
+          issue && <p role={draft.event || workspace.parameter ? "alert" : "status"}>{issue}</p>
+        )}
+        <div className="program-actions">
+          <label>
+            <input
+              type="checkbox"
+              disabled={busy || pendingJson}
+              checked={sync}
+              onChange={(e) => setSync(e.target.checked)}
+            />
+            本次联网补齐缺失行情
+          </label>
+          <Button
+            variant="secondary"
+            disabled={busy || (!pendingJson && !program)}
+            onClick={() => {
+              reset();
+              validate.mutate(raw ?? JSON.stringify(program));
+            }}
+          >
+            <Check size={16} />
+            {validate.isPending ? "校验中" : pendingJson ? "校验并应用" : "校验程序"}
+          </Button>
+          <Button
+            disabled={busy || !program || pendingJson}
+            onClick={() => {
+              if (!program) return;
+              reset();
+              run.mutate({ program, sync });
+            }}
+          >
+            <Play size={16} />
+            {run.isPending ? "正在运行" : "运行程序"}
+          </Button>
+        </div>
+        {sync && <p>会向配置的数据源按交易日请求缺失行情，大范围查询可能耗时较长。</p>}
+      </div>
+      {run.isPending ? (
+        <Loading>逐日核对条件和后续路径</Loading>
+      ) : (
+        result &&
+        (current ? (
+          <div ref={output} className="program-output">
+            <ProgramResults result={result} view={workspace.view} onView={(view) => change({ view })} />
+          </div>
+        ) : (
+          <Notice>
+            程序已修改，已收起上一次结果。
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                reset();
+                change({
+                  draft: programDraft(result.program),
+                  raw: undefined,
+                  source: undefined,
+                  parameter: undefined,
+                });
+              }}
+            >
+              恢复上次运行
+            </Button>
+          </Notice>
+        ))
+      )}
+    </div>
+  );
+}

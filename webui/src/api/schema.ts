@@ -38,6 +38,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/programs/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Program Examples */
+        get: operations["program_examples_api_v1_programs_examples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/programs/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Program */
+        post: operations["validate_program_api_v1_programs_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/programs/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Program */
+        post: operations["run_program_api_v1_programs_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/experiments/prefill": {
         parameters: {
             query?: never;
@@ -1006,6 +1057,45 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** EventPath */
+        EventPath: {
+            /** Window */
+            window: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "pending" | "missing";
+            /**
+             * Observed Days
+             * @description 事件后到首个行情缺口、截止日或窗口末日的连续有效交易日数
+             */
+            observed_days: number;
+            /** End Date */
+            end_date?: string | null;
+            /** Missing Date */
+            missing_date?: string | null;
+            /** Return Pct */
+            return_pct?: number | null;
+            high?: components["schemas"]["PathExtreme"] | null;
+            low?: components["schemas"]["PathExtreme"] | null;
+            drawdown?: components["schemas"]["PathDrawdown"] | null;
+            rise?: components["schemas"]["PathPoint"] | null;
+            fall?: components["schemas"]["PathPoint"] | null;
+            first_below?: components["schemas"]["PathPoint"] | null;
+            recovery?: components["schemas"]["PathPoint"] | null;
+            /**
+             * Recovery Days
+             * @description 首次收盘跌破事件收盘至首次收盘收复的交易日间隔
+             */
+            recovery_days?: number | null;
+            repeat?: components["schemas"]["PathPoint"] | null;
+            /**
+             * Repeat Known
+             * @description 可确认首次再次满足条件的日期，或完整窗口内确认未再满足
+             */
+            repeat_known: boolean;
+        };
         /** ExperimentOutcome */
         ExperimentOutcome: {
             /** Name */
@@ -1292,6 +1382,142 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** PathDrawdown */
+        PathDrawdown: {
+            /** Day */
+            day: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Close */
+            close: number;
+            /**
+             * Return Pct
+             * @description 相对事件收盘的变化（%），极值点用当日最高或最低价，其他点用收盘价
+             */
+            return_pct: number;
+            /**
+             * Drawdown Pct
+             * @description 相对此前收盘峰值的实际变化（%），为负数
+             */
+            drawdown_pct: number;
+            /** Peak Day */
+            peak_day: number;
+            /**
+             * Peak Date
+             * Format: date
+             */
+            peak_date: string;
+            /** Peak Close */
+            peak_close: number;
+        };
+        /** PathExtreme */
+        PathExtreme: {
+            /** Day */
+            day: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Close */
+            close: number;
+            /**
+             * Return Pct
+             * @description 相对事件收盘的变化（%），极值点用当日最高或最低价，其他点用收盘价
+             */
+            return_pct: number;
+            /** Price */
+            price: number;
+        };
+        /** PathOptions */
+        PathOptions: {
+            /**
+             * Windows
+             * @description 观察事件收盘后的 N 个市场交易日，事件日为第 0 日
+             */
+            windows: number[];
+            /**
+             * Drawdown Pct
+             * @description 相对含事件日在内的收盘峰值，输入正的回撤幅度（%）
+             */
+            drawdown_pct?: number | null;
+            /**
+             * Rise Pct
+             * @description 相对事件收盘的上涨幅度（%），填正数
+             */
+            rise_pct?: number | null;
+            /**
+             * Fall Pct
+             * @description 相对事件收盘的下跌幅度（%），填正数
+             */
+            fall_pct?: number | null;
+        };
+        /** PathPoint */
+        PathPoint: {
+            /** Day */
+            day: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Close */
+            close: number;
+            /**
+             * Return Pct
+             * @description 相对事件收盘的变化（%），极值点用当日最高或最低价，其他点用收盘价
+             */
+            return_pct: number;
+        };
+        /** PathRate */
+        PathRate: {
+            /** Count */
+            count: number;
+            /** Denominator */
+            denominator: number;
+            /** Ratio Pct */
+            ratio_pct: number | null;
+            /** Median Days */
+            median_days: number | null;
+            /** Mean Days */
+            mean_days: number | null;
+        };
+        /** PathSummary */
+        PathSummary: {
+            /** Window */
+            window: number;
+            /** Total */
+            total: number;
+            /** Complete */
+            complete: number;
+            /** Pending */
+            pending: number;
+            /** Missing */
+            missing: number;
+            /** Positive */
+            positive: number;
+            /** Positive Ratio Pct */
+            positive_ratio_pct: number | null;
+            /** Mean Return Pct */
+            mean_return_pct: number | null;
+            /** Median Return Pct */
+            median_return_pct: number | null;
+            /** Mean High Pct */
+            mean_high_pct: number | null;
+            /** Mean Low Pct */
+            mean_low_pct: number | null;
+            drawdown: components["schemas"]["PathRate"] | null;
+            rise: components["schemas"]["PathRate"] | null;
+            fall: components["schemas"]["PathRate"] | null;
+            first_below: components["schemas"]["PathRate"];
+            /** @description 以完整且曾跌破事件收盘的样本为分母，天数自首次跌破算起 */
+            recovery: components["schemas"]["PathRate"];
+            /** @description 以完整且首次重现可判断的样本为分母 */
+            repeat: components["schemas"]["PathRate"];
+        };
         /** PortfolioAccountResponse */
         PortfolioAccountResponse: {
             /** Cash */
@@ -1379,6 +1605,240 @@ export interface components {
              * @default false
              */
             merge: boolean;
+        };
+        /** ProgramCoverage */
+        ProgramCoverage: {
+            /** Total */
+            total: number;
+            /** Evaluated */
+            evaluated: number;
+            /** Matched */
+            matched: number;
+            /** Missing */
+            missing: number;
+            /** Excluded St */
+            excluded_st: number;
+            /** Historical Total */
+            historical_total: number;
+            /** Historical Evaluated */
+            historical_evaluated: number;
+            /** Historical Matched */
+            historical_matched: number;
+            /** Events */
+            events: number;
+        };
+        /** ProgramExample */
+        ProgramExample: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            program: components["schemas"]["ProgramTemplate"];
+        };
+        /** ProgramRequest */
+        ProgramRequest: {
+            program: components["schemas"]["ResearchProgram"];
+            /**
+             * Sync
+             * @default false
+             */
+            sync: boolean;
+        };
+        /** ProgramResult */
+        ProgramResult: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            coverage: components["schemas"]["ProgramCoverage"];
+            /** Summaries */
+            summaries: components["schemas"]["PathSummary"][];
+            /** Warnings */
+            warnings: string[];
+            program: components["schemas"]["ResearchProgram"];
+            /** Scope Codes */
+            scope_codes: string[];
+            /** Current */
+            current: components["schemas"]["ProgramRow"][];
+            /** Events */
+            events: components["schemas"]["ProgramRow"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ProgramRow */
+        ProgramRow: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Industry */
+            industry: string | null;
+            /** Close */
+            close: number;
+            /** Values */
+            values: {
+                [key: string]: number | boolean | null;
+            };
+            /** Peer Counts */
+            peer_counts: {
+                [key: string]: number;
+            };
+            /** Paths */
+            paths: components["schemas"]["EventPath"][];
+        };
+        /**
+         * ProgramTemplate
+         * @description 模板载入计算步骤，事件由使用者明确填写。
+         */
+        ProgramTemplate: {
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "personal" | "codes";
+            /** Codes */
+            codes?: string[];
+            /** Industries */
+            industries?: string[];
+            /**
+             * Boards
+             * @description 按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所
+             */
+            boards?: ("main" | "chinext" | "star" | "bse")[];
+            /**
+             * Exclude St
+             * @description 按当前上市简称排除 ST、*ST 与退市标记
+             * @default false
+             */
+            exclude_st: boolean;
+            /** As Of */
+            as_of?: string | null;
+            /** Compare To */
+            compare_to?: "previous_session" | string | null;
+            /**
+             * Swing Reversal Pct
+             * @default 5
+             */
+            swing_reversal_pct: number;
+            /**
+             * Title
+             * @default 日线研究程序
+             */
+            title: string;
+            /**
+             * Lookback Days
+             * @description 含截止日的市场交易日数
+             * @default 60
+             */
+            lookback_days: number;
+            /**
+             * Sample Policy
+             * @default first
+             * @enum {string}
+             */
+            sample_policy: "first" | "every" | "non_overlapping";
+            /** Metrics */
+            metrics?: {
+                [key: string]: components["schemas"]["StudyColumn"];
+            };
+            /** Rules */
+            rules?: {
+                [key: string]: string;
+            };
+            /** Event */
+            event: string;
+            /** Benchmark */
+            benchmark?: string | null;
+            paths?: components["schemas"]["PathOptions"] | null;
+            /**
+             * Detail Limit
+             * @description 最多返回多少条事件明细，汇总使用所有样本
+             * @default 200
+             */
+            detail_limit: number;
+        };
+        /** ResearchProgram */
+        ResearchProgram: {
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "personal" | "codes";
+            /** Codes */
+            codes?: string[];
+            /** Industries */
+            industries?: string[];
+            /**
+             * Boards
+             * @description 按代码段限定板块，多个板块取并集，空数组不限。main 主板，chinext 创业板，star 科创板，bse 北交所
+             */
+            boards?: ("main" | "chinext" | "star" | "bse")[];
+            /**
+             * Exclude St
+             * @description 按当前上市简称排除 ST、*ST 与退市标记
+             * @default false
+             */
+            exclude_st: boolean;
+            /** As Of */
+            as_of?: string | null;
+            /** Compare To */
+            compare_to?: "previous_session" | string | null;
+            /**
+             * Swing Reversal Pct
+             * @default 5
+             */
+            swing_reversal_pct: number;
+            /**
+             * Title
+             * @default 日线研究程序
+             */
+            title: string;
+            /**
+             * Lookback Days
+             * @description 含截止日的市场交易日数
+             * @default 60
+             */
+            lookback_days: number;
+            /**
+             * Sample Policy
+             * @default first
+             * @enum {string}
+             */
+            sample_policy: "first" | "every" | "non_overlapping";
+            /** Metrics */
+            metrics?: {
+                [key: string]: components["schemas"]["StudyColumn"];
+            };
+            /** Rules */
+            rules?: {
+                [key: string]: string;
+            };
+            /** Event */
+            event: string;
+            /** Benchmark */
+            benchmark?: string | null;
+            paths?: components["schemas"]["PathOptions"] | null;
+            /**
+             * Detail Limit
+             * @description 最多返回多少条事件明细，汇总使用所有样本
+             * @default 200
+             */
+            detail_limit: number;
         };
         /** SaveTrendSearchRequest */
         SaveTrendSearchRequest: {
@@ -1488,7 +1948,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "amount_yi" | "amount_mean_yi" | "amount_peak_ratio" | "up_down_volume_ratio" | "prior_high_gap_pct" | "high_distance_pct" | "low_distance_pct" | "higher_high_days" | "higher_low_days" | "range_pct" | "volatility_pct" | "volume_mean_ratio" | "amount_mean_ratio" | "ma_gap_abs_pct" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
             /**
              * Window
              * @description 区间为 2–360 日。龙虎榜、游资明细、触及涨停天数允许 1 日
@@ -1496,7 +1956,7 @@ export interface components {
             window?: number | null;
             /**
              * Secondary
-             * @description 第二参数。仅以下字段必填：ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
+             * @description 第二参数。仅以下字段必填：volume_mean_ratio（紧邻此前的对照天数，2–360）、amount_mean_ratio（紧邻此前的对照天数，2–360）、ma_gap_abs_pct（对照均线天数，2–360，与第一窗口不同）、ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
              */
             secondary?: number | null;
         };
@@ -1506,7 +1966,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "amount_yi" | "amount_mean_yi" | "amount_peak_ratio" | "up_down_volume_ratio" | "prior_high_gap_pct" | "high_distance_pct" | "low_distance_pct" | "higher_high_days" | "higher_low_days" | "range_pct" | "volatility_pct" | "volume_mean_ratio" | "amount_mean_ratio" | "ma_gap_abs_pct" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
             /**
              * Window
              * @description 区间为 2–360 日。龙虎榜、游资明细、触及涨停天数允许 1 日
@@ -1514,7 +1974,7 @@ export interface components {
             window?: number | null;
             /**
              * Secondary
-             * @description 第二参数。仅以下字段必填：ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
+             * @description 第二参数。仅以下字段必填：volume_mean_ratio（紧邻此前的对照天数，2–360）、amount_mean_ratio（紧邻此前的对照天数，2–360）、ma_gap_abs_pct（对照均线天数，2–360，与第一窗口不同）、ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
              */
             secondary?: number | null;
             /**
@@ -2480,6 +2940,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiMeta"];
+                };
+            };
+        };
+    };
+    program_examples_api_v1_programs_examples_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramExample"][];
+                };
+            };
+        };
+    };
+    validate_program_api_v1_programs_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchProgram"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchProgram"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_program_api_v1_programs_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

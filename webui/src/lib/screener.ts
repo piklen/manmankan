@@ -76,6 +76,8 @@ export const countedDays = new Set<StudyCondition["field"]>([
   "top_list_days",
   "hm_detail_days",
   "limit_up_touch_days",
+  "higher_high_days",
+  "higher_low_days",
 ]);
 
 export function blankCondition(

@@ -229,7 +229,7 @@ def _weekday_heuristic(as_of: datetime) -> date:
     return today  # 防御性退出 (理论不可达)
 
 
-def get_trade_dates() -> set[date]:
+def get_trade_dates(*, cache_only: bool = False) -> set[date]:
     """返回交易日集合 · 7 天 TTL 缓存 · 进程内 memo · 多线程安全。
 
     double-checked locking 防 fetch_batch 多线程并发首调 akshare。
@@ -249,6 +249,9 @@ def get_trade_dates() -> set[date]:
         if cached is not None:
             _trade_dates_memo = cached
             return cached
+
+        if cache_only:
+            return set()
 
         # akshare 拉取 · 失败降级
         try:

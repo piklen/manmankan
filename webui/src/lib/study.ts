@@ -54,6 +54,11 @@ export const FIELDS: Record<
     secondary: { primary: "第一均线", label: "第二均线", unit: "日", min: 2, max: 360 },
     detail: "第一条均线相对第二条均线的涨跌幅，正值表示第一条更高",
   },
+  ma_gap_abs_pct: {
+    label: "均线绝对间距", unit: "%", window: true,
+    secondary: { primary: "第一均线", label: "第二均线", unit: "日", min: 2, max: 360 },
+    detail: "两条均线的绝对价差除以第二条均线，数值越小表示两条线越接近",
+  },
   ma_change_pct: {
     label: "均线变化", unit: "%", window: true,
     secondary: { primary: "均线周期", label: "回溯天数", unit: "日", min: 1, max: 360 },
@@ -179,6 +184,60 @@ export const FIELDS: Record<
     window: true,
     detail: "当日成交量除以前N个交易日的平均成交量",
   },
+  volume_mean_ratio: {
+    label: "前后期均量比", unit: "倍", window: true,
+    secondary: { primary: "近期", label: "前期", unit: "日", min: 2, max: 360 },
+    detail: "近期日均成交量除以紧邻前期日均成交量，两期不重叠",
+  },
+  amount_yi: {
+    label: "当日成交额", unit: "亿元",
+    detail: "截止日的成交金额，单位为亿元",
+  },
+  amount_mean_yi: {
+    label: "日均成交额", unit: "亿元", window: true,
+    detail: "窗口内各交易日成交金额的算术平均值，单位为亿元",
+  },
+  amount_mean_ratio: {
+    label: "前后期均额比", unit: "倍", window: true,
+    secondary: { primary: "近期", label: "前期", unit: "日", min: 2, max: 360 },
+    detail: "近期日均成交额除以紧邻前期日均成交额，两期不重叠",
+  },
+  amount_peak_ratio: {
+    label: "成交额峰值比", unit: "倍", window: true,
+    detail: "指定窗口内最高单日成交额与日成交额中位数的比值",
+  },
+  up_down_volume_ratio: {
+    label: "涨跌日均量比", unit: "倍", window: true,
+    detail: "收盘上涨日的日均成交量除以收盘下跌日的日均成交量，缺少任一方向则无法判断",
+  },
+  prior_high_gap_pct: {
+    label: "收盘较前期高点", unit: "%", window: true,
+    detail: "收盘价相对前 N 个交易日最高价的变化，不含当日。正值表示收盘突破",
+  },
+  high_distance_pct: {
+    label: "收盘距区间高点", unit: "%", window: true,
+    detail: "收盘价相对最近 N 个交易日最高价的变化，含截止日",
+  },
+  low_distance_pct: {
+    label: "收盘距区间低点", unit: "%", window: true,
+    detail: "收盘价相对最近 N 个交易日最低价的变化，含截止日",
+  },
+  higher_high_days: {
+    label: "高点抬高天数", unit: "天", window: true,
+    detail: "最近 N 次比较中，当日最高价高于前一交易日最高价的天数",
+  },
+  higher_low_days: {
+    label: "低点抬高天数", unit: "天", window: true,
+    detail: "最近 N 次比较中，当日最低价高于前一交易日最低价的天数",
+  },
+  range_pct: {
+    label: "区间振幅", unit: "%", window: true,
+    detail: "窗口内最高价相对最低价的涨跌幅",
+  },
+  volatility_pct: {
+    label: "日收益波动率", unit: "%", window: true,
+    detail: "最近 N 次收盘日收益率的样本标准差，未年化",
+  },
   market_cap_yi: {
     label: "总市值", unit: "亿元",
     detail: "截止日收盘时的股票总市值，单位为亿元",
@@ -273,6 +332,9 @@ export function metricKey({ field, window, secondary }: Metric) {
 export function conditionLabel({ field, window, secondary }: Metric) {
   switch (field) {
     case "ma_spread_pct": return `${window}日均线相对${secondary}日均线差`;
+    case "ma_gap_abs_pct": return `${window}日与${secondary}日均线绝对间距`;
+    case "volume_mean_ratio":
+    case "amount_mean_ratio": return `近${window}日 / 前${secondary}日${field === "volume_mean_ratio" ? "均量比" : "均额比"}`;
     case "ma_change_pct": return `${window}日均线较${secondary}日前变化`;
     case "positive_segments": return `${secondary} 段中上涨段数（每段 ${window} 日）`;
     case "past_return_pct": return `${secondary}日前截止的${window}日涨跌幅`;
@@ -312,7 +374,7 @@ export function windowError(field: Metric["field"], item: MetricDraft): string |
   const secondary = Number(item.secondary);
   if (!Number.isInteger(secondary) || secondary < min || secondary > max)
     return `${label}请填写 ${min}–${max} 之间的整数。`;
-  if (field === "ma_spread_pct" && secondary === days)
+  if ((field === "ma_spread_pct" || field === "ma_gap_abs_pct") && secondary === days)
     return "两条均线的周期不能相同。";
   if (field === "positive_segments" && days * secondary > 1080)
     return "各段合计不能超过 1080 个交易日。";

@@ -100,7 +100,7 @@
           />
         </a>
         <figcaption>
-          主线版真实本机界面 · 2026-12-08 历史截面。点击查看原图。
+          本机界面 · 2026-12-08 历史截面。点击查看原图。
         </figcaption>
       </figure>
       <section class="workflow" id="how" aria-label="从现象到证据">
@@ -169,8 +169,8 @@
           <div>
             <span class="step-label">打开</span>
             <div class="command">
-              <code>kan web</code
-              ><button type="button" data-copy="kan web">复制</button>
+              <code>kan</code
+              ><button type="button" data-copy="kan">复制</button>
             </div>
             <p>
               浏览器打开本机工作台。从“数据”页配置来源、更新行情，再回到“市场观察”。
@@ -182,20 +182,21 @@
           href="https://github.com/piklen/manmankan/blob/main/docs/china-quickstart.md"
           >完整安装与数据连接指引 ↗</a
         >
-        <p class="release-note">稳定包可运行 <code>uv tool upgrade manmankan</code> 更新。要使用条件对照和单命令启动，请查看 <a href="https://github.com/piklen/manmankan#安装与主线体验">主线版安装方式 ↗</a>。</p>
+        <p class="release-note">稳定包可运行 <code>uv tool upgrade manmankan</code> 更新。在「我的研究」打开示例，试着修改一条公式。<a href="https://github.com/piklen/manmankan/blob/main/docs/programs.md">研究程序手册 ↗</a></p>
         <p id="copy-status" role="status" aria-live="polite"></p>
       </section>
       <section class="interfaces">
         <div>
           <h2>同一份事实，按你的方式使用。</h2>
           <p>
-            主线版用网页看行情、管自选、比较条件。让本机 AI 准备条件，导入后可逐项核对。网页、命令行、Python 与 MCP 共用同一套计算。
+            用网页编辑研究程序，也可以让本机 AI 写好公式再导入。核对哪些股票符合、过去发生过几次、之后不同窗口怎样变化。网页、命令行、Python 与 MCP 共用同一套计算。
           </p>
         </div>
         <div class="interface-commands">
           <code>kan</code><span>打开网页</span>
           <code>kan 600519</code><span>直达个股日线</span>
           <code>kan ai</code><span>查看自动化命令</span>
+          <code>kan program -</code><span>运行研究程序</span>
           <code>kan experiment -</code><span>从标准输入对照多组条件</span>
           <code>kan mcp install</code
           ><span>连接支持 MCP 的客户端</span>

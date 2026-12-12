@@ -9,26 +9,33 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
-## [0.1.1.4] - 主线构建
+## [0.1.2] - 2026-12-12
+
+- 新增研究程序。Web、`kan program`、MCP `kan_program` 与 Python `run_program` 共用 JSON 定义。支持命名公式、事件顺序、行业与范围对照、基准指数和多个后续观察窗口。
+- 新增 14 个量价指标，包括前期高点、均线绝对间距、相邻区间均量与均额、涨跌日均量比、高低点抬高和波动率。日线目录共 60 项，除需参照的形态距离，其他均可用于公式。
+- 历史事件可检查回撤、首次触发、收复与条件重现，分别列出已完整、未到期和缺行情的样本。可导入导出程序和结果，命中名单可在 `trend` 和 `program` 间继续查询。
+- 本次公开版包含下列四个主线构建。升级后运行 `kan` 打开网页，原 TUI 和 `kan tui` 已移除。AI 与脚本请用 `kan ai` 查询完整命令目录。
+
+### [0.1.1.4] - 主线构建
 
 - 增加均线差、均线变化、前期涨跌、上涨区间数、剔除指定天数后的表现等可组合指标。区间换手支持最高值与自由流通口径，新增三类交易日事件计数。
 - `kan schema --section metrics` 与 MCP 可查指标参数。筛选、展示、对照与历史研究支持双参数和每组最多 32 项条件，长组突出显示变化的阈值。
 - 当日查询只在指定日期判断阈值，历史研究保留当次事件资料与换手率证据。
 
-## [0.1.1.3] - 主线构建
+### [0.1.1.3] - 主线构建
 
 - 趋势筛选和条件对照支持按上市板块限定范围。总市值、当日和多日换手率与走势条件可以一起查询，按交易日核对缺口。
 - 新增只展示不筛除的指标列、连续段累计涨跌幅排序，以及下载结果与隔日导入复筛。可在网页主动补齐本次资料并重筛。
 - `kan trend` 和 MCP 提供纯计数与精简结果。CLI 可直接从文件或标准输入复筛前次命中名单。条件对照也可显式同步。
 
-## [0.1.1.2] - 主线构建
+### [0.1.1.2] - 主线构建
 
 - `kan` 直接打开本机网页，`kan 600519` 打开个股。日常帮助精简为常用操作，完整命令目录见 `kan ai`。移除 TUI、`kan tui` 和 Textual 依赖。
 - 新增条件对照。网页、`kan experiment`、MCP 和 Python 共用同一个计算，支持交并集、差一项、前后日期变化与逐项证据。支持导入条件、复制给 AI 和导出固定范围的复查文件。
 - 重做市场首页、趋势筛选和移动导航。新增全局搜索、个股日线、默认自选管理与持仓盈亏列。网页刷新可在同一标签页恢复会话。
 - 普通浏览读取本机上市名单和行业归属。全市场首次准备或显式补日线时，连接可用会同步名单和行业。缺失成员过半时先提示资料不足，由用户决定查看已有统计或改用其他日期。
 
-## [0.1.1.1] - 主线构建
+### [0.1.1.1] - 主线构建
 
 - 市场观察、趋势筛选和单股证据都可以使用按交易日保存的原始行情与复权因子。逐股文件落后时仍可核对目标收盘日，未成交、缺因子和历史不足的股票保留缺口。
 - 趋势筛选可组合不同窗口，核对三段收益、均线偏离、去掉两日后的复合收益和最大收盘回撤。结果显示区间日期与实际值，风险警示名称仅在明确选择时排除。
@@ -892,11 +899,12 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.1.4...HEAD
-[0.1.1.4]: https://github.com/piklen/manmankan/compare/v0.1.1.3...v0.1.1.4
-[0.1.1.3]: https://github.com/piklen/manmankan/compare/v0.1.1.2...v0.1.1.3
-[0.1.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1.1...v0.1.1.2
-[0.1.1.1]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.1.1
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/piklen/manmankan/compare/v0.1.1...v0.1.2
+[0.1.1.4]: https://github.com/piklen/manmankan/pull/319
+[0.1.1.3]: https://github.com/piklen/manmankan/pull/318
+[0.1.1.2]: https://github.com/piklen/manmankan/pull/317
+[0.1.1.1]: https://github.com/piklen/manmankan/pull/315
 [0.1.1]: https://github.com/piklen/manmankan/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/piklen/manmankan/compare/v0.0.6.9.44...v0.1.0
 [0.0.6.9.48]: https://github.com/piklen/manmankan/pull/312

@@ -35,6 +35,7 @@ else:
         move_export_cmds,
         observation_cmds,
         ohlc_cmds,
+        program_cmds,
         range_cmds,
         research_cmds,
         scan_cmds,

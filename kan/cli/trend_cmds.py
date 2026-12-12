@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import date
 from enum import StrEnum
@@ -56,6 +57,8 @@ class SwingStructure(StrEnum):
 
 def _codes_from_result(source: str) -> list[str]:
     """只从已匹配的行取代码。不接受裸名单、查询计划或缺少明细的统计。"""
+    from kan.service.programs import ProgramResult, ProgramSummary
+
     try:
         if source == "-":
             raw = sys.stdin.buffer.read()
@@ -64,14 +67,34 @@ def _codes_from_result(source: str) -> list[str]:
             if not path.is_file():
                 raise OSError
             raw = path.read_bytes()
-        previous: TrendSummary | TrendSearchResult = TypeAdapter(TrendSummary | TrendSearchResult).validate_json(
-            raw.decode("utf-8-sig"), strict=True,
-        )
+        data = raw.decode("utf-8-sig")
+        payload = json.loads(data)
+        if isinstance(payload, dict) and "first_date" in payload and "summaries" in payload:
+            if "current" in payload:
+                codes = payload.pop("matched_codes", None)
+                full = ProgramResult.model_validate_json(json.dumps(payload), strict=True)
+                matched = [row.symbol for row in full.current]
+                if ((codes is not None and codes != matched) or len(set(full.scope_codes)) != full.coverage.total
+                        or not set(matched).issubset(full.scope_codes) or any(r.date != full.as_of for r in full.current)):
+                    raise ValueError
+                result = ProgramSummary.model_validate({**full.model_dump(include=set(ProgramSummary.model_fields)),
+                                                          "matched_codes": matched})
+            else:
+                result = ProgramSummary.model_validate_json(data, strict=True)
+            codes = result.matched_codes
+            coverage = result.coverage
+            if (not codes or len(codes) != len(set(codes)) or len(codes) != coverage.matched
+                    or coverage.matched > coverage.evaluated or coverage.missing < 0
+                    or coverage.total != coverage.evaluated + coverage.missing
+                    or any(not re.fullmatch("[0-9]{6}", code) for code in codes)):
+                raise ValueError
+            return result.matched_codes
+        previous: TrendSummary | TrendSearchResult = TypeAdapter(TrendSummary | TrendSearchResult).validate_json(data, strict=True)
     except OSError:
         raise ValueError("--from-result 无法读取文件，请检查文件和读取权限") from None
     except (ValueError, RecursionError):
         # 不回显路径或请求内容，尤其是校验异常中的原始持仓、股票池。
-        raise ValueError("--from-result 需要 kan trend 的完整 JSON 或 --summary 输出") from None
+        raise ValueError("--from-result 需要 kan trend 或 kan program 的非空完整 JSON 或 --summary 输出") from None
 
     return recheck_query(previous).codes
 

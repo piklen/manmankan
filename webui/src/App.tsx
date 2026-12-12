@@ -3,6 +3,7 @@ import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { AppShell } from "./components/AppShell";
 import { StudyPage, SavedStudyPage } from "./pages/StudyPage";
 import { StudiesPage } from "./pages/StudiesPage";
+import { ProgramPage } from "./pages/ProgramPage";
 import { TrendScreenerPage } from "./pages/TrendScreenerPage";
 import { WatchlistPage } from "./pages/WatchlistPage";
 import { StockPage } from "./pages/StockPage";
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="explore" element={<TrendScreenerPage />} />
         <Route path="studies/new" element={<StudyPage key="new" />} />
         <Route path="studies" element={<StudiesPage />} />
+        <Route path="studies/program" element={<ProgramPage />} />
         <Route path="studies/:studyId" element={<SavedStudyPage />} />
         <Route
           path="observations/:observationId"

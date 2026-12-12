@@ -4,9 +4,11 @@
 
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。
 
+涉及「先发生、几天内又发生」、多指标算术、行业百分位、对照指数或事件后多窗口统计时，先查 `kan schema --section program --format json --compact` 和 `kan schema --section metrics --format json --compact`。用 `kan program --example pullback` 取模板，按用户明确的条件填写 `event`，执行 `kan program study.json --check` 再运行 `kan program study.json --counts-only`。MCP 用 `kan_program`，空参数读取目录。摘要带 `matched_codes`，可用 `--from-result` 复筛。报告可判断数、有效样本和缺失，避免把股票日数当作独立事件数。详见[研究程序](../docs/programs.md)。
+
 当前主线是 **发现群体现象 → 核对成员证据 → 留下观察与自己的想法 → 显式复看同一批成员**。先用 `kan discover` / MCP `kan_discover` 获取完整范围的分布、行业变化与各自分母；用户明确要求留存时再用 `kan observe` / MCP `kan_observe` 保存原事实与用户文字。复看保持原成员和窗口，不覆盖原记录；两个滚动窗口可能重叠，不是持有收益或因果验证。
 
-已有明确走势条件时用 `kan trend`；财务/估值筛选用 `kan find`，指定公司材料用 `kan research`；历史事件才用 `kan study`。价格、分组和统计由共享 Python 核心计算，模型不另算，也不自动把观察变成股票候选。本文为主线契约，安装来源见 [README](../README.md#安装与主线体验)。
+已有明确走势条件时用 `kan trend`；财务/估值筛选用 `kan find`，指定公司材料用 `kan research`；需要保存研究和日线证据用 `kan study`。价格、分组和统计由共享 Python 核心计算，模型不另算，也不自动把观察变成股票候选。
 
 
 > 本文件是给 AI Agent 读的"说明书"。
@@ -49,7 +51,7 @@
 它提供 React Web、CLI、Python API、typed HTTP 和 MCP，但不内置 LLM；板块趋势由统一 `BoardTrendQuery → BoardTrendSnapshot` 服务计算，跨日事实由 `BoardDailyReview` 保存，当前趋势筛选由 `TrendSearchQuery → TrendSearchResult` 计算，历史事件由 `StudyQuery` 表达。AI 整理明确查询、执行确定性服务并引用对应证据。
 
 **命令入口**：终端执行 `kan <command> [options]`
-**安装**：`uv tool install manmankan` 为 PyPI 稳定包；主线体验见 [README](../README.md#安装与主线体验)
+用 `uv tool install manmankan` 安装，详见 [README](../README.md#安装与使用)。
 **市场**：当前仅 A 股
 **首用文档**：`docs/ai-quickstart.md`
 **MCP 文档**：`docs/mcp.md`

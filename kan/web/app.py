@@ -53,6 +53,13 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path.startswith("/api/v1/programs/"):
+            error = exc.errors()[0]
+            location = ".".join(map(str, error["loc"][1:])) or "程序"
+            message = str(error["msg"]).removeprefix("Value error, ")
+            return JSONResponse(status_code=422, content={
+                "detail": {"code": "invalid_program", "message": f"{location} · {message}"},
+            })
         if request.url.path == "/api/v1/trends/recheck":
             return JSONResponse(status_code=422, content={"detail": {"code": "invalid_result", "message": "请导入趋势筛选下载的结果或 kan trend 的完整或精简 JSON。"}})
         if request.url.path == "/api/v1/settings":

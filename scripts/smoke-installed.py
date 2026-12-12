@@ -49,9 +49,15 @@ with tempfile.TemporaryDirectory(prefix="kan-installed-smoke-") as state:
         [str(command), "ai", "--format", "json"], cwd=state, env=env,
         stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
     )
-    assert {"trend", "study run", "discover", "experiment"} <= {
+    assert {"trend", "study run", "discover", "experiment", "program"} <= {
         item["name"] for item in json.loads(catalog.stdout)["commands"] if item["json_option"]
     }
+    example = subprocess.check_output([str(command), "program", "--example", "pullback", "--event", "then(breakout, pullback, 5)"], cwd=state, env=env)
+    checked = subprocess.run(
+        [str(command), "program", "-", "--check"], input=example,
+        cwd=state, env=env, stdout=subprocess.PIPE, check=True,
+    )
+    assert json.loads(checked.stdout)["program"]["event"] == json.loads(example)["event"]
     planned = subprocess.run(
         [str(command), "find", "--codes", "600519,000858", "--format", "json", "--dry-run"],
         cwd=state, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", check=True,
