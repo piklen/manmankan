@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from typer.testing import CliRunner
 
 from kan import __version__
@@ -24,7 +24,7 @@ from kan.domain.observation import ObservationSaveRequest
 from kan.domain.research import ResearchBundle, ResearchRequest
 from kan.infra.log import redact_text
 from kan.infra.stdio import utf8_pipes
-from kan.service import observation
+from kan.service import observation, programs
 from kan.service.discovery import discover_market
 from kan.service.experiments import (
     ExperimentRequest,
@@ -223,13 +223,47 @@ def _kan_screen_then_hydrate(payload: dict[str, Any]) -> dict[str, Any]:
     return _kan_find(delegated)
 
 
-def _model_result(value: BaseModel) -> dict[str, Any]:
+def _model_result(value: BaseModel | dict[str, Any]) -> dict[str, Any]:
     """把直接 application-service 结果适配为既有 MCP renderer 输入。"""
     return {
         "exit_code": 0,
-        "stdout": value.model_dump_json(),
+        "stdout": value.model_dump_json() if isinstance(value, BaseModel) else json.dumps(
+            value, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+        ),
         "stderr": "",
     }
+
+
+class _ProgramToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
+    program: dict[str, Any] | None = Field(
+        default=None, description="研究程序 JSON 对象。无参数调用本工具可获取函数、示例和完整输入 schema。",
+    )
+    check: bool = Field(default=False, description="只校验语法和参数，返回规范化程序。请勿同时开启其他选项。")
+    sync: bool = Field(default=False, description="执行前补齐程序所需的缺失数据。默认只读本机缓存。")
+    summary: bool = Field(default=False, description="精简输出，保留命中代码与统计。")
+    counts_only: bool = Field(default=False, description="只输出统计和覆盖情况，省略代码名单。优先于 summary。")
+
+
+def _kan_program(payload: dict[str, Any]) -> dict[str, Any]:
+    if not payload:
+        return _model_result(programs.program_catalog())
+    options = _ProgramToolInput.model_validate(payload)
+    if options.program is None:
+        raise ValueError("请提供 program 对象；查询目录请使用空参数 {}")
+    if options.check and (options.sync or options.summary or options.counts_only):
+        raise ValueError("check 只做校验，不能同时开启 sync、summary 或 counts_only")
+    try:
+        program = programs.ResearchProgram.model_validate(options.program)
+    except ValidationError as exc:
+        # 避免把完整输入、代码池或公式内容带入协议错误。
+        error = exc.errors(include_input=False, include_url=False)[0]
+        field = ".".join(["program", *map(str, error["loc"])])
+        raise ValueError(f"{field} 无效：{error['msg']}") from None
+    if options.check:
+        return _model_result({"valid": True, "program": program.model_dump(mode="json")})
+    result = programs.run_program(program, sync=options.sync)
+    return _model_result(programs.program_output(result, summary=options.summary, counts_only=options.counts_only))
 
 
 class _ExperimentToolInput(ExperimentRequest):
@@ -376,6 +410,13 @@ TOOLS = {
         input_schema=DiscoveryQuery.model_json_schema(),
         handler=_kan_discover,
         output_schema=DiscoveryResult.model_json_schema(),
+    ),
+    "kan_program": ToolSpec(
+        name="kan_program",
+        description="按明确公式组合指标、时序条件与历史事件路径。空参数 {} 查看函数和模板。按用户条件填写 event，再传 program 对象。check=true 只校验。默认只读，sync=true 才补数据。大范围先用 counts_only=true 看统计，summary=true 保留命中代码。",
+        input_schema=_ProgramToolInput.model_json_schema(),
+        handler=_kan_program,
+        output_schema=DEFAULT_OUTPUT_SCHEMA,
     ),
     "kan_experiment": ToolSpec(
         name="kan_experiment",

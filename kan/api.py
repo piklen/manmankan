@@ -133,6 +133,13 @@ from kan.service.observation import (
     review_observation,
     save_observation,
 )
+from kan.service.programs import (
+    ProgramResult,
+    ResearchProgram,
+    program_catalog,
+    program_examples,
+    run_program,
+)
 from kan.service.research_service import build_research_bundle
 from kan.service.trend_search import (
     SavedTrendSearch,
@@ -197,7 +204,9 @@ __all__ = [
     "ObservationReviewResult",
     "ObservationSaveRequest",
     "PointInTimeAudit",
+    "ProgramResult",
     "ResearchBundle",
+    "ResearchProgram",
     "ResearchRequest",
     "ReturnDistribution",
     "SavedTrendSearch",
@@ -234,6 +243,8 @@ __all__ = [
     "list_saved_trends",
     "list_studies",
     "low",
+    "program_catalog",
+    "program_examples",
     "query_board_pulse",
     "query_board_trends",
     "register_kline_source",
@@ -241,6 +252,7 @@ __all__ = [
     "rerun_study",
     "review_observation",
     "run_experiment",
+    "run_program",
     "run_study",
     "save_observation",
     "save_trend_search",

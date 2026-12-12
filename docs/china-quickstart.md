@@ -6,14 +6,14 @@
 
 ## 1. 最短可用路径
 
-主线版本直接运行 `kan` 打开浏览器，`kan 600519` 直达个股。以下命令安装主线，需要 Git。
+运行 `kan` 打开浏览器，`kan 600519` 直达个股。
 
 ```bash
-uv tool install "git+https://github.com/piklen/manmankan.git@main"
+uv tool install manmankan
 kan
 ```
 
-如果希望使用已发布的稳定包，运行 `uv tool install manmankan` 和 `kan web`。先用 `kan --version` 查看版本，公开发行版可能尚未包含主线功能。
+用 `kan --version` 查看版本，`uv tool upgrade manmankan` 更新。要验证自定义条件，在「我的研究」打开[研究程序](programs.md)。
 
 **查找股票。** 在任意页按 `/`，输入名称或代码。上下键选择，回车打开。名称搜索使用本机代码表，没有名称时可直接输入 6 位代码。在个股页查看收盘、区间涨跌和日线，或点“加入自选”。“我的自选”还可进入个人池笔记和持仓账本。自选只列默认分组，个人池合并自选、持仓与未排除的研究对象。
 
@@ -107,7 +107,7 @@ $env:NO_COLOR = "1"
 kan find --codes 600519,000858 --format json --dry-run
 ```
 
-稳定包的网页可在另一个 PowerShell 窗口运行 `kan web`；该命令会持续占用前台，按 `Ctrl+C` 才会退出。
+在另一个 PowerShell 窗口运行 `kan` 打开网页。按 `Ctrl+C` 退出。
 
 脱敏后的实测输出形态应接近：
 

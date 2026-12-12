@@ -88,6 +88,11 @@ _EXAMPLES = [
         "用 kan schema --section metrics --format json 查询指标和第二参数。只展示数值时不加筛选阈值。",
     ),
     (
+        "可编程研究",
+        "kan program --example pullback --event 'then(breakout, pullback, 5)' | kan program - --check",
+        "只检查程序。去掉 --check 运行本地研究，用 --counts-only 看匹配数与多窗口统计。",
+    ),
+    (
         "对照多组明确条件",
         "kan experiment request.json --counts-only",
         "用 kan experiment --schema 查看请求结构。大范围先看覆盖和命中数，改用 --summary 取得各组命中代码，去掉两项查看逐股证据。",
@@ -368,7 +373,7 @@ def schema(
     ] = export.OutputFormat.terminal,
     section: Annotated[
         str,
-        typer.Option("--section", help="只输出局部 schema：all / commands / find / metrics / mcp / errors"),
+        typer.Option("--section", help="只输出局部 schema：all / commands / find / metrics / program / mcp / errors"),
     ] = "all",
     compact: Annotated[
         bool,

@@ -452,6 +452,7 @@
 .screen-retained-selection, .trend-detail-links { justify-content: space-between; }
 .trend-heading { margin-bottom: 18px; flex-wrap: wrap; }
 .trend-heading h1 { margin-right: auto; }
+.trend-heading .program-launch { color: var(--blue); border-color: #bdd0ff; }
 .trend-settings, .saved-trends, .screen-result-body, .screener-pending, .trend-detail-holder {
   min-width: 0;
   background: white;
@@ -739,7 +740,8 @@
   .trend-detail .trend-detail-heading h2 span { font-size: 16px; }
 }
 @media (max-width: 450px) {
-  .trend-heading h1 { flex-basis: 100%; }
+  .trend-heading h1 { flex-basis: calc(100% - 110px); }
+  .trend-heading .program-launch { flex: 0 0 auto; }
   .trend-heading .button { flex: 1; }
   .metric-library-tabs { display: grid; grid-template-columns: repeat(3,1fr); }
   .metric-library-tabs button { padding: 8px 4px; }

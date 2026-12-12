@@ -16,7 +16,7 @@ from kan.core.find_registry import (
 from kan.storage.export import FIND_SCHEMA_VERSION, HOLD_SCHEMA_VERSION, md_table
 
 SCHEMA_DISCOVERY_VERSION = 1
-VALID_SCHEMA_SECTIONS = ("all", "commands", "find", "metrics", "mcp", "errors")
+VALID_SCHEMA_SECTIONS = ("all", "commands", "find", "metrics", "program", "mcp", "errors")
 
 
 def build_schema_payload(*, section: str = "all", compact: bool = False) -> dict[str, Any]:
@@ -58,6 +58,13 @@ def build_schema_payload(*, section: str = "all", compact: bool = False) -> dict
                 "有记录按交易日去重，缺资料为未知，零条记录不能证明没有相关交易。",
             ],
         }
+    if normalized in ("all", "program"):
+        from kan.service.programs import program_catalog
+
+        catalog = program_catalog()
+        if compact:
+            catalog.pop("schema")
+        payload["program"] = catalog
     if normalized in ("all", "mcp"):
         payload["mcp"] = _mcp_schema(compact=compact)
     if normalized in ("all", "errors"):
@@ -137,6 +144,15 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
                 "--sync explicitly fills the missing dates and metrics needed by the groups before running.",
                 "--open loads the validated request into a local Web session for editing without running it.",
             ],
+        },
+        {
+            "name": "program",
+            "purpose": "运行命名公式、时序条件、同日对照与多窗口事件路径，默认仅用本机数据。",
+            "formats": ["json"],
+            "success_keys": ["as_of", "first_date", "coverage", "summaries", "warnings"],
+            "examples": ["kan program --examples", "kan program --example pullback | kan program - --check",
+                         "kan program study.json --counts-only", "kan program study.json --summary"],
+            "notes": ["kan schema --section program --format json", "完整结果和摘要都包含 matched_codes。"],
         },
         {
             "name": "trend",
@@ -521,6 +537,10 @@ def render_schema_markdown(payload: dict[str, Any]) -> str:
         lines.extend(["## 日线指标", "", md_table(
             ["字段", "名称", "单位", "窗口", "第二参数"], _metric_rows(metrics),
         ), ""])
+    if program := payload.get("program"):
+        lines.extend(["## 研究程序", "", md_table(["函数", "含义"], [
+            [name, meaning] for name, meaning in program["functions"].items()
+        ]), ""])
     if mcp := payload.get("mcp"):
         rows = [
             [f"`{tool['name']}`", str(tool["description"])]
@@ -564,6 +584,10 @@ def render_schema_terminal(payload: dict[str, Any]) -> str:
     if metrics := payload.get("metrics"):
         lines.append("字段 · 名称 · 单位 · 窗口 · 第二参数")
         lines.extend("  " + " · ".join(row) for row in _metric_rows(metrics))
+        lines.append("")
+    if program := payload.get("program"):
+        lines.append("研究程序 · kan program --examples")
+        lines.extend(f"  {name} · {meaning}" for name, meaning in program["functions"].items())
         lines.append("")
     if mcp := payload.get("mcp"):
         lines.append("MCP tools:")

@@ -1,25 +1,37 @@
 # 慢慢看 · manmankan
 
-**改一个条件，哪些股票会留下？**
+**一份研究程序，查今天哪些股票符合，也查过去每次发生后怎样变化。**
 
-先看市场，或直接查一只股票。在同一天、同一范围内对照几组条件，点开任意结果核对实际值，再决定跟踪这批股票，还是用完整股票池研究过去的情况。你可以自己操作，也可以让本机 AI 准备条件。
+慢慢看是运行在本机的可编程 A 股研究引擎。用网页查看市场、对照条件、核对日线。用 CLI、MCP 或 Python 把问题写成可修改、可重跑的研究程序。四个入口共用行情和计算。
 
 [打开交互历史样本](https://piklen.github.io/manmankan/example.html) · [查看发布说明](https://github.com/piklen/manmankan/releases)
 
 ![慢慢看市场观察](docs/assets/readme-market-observation.png)
 
-## 安装与主线体验
+## 安装与使用
 
-本页介绍主线版本。用 Python 3.11+ 在本机体验全部功能。
+需要 Python 3.11+。
 
 ```bash
-uv tool install "git+https://github.com/piklen/manmankan.git@main"
+uv tool install manmankan
 kan
 ```
 
 只记住 `kan` 就够了。它打开本机网页，按 `Ctrl+C` 停止。已知代码可直接运行 `kan 600519`。网页里按 `/` 搜股票，在个股页加入自选。自选与命令行 `kan add`、`kan list`、`kan remove` 共用默认分组。日常用法见 `kan --help`。
 
-公开稳定包用 `uv tool install manmankan` 安装，`kan web` 打开网页。公开版功能以已安装版本为准。首次没有行情可先看历史样本，再到“数据”配置自己的来源并补齐日线。无需注册慢慢看账号。
+已安装可用 `uv tool upgrade manmankan` 更新。首次没有行情可先看历史样本，再到“数据”配置自己的来源并补齐日线。无需注册慢慢看账号。
+
+## 把问题写成可以复查的条件
+
+比如「收盘突破此前 20 日高点后，5 日内出现缩量回落，之后 5、10、20 日分别怎样变化？」在「我的研究 → 研究程序」打开第一个示例，填入间隔天数 5，修改范围和时间，运行后点开事件看原始数值。程序和结果都可下载。换个问题时，可以只改一条公式。
+
+```bash
+kan program --example pullback --event "then(breakout, pullback, 5)" > study.json
+kan program study.json --check
+kan program study.json --counts-only
+```
+
+前两步无需数据。运行时默认读取本机缓存。已配置来源且希望补齐缺少的行情时加 `--sync`。看结果先核对有多少股票可判断、多少次事件已有完整的后续窗口。[研究程序手册](docs/programs.md) 介绍公式、横截面对照、取样与路径统计。
 
 ## 先看一个数，再用它筛选
 

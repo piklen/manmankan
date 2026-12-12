@@ -27,12 +27,14 @@ export function TrendScopeEditor({
   industries,
   ref,
   defaultOpen = false,
+  compareDates = true,
 }: {
   draft: ScreenerDraft;
   onChange: (draft: ScreenerDraft) => void;
   industries?: TrendSearchResult["industries"];
   ref?: Ref<HTMLDetailsElement>;
   defaultOpen?: boolean;
+  compareDates?: boolean;
 }) {
   const industryId = useId();
   const update = (changes: Partial<ScreenerDraft>) =>
@@ -107,7 +109,7 @@ export function TrendScopeEditor({
           />
           <small>留空使用最近完整交易日</small>
         </label>
-        <label>
+        {compareDates && <label>
           两日对比
           <select
             aria-label="两日对比"
@@ -122,8 +124,8 @@ export function TrendScopeEditor({
             <option value="previous_session">与上一交易日对比</option>
             <option value="date">指定对照日期</option>
           </select>
-        </label>
-        {draft.compareMode === "date" && (
+        </label>}
+        {compareDates && draft.compareMode === "date" && (
           <label>
             对照日期
             <input

@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from kan.core.price_structure import calculate_structure
 from kan.core.returns import (
     rolling_max_drawdown,
     rolling_positive_segments,
@@ -31,6 +32,7 @@ from kan.core.swings import price_relation, scan_swings
 from kan.domain.market_study import (
     EVENT_FIELDS,
     SECONDARY_PARAMETERS,
+    STRUCTURE_FIELDS,
     MetricSpec,
     StudyBar,
     StudyBin,
@@ -121,6 +123,20 @@ FIELD_CATALOG: list[dict[str, object]] = [
         ("turnover_rate", "当日换手率", "%", False, "同一交易日 daily_basic 的换手率，按百分数表示"),
         ("turnover_sum_pct", "区间换手率合计", "%", True, "含当日的最近 N 个交易日换手率之和，须逐日具备有效行情和换手率"),
         ("turnover_mean_pct", "区间平均换手率", "%", True, "含当日的最近 N 个交易日换手率的算术平均，须逐日具备有效行情和换手率"),
+        ("amount_yi", "当日成交额", "亿元", False, "当日原始日线成交额，千元换算为亿元"),
+        ("amount_mean_yi", "日均成交额", "亿元", True, "最近 N 日成交额的算术平均，含当日"),
+        ("amount_peak_ratio", "成交额峰值比", "倍", True, "最近 N 日成交额最大值与中位数之比"),
+        ("volume_mean_ratio", "相邻区间均量比", "倍", True, "最近 N 日均量除以紧邻此前 M 日均量，两个窗口不重叠"),
+        ("amount_mean_ratio", "相邻区间均额比", "倍", True, "最近 N 日均额除以紧邻此前 M 日均额，两个窗口不重叠"),
+        ("up_down_volume_ratio", "涨跌日均量比", "倍", True, "最近 N 次收盘变化中上涨日均量除以下跌日均量，平盘不计，两组均须有样本"),
+        ("ma_gap_abs_pct", "均线绝对间距", "%", True, "N 日与 M 日均线之差的绝对值占 M 日均线的百分比"),
+        ("prior_high_gap_pct", "较此前最高价", "%", True, "当日收盘相对之前 N 日最高价的变化，最高价窗口不含当日"),
+        ("high_distance_pct", "较区间最高价", "%", True, "收盘相对含当日的最近 N 日最高价的变化"),
+        ("low_distance_pct", "较区间最低价", "%", True, "收盘相对含当日的最近 N 日最低价的变化"),
+        ("higher_high_days", "高点抬高天数", "天", True, "最近 N 次日线变化中最高价严格高于前日的天数"),
+        ("higher_low_days", "低点抬高天数", "天", True, "最近 N 次日线变化中最低价严格高于前日的天数"),
+        ("range_pct", "区间振幅", "%", True, "最近 N 日最高价与最低价之差占最低价的百分比"),
+        ("volatility_pct", "日收益波动率", "%", True, "最近 N 次收盘涨跌幅的样本标准差，未年化"),
         ("volume_ratio", "成交量相对前期", "倍", True, "当日成交量 / 此前 N 日平均成交量，不含当日"),
         ("turnover_max_pct", "最高换手率", "%", True, "最近 N 个交易日的普通换手率最大值"),
         ("free_turnover_rate", "当日自由流通换手率", "%", False, "同日 daily_basic 的 turnover_rate_f，不使用普通换手率填补"),
@@ -169,10 +185,12 @@ def resolve_study_members(universe: str, codes: list[str]) -> list[tuple[str, st
     return [(code, names.get(code, code)) for code in codes]
 
 
-def resolve_market_calendar(as_of: date | None = None) -> tuple[list[date], date]:
+def resolve_market_calendar(as_of: date | None = None, *, cache_only: bool = False) -> tuple[list[date], date]:
     from kan.core.trading_calendar import get_trade_dates, latest_trade_date
 
-    sessions = sorted(get_trade_dates())
+    sessions = sorted(get_trade_dates(cache_only=True) if cache_only else get_trade_dates())
+    if cache_only and not sessions:
+        raise ValueError("本机缺少有效交易日历，请启用同步或在数据页更新行情")
     if not sessions:
         raise ValueError("无法取得交易日历；请检查数据连接后重试，研究不会用自然日替代交易日")
     latest = latest_trade_date(datetime.now(ZoneInfo("Asia/Shanghai")))
@@ -297,7 +315,7 @@ def cached_history_reader(
             daily = panel.get(symbol)
         if stock is not None and not stock.empty:
             if daily is None:
-                return prepare_history(stock, sessions, through_cutoff=True)
+                return prepare_history(stock, sessions, through_cutoff=True).assign(amount=np.nan)
             # 同一截止复权基准下，保留完整且更长的逐股序列。较旧文件不能遮挡新截面。
             # 全局日期文件有缺口时，另一份完整序列也可单独使用，无需相互补行。
             if (stock.attrs.get("price_basis") == PRICE_BASIS
@@ -314,6 +332,7 @@ def cached_history_reader(
                     prices = daily.set_index("date").reindex(overlap)[_PRICE_COLUMNS]
                     if np.allclose(legacy.loc[overlap, _PRICE_COLUMNS].to_numpy(), prices.to_numpy(),
                                    rtol=1e-12, atol=0, equal_nan=True):
+                        legacy["amount"] = daily.set_index("date")["amount"]
                         return legacy
         if daily is not None:
             return prepare_history(daily, sessions, through_cutoff=True)
@@ -452,6 +471,9 @@ def calculate_metrics(frame: pd.DataFrame, fields: Iterable[MetricSpec], referen
             continue
         exact[key] = True
         if field == "change_pct":
+            continue
+        if field in STRUCTURE_FIELDS:
+            metrics[key] = calculate_structure(frame, field, window, spec[2] if len(spec) == 3 else None)
             continue
         if field in _MARKET_COLUMNS:
             column = _MARKET_COLUMNS[field]
@@ -820,7 +842,7 @@ def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.Dat
             saved = frame.reset_index(names="date")
             saved["symbol"], saved["name"] = symbol, name
             # 封存当次条件使用的同日原值，复核不读取后来更新的行情截面。
-            extras = sorted(_MARKET_SOURCES.intersection(saved.columns))
+            extras = sorted((_MARKET_SOURCES | {"amount"}).intersection(saved.columns))
             frozen.append(saved[["symbol", "name", "date", *_PRICE_COLUMNS, "volume", "_source", *extras]])
     coverage.historical_stock_days = coverage.total_symbols * coverage.calendar_days
     coverage.current_matches = len(matches)

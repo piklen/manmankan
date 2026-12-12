@@ -19,7 +19,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   api,
   type TrendSearchQuery,
-  type TrendSearchResult,
   type TrendSearchRow,
 } from "../api/client";
 import {
@@ -57,6 +56,7 @@ import {
   type ScreenerDraft,
 } from "../lib/screener";
 import { errorMessage, number } from "../lib/format";
+import { downloadJson } from "../lib/download";
 
 const storageKey = "manmankan.trend-screen";
 type PreviousScreen = {
@@ -80,16 +80,6 @@ async function readTrendResult(file: File) {
       "需要完整筛选结果或 --summary JSON，不能直接导入代码列表。",
     );
   return api.recheckTrend(value);
-}
-
-function downloadResult(result: TrendSearchResult) {
-  const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `trend-${result.as_of}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function remembered(): {
@@ -776,7 +766,7 @@ export function TrendScreenerPage() {
                     type="button"
                     className="small-link"
                     title="下载完整 JSON，含原始范围和全部命中，可交给 kan trend --from-result 复筛"
-                    onClick={() => downloadResult(result)}
+                    onClick={() => downloadJson(result, `trend-${result.as_of}.json`)}
                   >
                     <Download size={14} />
                     下载结果

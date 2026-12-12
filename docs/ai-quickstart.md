@@ -2,6 +2,20 @@
 
 先运行 `kan ai --format json` 获取本机实际注册的命令目录。裸 `kan` 与 `kan 600519` 会启动网页。查询时直接运行目录中的命令，用 `kan <命令> --help` 查参数，`kan schema --section commands --format json` 查结构化使用说明。
 
+## 让一次提问可以继续修改
+
+涉及先后顺序、行业比较、指数差值或事件后多个窗口时，用[研究程序](programs.md)。示例、校验、执行和复筛可以直接通过标准输入串联。
+
+```bash
+kan schema --section program --format json --compact
+kan program --example pullback --event "then(breakout, pullback, 5)" > study.json
+kan program study.json --check
+kan program study.json --counts-only
+kan program study.json --summary | kan trend --from-result - --show amount_yi,ma_gap_abs_pct:5:20 --summary
+```
+
+`--check` 只解析。运行后先看 `coverage.evaluated` 和各窗口的完整样本数。复筛直接沿用 `matched_codes`，不从截断的历史明细重建名单。反向也可以用 `kan program study.json --from-result previous.json` 研究上次趋势筛选的命中股。这个子集已经按上次条件筛过，研究原条件的发生频率时应保留最初的完整范围。
+
 ## 从单个指标开始
 
 先执行 `kan schema --section metrics --format json --compact` 或 MCP `kan_schema(section="metrics", compact=true)`。字段的 `window` 为真时填窗口，带 `secondary` 说明的字段还须填写第二参数。省略 `--compact` 可以读取完整定义。以下为语法示例，窗口与阈值均需按本次问题指定。
@@ -72,7 +86,7 @@ kan experiment request.json --open
 
 `kan discover` 的行业和成员字段 `relative_return_pp` 以原查询范围有效股票的窗口涨跌中位数为基准，单位为百分点。保存图中选取的行业时，提交原 `query`（将 `as_of` 固定为已查看日期）、顶层 `industry` 和所选行业的 `expected_fingerprint`。缩小查询范围会同时改变基准。
 
-> 本文对应 `main` 主线契约。`uv tool install manmankan` 安装 PyPI 稳定包；调用新入口前按 [README 的安装与主线说明](../README.md#安装与主线体验) 核对安装来源，再通过 `kan --version` 和 `kan ai` 发现实际能力。
+> 用 `uv tool install manmankan` 安装，用 `kan --version` 和 `kan ai` 发现实际能力。
 
 当前主线是观察群体现象、核对成员证据，再明确条件研究。先用 `kan discover --format json` 或 MCP `kan_discover` 获取完整范围的分布、行业剖面和同组变化；保留日期、窗口和各自分母。用户明确要求保留时，用 `kan observe` / MCP `kan_observe` 保存当时的事实与用户文字，之后显式复看同一批成员，不自动生成候选或判断。
 

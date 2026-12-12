@@ -20,7 +20,7 @@ from kan.domain.market_study import (
     StudySummary,
 )
 from kan.domain.workspace import Candidate, CandidateList
-from kan.service import focus_service, job_service, market_study
+from kan.service import focus_service, job_service, market_study, programs
 from kan.service.experiments import ExperimentRequest, ExperimentResult, run_experiment
 from kan.service.hold_service import build_hold_summary
 from kan.storage import positions, watchlist, workspace_db
@@ -59,9 +59,33 @@ def meta() -> ApiMeta:
         product_version=__version__,
         capabilities=[
             "market-discovery", "observations", "trend-search", "pattern-search", "market-studies", "frozen-evidence",
-            "personal-universe", "experiments", "stock-search", "watchlist", "typed-openapi",
+            "personal-universe", "experiments", "research-programs", "stock-search", "watchlist", "typed-openapi",
         ],
     )
+
+
+@router.get("/programs/examples")
+def program_examples() -> list[programs.ProgramExample]:
+    return programs.program_examples()
+
+
+@router.post("/programs/validate")
+def validate_program(payload: programs.ResearchProgram) -> programs.ResearchProgram:
+    return payload
+
+
+@router.post("/programs/run")
+def run_program(payload: programs.ProgramRequest) -> programs.ProgramResult:
+    try:
+        return programs.run_program(payload.program, sync=payload.sync)
+    except (RuntimeError, OSError) as exc:
+        from kan.infra.log import redact_text
+
+        raise HTTPException(status_code=400, detail={
+            "code": "program_failed", "message": redact_text(str(exc)), "hint": None,
+        }) from exc
+    except ValueError as exc:
+        _value_error(exc)
 
 
 @router.get("/experiments/prefill")

@@ -48,6 +48,10 @@ export type ExperimentVariantSummary = components["schemas"]["ExperimentVariantS
 export type StockMatch = components["schemas"]["StockMatch"];
 export type WatchlistItem = components["schemas"]["WatchlistItem"];
 export type ApiMeta = components["schemas"]["ApiMeta"];
+export type ResearchProgram = components["schemas"]["ResearchProgram"];
+export type ProgramResult = components["schemas"]["ProgramResult"];
+export type ProgramRow = ProgramResult["current"][number];
+export type ProgramExample = components["schemas"]["ProgramExample"];
 
 export class ApiError extends Error {
   constructor(
@@ -101,6 +105,11 @@ const body = (value: unknown) => JSON.stringify(value);
 const encode = encodeURIComponent;
 
 export const api = {
+  programExamples: () => request<ProgramExample[]>("/api/v1/programs/examples"),
+  validateProgram: (value: unknown) =>
+    request<ResearchProgram>("/api/v1/programs/validate", { method: "POST", body: body(value) }),
+  runProgram: (value: components["schemas"]["ProgramRequest"]) =>
+    request<ProgramResult>("/api/v1/programs/run", { method: "POST", body: body(value) }),
   experimentPrefill: () =>
     request<ExperimentRequest | null>("/api/v1/experiments/prefill"),
   validateExperiment: (value: unknown) =>

@@ -227,7 +227,7 @@ def test_schema_invalid_section_json_error_envelope() -> None:
     assert payload["ok"] is False
     assert payload["command"] == "schema"
     assert payload["error"]["code"] == "invalid_schema_section"
-    assert "all / commands / find / metrics / mcp / errors" in payload["error"]["hint"]
+    assert "all / commands / find / metrics / program / mcp / errors" in payload["error"]["hint"]
 
 
 def test_mcp_serve_lists_tools() -> None:

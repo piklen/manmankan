@@ -11,6 +11,9 @@ StudyField = Literal[
     "change_pct", "gap_pct", "body_pct", "return_pct", "position", "low_age",
     "up_days", "down_days", "bull_days", "bear_days", "joint_up_days",
     "previous_up_days", "previous_down_days", "rising_days", "falling_days",
+    "amount_yi", "amount_mean_yi", "amount_peak_ratio", "up_down_volume_ratio",
+    "prior_high_gap_pct", "high_distance_pct", "low_distance_pct", "higher_high_days",
+    "higher_low_days", "range_pct", "volatility_pct", "volume_mean_ratio", "amount_mean_ratio", "ma_gap_abs_pct",
     "volume_ratio", "shape_distance",
     "ma_close", "ma_spread_pct", "ma_change_pct", "positive_segments", "past_return_pct", "return_ex_top_pct",
     "turnover_max_pct", "free_turnover_rate", "free_turnover_mean_pct", "free_turnover_max_pct",
@@ -24,7 +27,15 @@ StudyField = Literal[
 
 MetricSpec = tuple[StudyField, int | None] | tuple[StudyField, int, int]
 EVENT_FIELDS = {"top_list_days", "hm_detail_days", "limit_up_touch_days"}
+STRUCTURE_FIELDS = {
+    "amount_yi", "amount_mean_yi", "amount_peak_ratio", "up_down_volume_ratio",
+    "prior_high_gap_pct", "high_distance_pct", "low_distance_pct", "higher_high_days",
+    "higher_low_days", "range_pct", "volatility_pct", "volume_mean_ratio", "amount_mean_ratio", "ma_gap_abs_pct",
+}
 SECONDARY_PARAMETERS = {
+    "volume_mean_ratio": "紧邻此前的对照天数，2–360",
+    "amount_mean_ratio": "紧邻此前的对照天数，2–360",
+    "ma_gap_abs_pct": "对照均线天数，2–360，与第一窗口不同",
     "ma_spread_pct": "对照均线天数，2–360，与第一窗口不同",
     "ma_change_pct": "均线回溯天数，1–360",
     "positive_segments": "相邻区间段数，2–60，总跨度不超过 1080 个交易日",
@@ -55,7 +66,9 @@ class StudyColumn(StudyModel):
 
     @model_validator(mode="after")
     def window_matches_field(self) -> StudyColumn:
-        needs_window = self.field in SECONDARY_PARAMETERS or self.field in {
+        needs_window = self.field in SECONDARY_PARAMETERS or (
+            self.field in STRUCTURE_FIELDS and self.field != "amount_yi"
+        ) or self.field in {
             "ma_close", "turnover_max_pct", "free_turnover_mean_pct", "free_turnover_max_pct",
             "top_list_days", "hm_detail_days", "limit_up_touch_days",
             "return_pct", "position", "low_age", "volume_ratio", "shape_distance",
@@ -76,7 +89,9 @@ class StudyColumn(StudyModel):
                 not 2 <= self.secondary <= 60 or self.window * self.secondary > 1080
             ):
                 raise ValueError(SECONDARY_PARAMETERS[self.field])
-            if self.field == "ma_spread_pct" and self.secondary in {1, self.window}:
+            if self.field in {"ma_spread_pct", "ma_gap_abs_pct"} and self.secondary in {1, self.window}:
+                raise ValueError(SECONDARY_PARAMETERS[self.field])
+            if self.field in {"volume_mean_ratio", "amount_mean_ratio"} and self.secondary < 2:
                 raise ValueError(SECONDARY_PARAMETERS[self.field])
             if self.field == "return_ex_top_pct" and self.secondary >= self.window:
                 raise ValueError(SECONDARY_PARAMETERS[self.field])
@@ -101,8 +116,10 @@ class StudyColumn(StudyModel):
         window, secondary = self.window, self.secondary
         if secondary is None:
             return f"{window}日{name}" if window else name
-        if self.field == "ma_spread_pct":
+        if self.field in {"ma_spread_pct", "ma_gap_abs_pct"}:
             return f"{window}日/{secondary}日{name}"
+        if self.field in {"volume_mean_ratio", "amount_mean_ratio"}:
+            return f"{window}日/此前{secondary}日{name}"
         if self.field == "positive_segments":
             return f"{window}日×{secondary}段{name}"
         if self.field == "return_ex_top_pct":
@@ -118,15 +135,18 @@ class StudyColumn(StudyModel):
         if self.field == "min_segment_return_pct":
             return 3 * window + 1
         if self.secondary is not None:
-            if self.field == "ma_spread_pct":
+            if self.field in {"ma_spread_pct", "ma_gap_abs_pct"}:
                 return max(window, self.secondary)
-            if self.field == "ma_change_pct":
+            if self.field in {"ma_change_pct", "volume_mean_ratio", "amount_mean_ratio"}:
                 return window + self.secondary
             if self.field == "past_return_pct":
                 return window + self.secondary + 1
             if self.field == "positive_segments":
                 return window * self.secondary + 1
         if self.field in {
+            "body_pct", "position", "low_age", "bull_count", "bear_count", "candle_balance",
+            "swing_structure", "swing_direction", "swing_count",
+            "amount_yi", "amount_mean_yi", "amount_peak_ratio", "high_distance_pct", "low_distance_pct", "range_pct",
             "ma_close", "ma_bias_pct", "market_cap_yi", "turnover_rate", "turnover_sum_pct", "turnover_mean_pct",
             "turnover_max_pct", "free_turnover_rate", "free_turnover_mean_pct", "free_turnover_max_pct",
             "top_list_days", "hm_detail_days", "limit_up_touch_days",

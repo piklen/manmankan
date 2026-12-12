@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.1.1.4"
+    "version": "0.1.2"
   },
   "paths": {
     "/api/v1/health": {
@@ -40,6 +40,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiMeta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/examples": {
+      "get": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Program Examples",
+        "operationId": "program_examples_api_v1_programs_examples_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProgramExample"
+                  },
+                  "type": "array",
+                  "title": "Response Program Examples Api V1 Programs Examples Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/validate": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Validate Program",
+        "operationId": "validate_program_api_v1_programs_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchProgram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchProgram"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/programs/run": {
+      "post": {
+        "tags": [
+          "v1"
+        ],
+        "summary": "Run Program",
+        "operationId": "run_program_api_v1_programs_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgramRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2983,6 +3090,169 @@
         ],
         "title": "DiscoveryTransition"
       },
+      "EventPath": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "pending",
+              "missing"
+            ],
+            "title": "Status"
+          },
+          "observed_days": {
+            "type": "integer",
+            "title": "Observed Days",
+            "description": "\u4e8b\u4ef6\u540e\u5230\u9996\u4e2a\u884c\u60c5\u7f3a\u53e3\u3001\u622a\u6b62\u65e5\u6216\u7a97\u53e3\u672b\u65e5\u7684\u8fde\u7eed\u6709\u6548\u4ea4\u6613\u65e5\u6570"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "missing_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Date"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathExtreme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "low": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathExtreme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathDrawdown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_below": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Days",
+            "description": "\u9996\u6b21\u6536\u76d8\u8dcc\u7834\u4e8b\u4ef6\u6536\u76d8\u81f3\u9996\u6b21\u6536\u76d8\u6536\u590d\u7684\u4ea4\u6613\u65e5\u95f4\u9694"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_known": {
+            "type": "boolean",
+            "title": "Repeat Known",
+            "description": "\u53ef\u786e\u8ba4\u9996\u6b21\u518d\u6b21\u6ee1\u8db3\u6761\u4ef6\u7684\u65e5\u671f\uff0c\u6216\u5b8c\u6574\u7a97\u53e3\u5185\u786e\u8ba4\u672a\u518d\u6ee1\u8db3"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "status",
+          "observed_days",
+          "repeat_known"
+        ],
+        "title": "EventPath"
+      },
       "ExperimentOutcome": {
         "properties": {
           "name": {
@@ -3813,6 +4083,390 @@
         ],
         "title": "ObservationSummary"
       },
+      "PathDrawdown": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u53d8\u5316\uff08%\uff09\uff0c\u6781\u503c\u70b9\u7528\u5f53\u65e5\u6700\u9ad8\u6216\u6700\u4f4e\u4ef7\uff0c\u5176\u4ed6\u70b9\u7528\u6536\u76d8\u4ef7"
+          },
+          "drawdown_pct": {
+            "type": "number",
+            "title": "Drawdown Pct",
+            "description": "\u76f8\u5bf9\u6b64\u524d\u6536\u76d8\u5cf0\u503c\u7684\u5b9e\u9645\u53d8\u5316\uff08%\uff09\uff0c\u4e3a\u8d1f\u6570"
+          },
+          "peak_day": {
+            "type": "integer",
+            "title": "Peak Day"
+          },
+          "peak_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Peak Date"
+          },
+          "peak_close": {
+            "type": "number",
+            "title": "Peak Close"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "date",
+          "close",
+          "return_pct",
+          "drawdown_pct",
+          "peak_day",
+          "peak_date",
+          "peak_close"
+        ],
+        "title": "PathDrawdown"
+      },
+      "PathExtreme": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u53d8\u5316\uff08%\uff09\uff0c\u6781\u503c\u70b9\u7528\u5f53\u65e5\u6700\u9ad8\u6216\u6700\u4f4e\u4ef7\uff0c\u5176\u4ed6\u70b9\u7528\u6536\u76d8\u4ef7"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "date",
+          "close",
+          "return_pct",
+          "price"
+        ],
+        "title": "PathExtreme"
+      },
+      "PathOptions": {
+        "properties": {
+          "windows": {
+            "items": {
+              "type": "integer",
+              "maximum": 120.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Windows",
+            "description": "\u89c2\u5bdf\u4e8b\u4ef6\u6536\u76d8\u540e\u7684 N \u4e2a\u5e02\u573a\u4ea4\u6613\u65e5\uff0c\u4e8b\u4ef6\u65e5\u4e3a\u7b2c 0 \u65e5"
+          },
+          "drawdown_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown Pct",
+            "description": "\u76f8\u5bf9\u542b\u4e8b\u4ef6\u65e5\u5728\u5185\u7684\u6536\u76d8\u5cf0\u503c\uff0c\u8f93\u5165\u6b63\u7684\u56de\u64a4\u5e45\u5ea6\uff08%\uff09"
+          },
+          "rise_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0a\u6da8\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          },
+          "fall_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fall Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u4e0b\u8dcc\u5e45\u5ea6\uff08%\uff09\uff0c\u586b\u6b63\u6570"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "windows"
+        ],
+        "title": "PathOptions"
+      },
+      "PathPoint": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct",
+            "description": "\u76f8\u5bf9\u4e8b\u4ef6\u6536\u76d8\u7684\u53d8\u5316\uff08%\uff09\uff0c\u6781\u503c\u70b9\u7528\u5f53\u65e5\u6700\u9ad8\u6216\u6700\u4f4e\u4ef7\uff0c\u5176\u4ed6\u70b9\u7528\u6536\u76d8\u4ef7"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "date",
+          "close",
+          "return_pct"
+        ],
+        "title": "PathPoint"
+      },
+      "PathRate": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "denominator": {
+            "type": "integer",
+            "title": "Denominator"
+          },
+          "ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio Pct"
+          },
+          "median_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days"
+          },
+          "mean_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "denominator",
+          "ratio_pct",
+          "median_days",
+          "mean_days"
+        ],
+        "title": "PathRate"
+      },
+      "PathSummary": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive"
+          },
+          "positive_ratio_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positive Ratio Pct"
+          },
+          "mean_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Return Pct"
+          },
+          "median_return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Return Pct"
+          },
+          "mean_high_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean High Pct"
+          },
+          "mean_low_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Low Pct"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathRate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_below": {
+            "$ref": "#/components/schemas/PathRate"
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/PathRate",
+            "description": "\u4ee5\u5b8c\u6574\u4e14\u66fe\u8dcc\u7834\u4e8b\u4ef6\u6536\u76d8\u7684\u6837\u672c\u4e3a\u5206\u6bcd\uff0c\u5929\u6570\u81ea\u9996\u6b21\u8dcc\u7834\u7b97\u8d77"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/PathRate",
+            "description": "\u4ee5\u5b8c\u6574\u4e14\u9996\u6b21\u91cd\u73b0\u53ef\u5224\u65ad\u7684\u6837\u672c\u4e3a\u5206\u6bcd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window",
+          "total",
+          "complete",
+          "pending",
+          "missing",
+          "positive",
+          "positive_ratio_pct",
+          "mean_return_pct",
+          "median_return_pct",
+          "mean_high_pct",
+          "mean_low_pct",
+          "drawdown",
+          "rise",
+          "fall",
+          "first_below",
+          "recovery",
+          "repeat"
+        ],
+        "title": "PathSummary"
+      },
       "PortfolioAccountResponse": {
         "properties": {
           "cash": {
@@ -4194,6 +4848,592 @@
         ],
         "title": "PositionCreateRequest"
       },
+      "ProgramCoverage": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "evaluated": {
+            "type": "integer",
+            "title": "Evaluated"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "excluded_st": {
+            "type": "integer",
+            "title": "Excluded St"
+          },
+          "historical_total": {
+            "type": "integer",
+            "title": "Historical Total"
+          },
+          "historical_evaluated": {
+            "type": "integer",
+            "title": "Historical Evaluated"
+          },
+          "historical_matched": {
+            "type": "integer",
+            "title": "Historical Matched"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "evaluated",
+          "matched",
+          "missing",
+          "excluded_st",
+          "historical_total",
+          "historical_evaluated",
+          "historical_matched",
+          "events"
+        ],
+        "title": "ProgramCoverage"
+      },
+      "ProgramExample": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "program": {
+            "$ref": "#/components/schemas/ProgramTemplate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "program"
+        ],
+        "title": "ProgramExample"
+      },
+      "ProgramRequest": {
+        "properties": {
+          "program": {
+            "$ref": "#/components/schemas/ResearchProgram"
+          },
+          "sync": {
+            "type": "boolean",
+            "title": "Sync",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "program"
+        ],
+        "title": "ProgramRequest"
+      },
+      "ProgramResult": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ProgramCoverage"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/PathSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "program": {
+            "$ref": "#/components/schemas/ResearchProgram"
+          },
+          "scope_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scope Codes"
+          },
+          "current": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramRow"
+            },
+            "type": "array",
+            "title": "Current"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ProgramRow"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "as_of",
+          "first_date",
+          "coverage",
+          "summaries",
+          "warnings",
+          "program",
+          "scope_codes",
+          "current",
+          "events",
+          "truncated"
+        ],
+        "title": "ProgramResult"
+      },
+      "ProgramRow": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          },
+          "peer_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Peer Counts"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/EventPath"
+            },
+            "type": "array",
+            "title": "Paths"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "symbol",
+          "name",
+          "industry",
+          "close",
+          "values",
+          "peer_counts",
+          "paths"
+        ],
+        "title": "ProgramRow"
+      },
+      "ProgramTemplate": {
+        "properties": {
+          "universe": {
+            "type": "string",
+            "enum": [
+              "all",
+              "personal",
+              "codes"
+            ],
+            "title": "Universe",
+            "default": "all"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Codes"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Industries"
+          },
+          "boards": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "chinext",
+                "star",
+                "bse"
+              ]
+            },
+            "type": "array",
+            "title": "Boards",
+            "description": "\u6309\u4ee3\u7801\u6bb5\u9650\u5b9a\u677f\u5757\uff0c\u591a\u4e2a\u677f\u5757\u53d6\u5e76\u96c6\uff0c\u7a7a\u6570\u7ec4\u4e0d\u9650\u3002main \u4e3b\u677f\uff0cchinext \u521b\u4e1a\u677f\uff0cstar \u79d1\u521b\u677f\uff0cbse \u5317\u4ea4\u6240"
+          },
+          "exclude_st": {
+            "type": "boolean",
+            "title": "Exclude St",
+            "description": "\u6309\u5f53\u524d\u4e0a\u5e02\u7b80\u79f0\u6392\u9664 ST\u3001*ST \u4e0e\u9000\u5e02\u6807\u8bb0",
+            "default": false
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "previous_session"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare To"
+          },
+          "swing_reversal_pct": {
+            "type": "number",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Swing Reversal Pct",
+            "default": 5
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "default": "\u65e5\u7ebf\u7814\u7a76\u7a0b\u5e8f"
+          },
+          "lookback_days": {
+            "type": "integer",
+            "maximum": 252.0,
+            "minimum": 1.0,
+            "title": "Lookback Days",
+            "description": "\u542b\u622a\u6b62\u65e5\u7684\u5e02\u573a\u4ea4\u6613\u65e5\u6570",
+            "default": 60
+          },
+          "sample_policy": {
+            "type": "string",
+            "enum": [
+              "first",
+              "every",
+              "non_overlapping"
+            ],
+            "title": "Sample Policy",
+            "default": "first"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StudyColumn"
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "title": "Metrics"
+          },
+          "rules": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "title": "Rules"
+          },
+          "event": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Event"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}\\.(SH|SZ|BJ)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail_limit": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Detail Limit",
+            "description": "\u6700\u591a\u8fd4\u56de\u591a\u5c11\u6761\u4e8b\u4ef6\u660e\u7ec6\uff0c\u6c47\u603b\u4f7f\u7528\u6240\u6709\u6837\u672c",
+            "default": 200
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "title": "ProgramTemplate",
+        "description": "\u6a21\u677f\u8f7d\u5165\u8ba1\u7b97\u6b65\u9aa4\uff0c\u4e8b\u4ef6\u7531\u4f7f\u7528\u8005\u660e\u786e\u586b\u5199\u3002"
+      },
+      "ResearchProgram": {
+        "properties": {
+          "universe": {
+            "type": "string",
+            "enum": [
+              "all",
+              "personal",
+              "codes"
+            ],
+            "title": "Universe",
+            "default": "all"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Codes"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Industries"
+          },
+          "boards": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "main",
+                "chinext",
+                "star",
+                "bse"
+              ]
+            },
+            "type": "array",
+            "title": "Boards",
+            "description": "\u6309\u4ee3\u7801\u6bb5\u9650\u5b9a\u677f\u5757\uff0c\u591a\u4e2a\u677f\u5757\u53d6\u5e76\u96c6\uff0c\u7a7a\u6570\u7ec4\u4e0d\u9650\u3002main \u4e3b\u677f\uff0cchinext \u521b\u4e1a\u677f\uff0cstar \u79d1\u521b\u677f\uff0cbse \u5317\u4ea4\u6240"
+          },
+          "exclude_st": {
+            "type": "boolean",
+            "title": "Exclude St",
+            "description": "\u6309\u5f53\u524d\u4e0a\u5e02\u7b80\u79f0\u6392\u9664 ST\u3001*ST \u4e0e\u9000\u5e02\u6807\u8bb0",
+            "default": false
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "previous_session"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compare To"
+          },
+          "swing_reversal_pct": {
+            "type": "number",
+            "exclusiveMaximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Swing Reversal Pct",
+            "default": 5
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "default": "\u65e5\u7ebf\u7814\u7a76\u7a0b\u5e8f"
+          },
+          "lookback_days": {
+            "type": "integer",
+            "maximum": 252.0,
+            "minimum": 1.0,
+            "title": "Lookback Days",
+            "description": "\u542b\u622a\u6b62\u65e5\u7684\u5e02\u573a\u4ea4\u6613\u65e5\u6570",
+            "default": 60
+          },
+          "sample_policy": {
+            "type": "string",
+            "enum": [
+              "first",
+              "every",
+              "non_overlapping"
+            ],
+            "title": "Sample Policy",
+            "default": "first"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StudyColumn"
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "title": "Metrics"
+          },
+          "rules": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "title": "Rules"
+          },
+          "event": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Event"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}\\.(SH|SZ|BJ)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "paths": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail_limit": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Detail Limit",
+            "description": "\u6700\u591a\u8fd4\u56de\u591a\u5c11\u6761\u4e8b\u4ef6\u660e\u7ec6\uff0c\u6c47\u603b\u4f7f\u7528\u6240\u6709\u6837\u672c",
+            "default": 200
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event"
+        ],
+        "title": "ResearchProgram"
+      },
       "SaveTrendSearchRequest": {
         "properties": {
           "title": {
@@ -4528,6 +5768,20 @@
               "previous_down_days",
               "rising_days",
               "falling_days",
+              "amount_yi",
+              "amount_mean_yi",
+              "amount_peak_ratio",
+              "up_down_volume_ratio",
+              "prior_high_gap_pct",
+              "high_distance_pct",
+              "low_distance_pct",
+              "higher_high_days",
+              "higher_low_days",
+              "range_pct",
+              "volatility_pct",
+              "volume_mean_ratio",
+              "amount_mean_ratio",
+              "ma_gap_abs_pct",
               "volume_ratio",
               "shape_distance",
               "ma_close",
@@ -4588,7 +5842,7 @@
               }
             ],
             "title": "Secondary",
-            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1ama_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
+            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1avolume_mean_ratio\uff08\u7d27\u90bb\u6b64\u524d\u7684\u5bf9\u7167\u5929\u6570\uff0c2\u2013360\uff09\u3001amount_mean_ratio\uff08\u7d27\u90bb\u6b64\u524d\u7684\u5bf9\u7167\u5929\u6570\uff0c2\u2013360\uff09\u3001ma_gap_abs_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
           }
         },
         "additionalProperties": false,
@@ -4619,6 +5873,20 @@
               "previous_down_days",
               "rising_days",
               "falling_days",
+              "amount_yi",
+              "amount_mean_yi",
+              "amount_peak_ratio",
+              "up_down_volume_ratio",
+              "prior_high_gap_pct",
+              "high_distance_pct",
+              "low_distance_pct",
+              "higher_high_days",
+              "higher_low_days",
+              "range_pct",
+              "volatility_pct",
+              "volume_mean_ratio",
+              "amount_mean_ratio",
+              "ma_gap_abs_pct",
               "volume_ratio",
               "shape_distance",
               "ma_close",
@@ -4679,7 +5947,7 @@
               }
             ],
             "title": "Secondary",
-            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1ama_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
+            "description": "\u7b2c\u4e8c\u53c2\u6570\u3002\u4ec5\u4ee5\u4e0b\u5b57\u6bb5\u5fc5\u586b\uff1avolume_mean_ratio\uff08\u7d27\u90bb\u6b64\u524d\u7684\u5bf9\u7167\u5929\u6570\uff0c2\u2013360\uff09\u3001amount_mean_ratio\uff08\u7d27\u90bb\u6b64\u524d\u7684\u5bf9\u7167\u5929\u6570\uff0c2\u2013360\uff09\u3001ma_gap_abs_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_spread_pct\uff08\u5bf9\u7167\u5747\u7ebf\u5929\u6570\uff0c2\u2013360\uff0c\u4e0e\u7b2c\u4e00\u7a97\u53e3\u4e0d\u540c\uff09\u3001ma_change_pct\uff08\u5747\u7ebf\u56de\u6eaf\u5929\u6570\uff0c1\u2013360\uff09\u3001positive_segments\uff08\u76f8\u90bb\u533a\u95f4\u6bb5\u6570\uff0c2\u201360\uff0c\u603b\u8de8\u5ea6\u4e0d\u8d85\u8fc7 1080 \u4e2a\u4ea4\u6613\u65e5\uff09\u3001past_return_pct\uff08\u533a\u95f4\u622a\u6b62\u65e5\u5411\u524d\u504f\u79fb\u7684\u4ea4\u6613\u65e5\u6570\uff0c1\u2013360\uff09\u3001return_ex_top_pct\uff08\u5254\u9664\u7684\u4ea4\u6613\u65e5\u6570\uff0c\u81f3\u5c11 1 \u4e14\u5c0f\u4e8e\u7a97\u53e3\uff09"
           },
           "operator": {
             "type": "string",

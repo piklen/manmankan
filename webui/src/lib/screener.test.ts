@@ -13,6 +13,30 @@ const base: TrendSearchQuery = {
   swing_reversal_pct: 5,
 };
 
+it("keeps all price and volume parameters distinct, with equal consecutive windows but distinct moving averages", () => {
+  const columns: NonNullable<TrendSearchQuery["columns"]> = [
+    { field: "amount_yi", window: null },
+    { field: "amount_mean_yi", window: 7 },
+    { field: "amount_peak_ratio", window: 7 },
+    { field: "up_down_volume_ratio", window: 7 },
+    { field: "prior_high_gap_pct", window: 7 },
+    { field: "high_distance_pct", window: 7 },
+    { field: "low_distance_pct", window: 7 },
+    { field: "higher_high_days", window: 7 },
+    { field: "higher_low_days", window: 7 },
+    { field: "range_pct", window: 7 },
+    { field: "volatility_pct", window: 7 },
+    { field: "volume_mean_ratio", window: 7, secondary: 7 },
+    { field: "amount_mean_ratio", window: 7, secondary: 21 },
+    { field: "ma_gap_abs_pct", window: 7, secondary: 21 },
+  ];
+  const draft = screenQueryToDraft({ ...base, columns });
+  expect(screenInputError(draft)).toBeNull();
+  expect(screenDraftToQuery(draft).columns).toEqual(columns);
+  expect(windowError("volume_mean_ratio", {window:"7", secondary:"1"})).toBeTruthy();
+  expect(windowError("ma_gap_abs_pct", {window:"7", secondary:"7"})).toBeTruthy();
+});
+
 it("preserves both parameters in a 32-rule screen, including columns with independent lookbacks", () => {
   const dual = [
     { field: "ma_spread_pct", window: 5, secondary: 10 },

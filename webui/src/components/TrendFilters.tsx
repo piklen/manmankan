@@ -5,12 +5,13 @@ import {
   Columns2,
   Filter,
   Plus,
+  Workflow,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   api,
   type StudyCondition,
@@ -178,6 +179,10 @@ export function TrendFilters({
     <section className="screener-editor" aria-label="筛选条件">
       <div className="trend-heading">
         <h1>趋势筛选</h1>
+        <Link className="button button--secondary program-launch" to="/studies/program">
+          <Workflow size={16} />
+          研究程序
+        </Link>
         <input
           hidden
           ref={file}

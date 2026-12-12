@@ -153,6 +153,8 @@ def _adjust_prices(prices, factors, base):
 def adjust_history(raw: pd.DataFrame, as_of: str) -> pd.DataFrame:
     """保留 raw_* 和 adj_factor，让同一份输入可独立复核。"""
     df = raw.copy()
+    if "amount" not in df:
+        df["amount"] = np.nan
     df["symbol"] = df["ts_code"].str.split(".").str[0]
     df["date"] = df["trade_date"].astype(str)
     quote_rows = df[["open", "high", "low", "close", "vol", "amount"]].notna().any(axis=1)
@@ -181,7 +183,7 @@ class CachedDailyHistory:
         self.cutoff = sessions[-1]
         self.indices = pd.Index(symbols)
         self.days = np.asarray(sessions, dtype=object)
-        self.columns = ["open", "high", "low", "close", "volume"]
+        self.columns = ["open", "high", "low", "close", "volume", "amount"]
         self.values: np.ndarray | None = None
         self.has_quote: np.ndarray | None = None
         self.loaded = np.zeros(len(sessions), dtype=bool)
@@ -194,7 +196,7 @@ class CachedDailyHistory:
         self.values = np.full((len(symbols), len(paths), len(self.columns)), np.nan)
         self.has_quote = np.zeros((len(symbols), len(paths)), dtype=bool)
         base = np.full(len(symbols), np.nan)
-        fields = ["ts_code", "trade_date", "open", "high", "low", "close", "vol", "adj_factor"]
+        fields = ["ts_code", "trade_date", "open", "high", "low", "close", "vol", "amount", "adj_factor"]
         # 截止日先读，获得该日因子分母（可以只有因子、没有成交），以后每个日期只读一次。
         filters = None
         if len(symbols) == 1:
@@ -203,7 +205,12 @@ class CachedDailyHistory:
         for idx in reversed(range(len(paths))):
             td = self.days[idx].strftime("%Y%m%d")
             try:
-                daily = pd.read_parquet(paths[idx], columns=fields, filters=filters)
+                # 旧截面可能没有 amount，不为探测可选列重复读取同一天。
+                daily = pd.read_parquet(paths[idx], filters=filters)
+                if "amount" not in daily:
+                    daily["amount"] = np.nan
+                if missing := set(fields).difference(daily.columns):
+                    raise ValueError(f"缺少字段 {sorted(missing)}")
             except (OSError, ValueError, TypeError) as exc:
                 raise ValueError(f"本地原始日线截面 {td} 无法读取或缺少必要字段，请核对并修复该日期的行情文件") from exc
             codes = daily["ts_code"].str.slice(0, 6)
@@ -212,7 +219,9 @@ class CachedDailyHistory:
             indices = self.indices.get_indexer(codes)
             keep = indices >= 0
             target = indices[keep]
-            quotes = daily.loc[keep, fields[2:]].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+            quotes = daily.loc[keep, fields[2:]].apply(pd.to_numeric, errors="coerce").to_numpy(
+                dtype=float, na_value=np.nan,
+            )
             factor = quotes[:, -1]
             if self.days[idx] == self.cutoff:
                 base[target] = factor
@@ -221,7 +230,8 @@ class CachedDailyHistory:
             self.values[target[valid], idx, :4] = _adjust_prices(
                 quotes[valid, :4], factor[valid, None], base[target[valid], None],
             )
-            self.values[target, idx, 4] = quotes[:, 4]
+            # 成交量和成交额均保留日线原始值（手、千元），不随复权因子调整。
+            self.values[target, idx, 4:] = quotes[:, 4:6]
 
     def get(self, symbol: str) -> pd.DataFrame | None:
         if self.values is None or self.has_quote is None:

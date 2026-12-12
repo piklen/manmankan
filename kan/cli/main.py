@@ -22,7 +22,7 @@ def cli_main() -> None:
         args = _sys.argv[1:]
         if (
             not is_web_shortcut(args)
-            and args[0] not in ("web", "ai", "experiment", "schema", "examples", "help", "-v", "--version")
+            and args[0] not in ("web", "ai", "experiment", "program", "schema", "examples", "help", "-v", "--version")
             and not {"--help", "-h"}.intersection(args)
         ):
             from kan.cli.atexit import _check_updates_atexit
