@@ -16,7 +16,7 @@ from kan.core.find_registry import (
 from kan.storage.export import FIND_SCHEMA_VERSION, HOLD_SCHEMA_VERSION, md_table
 
 SCHEMA_DISCOVERY_VERSION = 1
-VALID_SCHEMA_SECTIONS = ("all", "commands", "find", "mcp", "errors")
+VALID_SCHEMA_SECTIONS = ("all", "commands", "find", "metrics", "mcp", "errors")
 
 
 def build_schema_payload(*, section: str = "all", compact: bool = False) -> dict[str, Any]:
@@ -38,6 +38,26 @@ def build_schema_payload(*, section: str = "all", compact: bool = False) -> dict
         payload["commands"] = _command_schemas(compact=compact)
     if normalized in ("all", "find"):
         payload["find"] = _find_schema(compact=compact)
+    if normalized in ("all", "metrics"):
+        from kan.service.market_study import FIELD_CATALOG
+
+        payload["metrics"] = {
+            "show": "field[:window[:secondary]]",
+            "where": "field[:window[:secondary]]:operator:value",
+            "operators": ["gt", "gte", "lt", "lte", "eq"],
+            "max_window": 360,
+            "max_conditions": 32,
+            "max_columns": 32,
+            "fields": [
+                {k: v for k, v in item.items() if not compact or k != "definition"}
+                for item in FIELD_CATALOG
+            ],
+            "notes": [
+                "字段的 window 为 true 时必填窗口，有 secondary 说明时必填第二参数。",
+                "单组筛选中 columns 只展示，conditions 参与筛选。形态距离须使用单组和参照。",
+                "有记录按交易日去重，缺资料为未知，零条记录不能证明没有相关交易。",
+            ],
+        }
     if normalized in ("all", "mcp"):
         payload["mcp"] = _mcp_schema(compact=compact)
     if normalized in ("all", "errors"):
@@ -132,11 +152,13 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
                 "kan trend --universe all --board main,chinext --up-days 2 --show turnover_rate --counts-only",
                 "kan trend --universe all --board main,chinext --up-days 2 --show turnover_rate --summary",
                 "kan trend --from-result result.json --where market_cap_yi:gt:100 --show turnover_sum_pct:5 --summary",
+                "kan trend --codes 000001 --show ma_spread_pct:5:20,positive_segments:5:4 --summary",
                 "kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json",
                 "kan trend --codes 600519 --where return_pct:20:gt:0 --where return_pct:60:gt:0 --sync",
                 "kan trend --universe all --down-days 5 --compare-to previous_session --format json",
             ],
             "notes": [
+                "Use kan schema --section metrics --format json for field names, units, windows and secondary parameters.",
                 "--show adds display columns and keeps nulls. Only --where or other conditions filter rows.",
                 "--up-days 2 --comparison lte means 1–2 days. --where up_days:lte:2 and MCP conditions include zero.",
                 "--from-result reads a full or summary trend JSON file (or - for stdin). Reuses matched codes only, not filters or dates.",
@@ -456,6 +478,15 @@ def _error_schema(*, compact: bool) -> dict[str, Any]:
     return payload
 
 
+def _metric_rows(metrics: dict[str, Any]) -> list[list[str]]:
+    return [
+        [item["field"], item["label"], item["unit"] or "—",
+         f'{item["min_window"]}–{metrics["max_window"]} 日' if item["window"] else "—",
+         item.get("secondary", "—")]
+        for item in metrics["fields"]
+    ]
+
+
 def render_schema_markdown(payload: dict[str, Any]) -> str:
     """Render schema discovery as compact markdown."""
     lines = [
@@ -486,6 +517,10 @@ def render_schema_markdown(payload: dict[str, Any]) -> str:
             f"- presets: {', '.join(f'`{k}`' for k in find['field_presets'])}",
             "",
         ])
+    if metrics := payload.get("metrics"):
+        lines.extend(["## 日线指标", "", md_table(
+            ["字段", "名称", "单位", "窗口", "第二参数"], _metric_rows(metrics),
+        ), ""])
     if mcp := payload.get("mcp"):
         rows = [
             [f"`{tool['name']}`", str(tool["description"])]
@@ -526,6 +561,10 @@ def render_schema_terminal(payload: dict[str, Any]) -> str:
             f"  presets: {', '.join(find['field_presets'])}",
             "",
         ])
+    if metrics := payload.get("metrics"):
+        lines.append("字段 · 名称 · 单位 · 窗口 · 第二参数")
+        lines.extend("  " + " · ".join(row) for row in _metric_rows(metrics))
+        lines.append("")
     if mcp := payload.get("mcp"):
         lines.append("MCP tools:")
         for tool in mcp["tools"]:

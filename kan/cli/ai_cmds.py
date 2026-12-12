@@ -83,6 +83,11 @@ _EXAMPLES = [
         "低上下文查看 CLI JSON、find DSL、MCP tools 和错误 envelope 契约。",
     ),
     (
+        "多参数指标取值",
+        "kan trend --codes 000001 --show ma_spread_pct:5:20,positive_segments:5:4 --summary",
+        "用 kan schema --section metrics --format json 查询指标和第二参数。只展示数值时不加筛选阈值。",
+    ),
+    (
         "对照多组明确条件",
         "kan experiment request.json --counts-only",
         "用 kan experiment --schema 查看请求结构。大范围先看覆盖和命中数，改用 --summary 取得各组命中代码，去掉两项查看逐股证据。",
@@ -363,7 +368,7 @@ def schema(
     ] = export.OutputFormat.terminal,
     section: Annotated[
         str,
-        typer.Option("--section", help="只输出局部 schema：all / commands / find / mcp / errors"),
+        typer.Option("--section", help="只输出局部 schema：all / commands / find / metrics / mcp / errors"),
     ] = "all",
     compact: Annotated[
         bool,

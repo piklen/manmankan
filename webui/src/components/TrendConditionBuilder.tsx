@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { MetricWindows } from "./MetricWindows";
 import type { StudyCondition } from "../api/client";
 import {
   ENUM_VALUES,
@@ -71,25 +72,13 @@ export function TrendConditionBuilder({
         >
           <X size={17} />
         </button>
-        {meta.window && (
-          <label className="trend-window">
-            {item.field === "min_segment_return_pct" ? "每段" : "最近"}
-            <span className="input-unit">
-              <input
-                aria-label={`${label} 观察窗口`}
-                type="number"
-                min={item.field === "return_ex_top2_pct" ? 3 : 2}
-                max="360"
-                value={item.window}
-                placeholder="天数"
-                onChange={(event) =>
-                  update(item.id, { window: event.target.value })
-                }
-              />
-              <span>交易日</span>
-            </span>
-          </label>
-        )}
+        <MetricWindows
+          field={item.field}
+          draft={item}
+          label={label}
+          mode="screen"
+          onChange={(patch) => update(item.id, patch)}
+        />
         {enumerated ? (
           <select
             aria-label={`${label} 波段状态`}

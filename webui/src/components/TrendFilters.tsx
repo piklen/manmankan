@@ -25,7 +25,8 @@ import {
   type ColumnDraft,
   type ScreenerDraft,
 } from "../lib/screener";
-import { FIELDS, SWING_FIELDS } from "../lib/study";
+import { FIELDS, MAX_METRICS, SWING_FIELDS } from "../lib/study";
+import { MetricWindows } from "./MetricWindows";
 import { Button, Notice } from "./ui";
 import { SwingSettings } from "./SwingSettings";
 import { TrendConditionBuilder } from "./TrendConditionBuilder";
@@ -45,7 +46,7 @@ function DisplayColumns({
       <select
         aria-label="添加展示列"
         value=""
-        disabled={columns.length >= 12}
+        disabled={columns.length >= MAX_METRICS}
         onChange={(event) => {
           const field = event.target.value as ColumnDraft["field"];
           onChange([...columns, { field, window: "" }]);
@@ -74,30 +75,20 @@ function DisplayColumns({
         const meta = FIELDS[column.field];
         return (
           <div key={`${column.field}-${index}`}>
-            {meta.window && (
-              <>
-                {column.field === "min_segment_return_pct" && "每段"}
-                <input
-                  aria-label={`展示列 ${index + 1} 观察窗口`}
-                  type="number"
-                  min={column.field === "return_ex_top2_pct" ? 3 : 2}
-                  max={360}
-                  placeholder="天数"
-                  value={column.window}
-                  onChange={(event) =>
-                    onChange(
-                      columns.map((item, i) =>
-                        i === index
-                          ? { ...item, window: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                />
-                日
-              </>
-            )}
-            {meta.label}
+            <strong>{meta.label}</strong>
+            <MetricWindows
+              field={column.field}
+              draft={column}
+              mode="column"
+              label={`展示列 ${index + 1}`}
+              onChange={(patch) =>
+                onChange(
+                  columns.map((item, i) =>
+                    i === index ? { ...item, ...patch } : item,
+                  ),
+                )
+              }
+            />
             <button
               type="button"
               className="icon-button"
@@ -393,7 +384,7 @@ export function TrendFilters({
                 <Button
                   variant="secondary"
                   type="button"
-                  disabled={count >= 12}
+                  disabled={count >= MAX_METRICS}
                   onClick={() => setAdding(true)}
                 >
                   <Plus size={16} />

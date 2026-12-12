@@ -13,7 +13,7 @@ import { SwingEvidencePanel } from "./SwingEvidence";
 import { ConditionChanges } from "./TrendComparison";
 import { StudyChart, ShapeOverlay } from "./StudyChart";
 import { Button, Loading, Notice } from "./ui";
-import { conditionLabel, fieldValue, OP_SYMBOLS } from "../lib/study";
+import { conditionLabel, fieldValue, metricKey, OP_SYMBOLS } from "../lib/study";
 import { errorMessage, number, percent } from "../lib/format";
 
 export function segmentLabel(row: TrendSearchRow) {
@@ -290,6 +290,23 @@ export function TrendStockDetail({
               <p className="field-hint">当前是无条件浏览，尚未设置筛选规则。</p>
             )}
           </section>
+          {Boolean(query.columns?.length) && (
+            <section className="trend-checks" aria-label="展示列数值">
+              <h3>展示列 <small>不参与筛选</small></h3>
+              {query.columns?.map((column) => {
+                const key = metricKey(column);
+                return (
+                  <div key={key}>
+                    <span>{conditionLabel(column)}</span>
+                    <strong>
+                      {actual.lower_bounds.includes(key) && "≥ "}
+                      {fieldValue(column.field, actual.values[key])}
+                    </strong>
+                  </div>
+                );
+              })}
+            </section>
+          )}
           <section className="trend-position">
             <h3>
               多周期位置 <small>收盘价在区间高低点之间的位置</small>

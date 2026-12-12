@@ -33,6 +33,7 @@ from kan.service.experiments import (
     run_experiment,
     summarize_experiment,
 )
+from kan.service.schema_service import VALID_SCHEMA_SECTIONS
 from kan.service.trend_search import TrendSearchQuery, TrendSearchResult, search_trends
 from kan.service.trend_summary import TrendCounts, TrendSummary, summarize_trends
 
@@ -388,7 +389,7 @@ TOOLS = {
     ),
     "kan_trend": ToolSpec(
         name="kan_trend",
-        description="按用户条件筛选日线。boards 限定板块，conditions 逐条按字面比较（up_days lte 2 包含 0 天）。columns 仅展示市值、换手等指标，缺值不剔除。compare_to 核对跨日变化。大范围先用 counts_only=true 看计数，改用 summary=true 获取连续段、指标和 matched_codes。复筛把 matched_codes 作为 codes 传入，空名单不执行。仅 sync=true 时补数。",
+        description="按用户条件筛选日线。可用 kan_schema(section=metrics) 查询字段、窗口与第二参数。boards 限定板块，conditions 逐条按字面比较（up_days lte 2 包含 0 天）。columns 仅展示市值、换手等指标，缺值不剔除。compare_to 核对跨日变化。大范围先用 counts_only=true 看计数，改用 summary=true 获取连续段、指标和 matched_codes。复筛把 matched_codes 作为 codes 传入，空名单不执行。仅 sync=true 时补数。",
         input_schema=_TrendToolInput.model_json_schema(),
         handler=_kan_trend,
         output_schema={
@@ -541,13 +542,13 @@ TOOLS = {
     ),
     "kan_schema": ToolSpec(
         name="kan_schema",
-        description="Discover CLI JSON contracts, find DSL, MCP tools, and error envelopes.",
+        description="读取接口契约。section=metrics 查询日线指标、单位、窗口和第二参数。find 查询财务等筛选字段。",
         input_schema={
             "type": "object",
             "properties": {
                 "section": {
                     "type": "string",
-                    "enum": ["all", "commands", "find", "mcp", "errors"],
+                    "enum": list(VALID_SCHEMA_SECTIONS),
                 },
                 "compact": {"type": "boolean"},
                 "format": {"type": "string", "enum": ["json", "md"]},

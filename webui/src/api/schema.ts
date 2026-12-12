@@ -1488,9 +1488,17 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
-            /** Window */
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            /**
+             * Window
+             * @description 区间为 2–360 日。龙虎榜、游资明细、触及涨停天数允许 1 日
+             */
             window?: number | null;
+            /**
+             * Secondary
+             * @description 第二参数。仅以下字段必填：ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
+             */
+            secondary?: number | null;
         };
         /** StudyCondition */
         StudyCondition: {
@@ -1498,9 +1506,17 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
-            /** Window */
+            field: "change_pct" | "gap_pct" | "body_pct" | "return_pct" | "position" | "low_age" | "up_days" | "down_days" | "bull_days" | "bear_days" | "joint_up_days" | "previous_up_days" | "previous_down_days" | "rising_days" | "falling_days" | "volume_ratio" | "shape_distance" | "ma_close" | "ma_spread_pct" | "ma_change_pct" | "positive_segments" | "past_return_pct" | "return_ex_top_pct" | "turnover_max_pct" | "free_turnover_rate" | "free_turnover_mean_pct" | "free_turnover_max_pct" | "top_list_days" | "hm_detail_days" | "limit_up_touch_days" | "market_cap_yi" | "turnover_rate" | "turnover_sum_pct" | "turnover_mean_pct" | "min_segment_return_pct" | "ma_bias_pct" | "return_ex_top2_pct" | "max_drawdown_pct" | "bull_count" | "bear_count" | "candle_balance" | "trend_slope" | "trend_efficiency" | "swing_structure" | "swing_direction" | "swing_count";
+            /**
+             * Window
+             * @description 区间为 2–360 日。龙虎榜、游资明细、触及涨停天数允许 1 日
+             */
             window?: number | null;
+            /**
+             * Secondary
+             * @description 第二参数。仅以下字段必填：ma_spread_pct（对照均线天数，2–360，与第一窗口不同）、ma_change_pct（均线回溯天数，1–360）、positive_segments（相邻区间段数，2–60，总跨度不超过 1080 个交易日）、past_return_pct（区间截止日向前偏移的交易日数，1–360）、return_ex_top_pct（剔除的交易日数，至少 1 且小于窗口）
+             */
+            secondary?: number | null;
             /**
              * Operator
              * @enum {string}

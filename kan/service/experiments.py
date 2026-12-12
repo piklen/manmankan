@@ -13,7 +13,7 @@ from kan.service import trend_search as trend
 
 class ExperimentVariant(StudyModel):
     name: str = Field(min_length=1, max_length=80)
-    conditions: list[StudyCondition] = Field(min_length=1, max_length=12)
+    conditions: list[StudyCondition] = Field(min_length=1, max_length=32)
 
     @model_validator(mode="after")
     def validate_conditions(self) -> ExperimentVariant:
@@ -143,7 +143,7 @@ def run_experiment(request: ExperimentRequest) -> ExperimentResult:
                 conditions.append(item)
             group.append(seen[key])
         indexes.append(group)
-    fields = list(dict.fromkeys((item.field, item.window) for item in conditions))
+    fields = list(dict.fromkeys(item.spec for item in conditions))
     read = trend._trend_reader(codes, sessions, conditions, compared_at)
     cutoffs: Counter[date] = Counter()
     rows, union, intersection = [], [], []

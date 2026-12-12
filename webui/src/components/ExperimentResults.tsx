@@ -11,9 +11,17 @@ import type {
   ExperimentOutcome,
   ExperimentResult,
   ExperimentRow,
+  ExperimentVariant,
+  StudyCondition,
   TrendComparisonSnapshot,
 } from "../api/client";
-import { conditionText, fieldValue } from "../lib/study";
+import {
+  conditionLabel,
+  conditionText,
+  fieldValue,
+  metricKey,
+  OP_SYMBOLS,
+} from "../lib/study";
 import { number } from "../lib/format";
 import { Button, Empty, Notice } from "./ui";
 
@@ -32,6 +40,87 @@ const outcomeLabel = (outcome: ExperimentOutcome) =>
       : outcome.near_miss
         ? "差一项"
         : "未命中";
+
+function ConditionDifferences({ groups }: { groups: ExperimentVariant[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (groups.length < 2) return null;
+  const rows = new Map<
+    string,
+    { condition: StudyCondition; values: Set<number>[] }
+  >();
+  groups.forEach((group, index) => {
+    for (const condition of group.conditions) {
+      // 同一指标可有上下界或多组窗口。逐个比较，不能按指标名称覆盖前一条。
+      const key = `${metricKey(condition)}.${condition.operator}`;
+      const row = rows.get(key) ?? {
+        condition,
+        values: groups.map(() => new Set<number>()),
+      };
+      row.values[index]!.add(condition.value);
+      rows.set(key, row);
+    }
+  });
+  const differences = [...rows.entries()].filter(([, { values }]) => {
+    for (const value of values[0]!)
+      if (values.every((group) => group.has(value)))
+        for (const group of values) group.delete(value);
+    return values.some((group) => group.size);
+  });
+  if (!differences.length) return null;
+  const visible = expanded ? differences : differences.slice(0, 6);
+  return (
+    <div className="condition-differences">
+      <div className="table-scroll">
+        <table
+          aria-label="条件差异"
+          style={{ minWidth: 120 + 92 * groups.length }}
+        >
+          <thead>
+            <tr>
+              <th scope="col">差异项 · {differences.length}</th>
+              {groups.map(({ name }) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map(([key, { condition, values }]) => (
+              <tr key={key}>
+                <th scope="row">{conditionLabel(condition)}</th>
+                {values.map((cell, index) => (
+                  <td key={index}>
+                    {cell.size ? (
+                      [...cell]
+                        .map(
+                          (value) =>
+                            `${OP_SYMBOLS[condition.operator]} ${fieldValue(condition.field, value, value)}`,
+                        )
+                        .join("、")
+                    ) : (
+                      <span title="该组无此差异项">—</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {differences.length > 6 && (
+        <button
+          type="button"
+          className="small-link"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "收起差异" : `展开其余 ${differences.length - 6} 项差异`}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Evidence({
   snapshot,
@@ -173,81 +262,108 @@ export function ExperimentResults({
       {!hasScope && (
         <Notice>当前范围没有股票。请核对股票池、行业和排除项。</Notice>
       )}
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>条件组</th>
-              <th>命中 / 可核对</th>
-              <th>差一项</th>
-              <th>资料不足</th>
-              {result.compared_at && (
-                <>
-                  <th>新出现</th>
-                  <th>持续</th>
-                  <th>退出</th>
-                  <th>无法比较</th>
-                </>
-              )}
-              <th>核对条件</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.variants.map((variant, i) => {
-              const conditions = result.query.variants[i]!.conditions;
-              return (
-                <tr key={variant.name}>
-                  <td>
-                    <strong>{variant.name}</strong>
-                    <small>{conditions.map(conditionText).join(" 且 ")}</small>
-                  </td>
-                  <td>
-                    {variant.coverage.matched} / {variant.coverage.evaluated}
-                  </td>
-                  <td>{variant.near_miss}</td>
-                  <td>{variant.coverage.missing}</td>
-                  {variant.comparison && (
-                    <>
-                      <td>{variant.comparison.entered}</td>
-                      <td>{variant.comparison.continued}</td>
-                      <td>{variant.comparison.exited}</td>
-                      <td>{variant.comparison.uncertain}</td>
-                    </>
-                  )}
-                  <td>
-                    {hasScope && (
-                      <Link
-                        to="/studies/new"
-                        state={{
-                          query: {
-                            title: variant.name,
-                            universe: "codes",
-                            codes: result.scope_codes,
-                            as_of: result.as_of,
-                            conditions,
-                            reference: null,
-                            swing_reversal_pct: result.query.swing_reversal_pct,
-                            lookback_days: 120,
-                            forward_days: 5,
-                            sample_policy: "first",
-                          },
-                        }}
-                      >
-                        核对历史
-                      </Link>
+      <div
+        className={
+          groupCount <= 3 && !result.compared_at
+            ? "experiment-overview paired"
+            : "experiment-overview"
+        }
+      >
+        <ConditionDifferences groups={result.query.variants} />
+        <div className="table-scroll">
+          <table className="experiment-summary" aria-label="各组命中概况">
+            <thead>
+              <tr>
+                <th>条件组</th>
+                <th>命中 / 可核对</th>
+                <th>差一项</th>
+                <th>资料不足</th>
+                {result.compared_at && (
+                  <>
+                    <th>新出现</th>
+                    <th>持续</th>
+                    <th>退出</th>
+                    <th>无法比较</th>
+                  </>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {result.variants.map((variant, i) => {
+                const conditions = result.query.variants[i]!.conditions;
+                return (
+                  <tr key={variant.name}>
+                    <td>
+                      <div className="experiment-group">
+                        <strong>{variant.name}</strong>
+                        {hasScope && (
+                          <Link
+                            to="/studies/new"
+                            state={{
+                              query: {
+                                title: variant.name,
+                                universe: "codes",
+                                codes: result.scope_codes,
+                                as_of: result.as_of,
+                                conditions,
+                                reference: null,
+                                swing_reversal_pct:
+                                  result.query.swing_reversal_pct,
+                                lookback_days: 120,
+                                forward_days: 5,
+                                sample_policy: "first",
+                              },
+                            }}
+                          >
+                            核对历史
+                          </Link>
+                        )}
+                      </div>
+                      {conditions.length > 2 ? (
+                        <details className="group-rules">
+                          <summary>全部 {conditions.length} 项条件</summary>
+                          <ol>
+                            {conditions.map((condition, index) => (
+                              <li key={index}>{conditionText(condition)}</li>
+                            ))}
+                          </ol>
+                        </details>
+                      ) : (
+                        <small>
+                          {conditions.map(conditionText).join(" 且 ")}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      <strong>{variant.coverage.matched}</strong> /{" "}
+                      {variant.coverage.evaluated}
+                    </td>
+                    <td>{variant.near_miss}</td>
+                    <td>{variant.coverage.missing}</td>
+                    {variant.comparison && (
+                      <>
+                        <td>{variant.comparison.entered}</td>
+                        <td>{variant.comparison.continued}</td>
+                        <td>{variant.comparison.exited}</td>
+                        <td>{variant.comparison.uncertain}</td>
+                      </>
                     )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p>
-        差一项指该组至少有两个条件、每项均可核对且只有一项未通过。历史核对按本次完整范围研究价格。
-        {result.query.exclude_st && "不核验历史 ST 身份。"}
-        点击下表的结果，查看每项的实际值。
-      </p>
+      <details className="experiment-notes">
+        <summary>统计口径与历史范围</summary>
+        <p>
+          {groupCount > 1 &&
+            "差异项仅列出各组不同的条件和阈值，横线表示该组没有对应的差异项。"}
+          差一项指该组至少有两个条件、每项均可核对且只有一项未通过。核对历史使用本次完整范围。
+          {result.query.exclude_st && "不核验历史 ST 身份。"}
+        </p>
+      </details>
       <div className="experiment-tabs" role="group" aria-label="结果分组">
         {filters.map(({ label, check }, i) => (
           <button

@@ -1,9 +1,14 @@
 import type { StudyCondition, StudyQuery } from "../api/client";
 import { number } from "./format";
 
+export const MAX_METRICS = 32;
+type Metric = Pick<StudyCondition, "field" | "window" | "secondary">;
+export type MetricDraft = { window: string; secondary?: string };
+type Secondary = { primary: string; label: string; unit: "日" | "段"; min: number; max: number };
+
 export const FIELDS: Record<
   StudyCondition["field"],
-  { label: string; unit: string; window?: boolean; detail: string }
+  { label: string; unit: string; window?: boolean; detail: string; secondary?: Secondary }
 > = {
   shape_distance: {
     label: "与参照形态的距离",
@@ -39,6 +44,35 @@ export const FIELDS: Record<
   ma_bias_pct: {
     label: "收盘偏离均线", unit: "%", window: true,
     detail: "收盘价相对窗口内平均收盘价的百分比，正值表示收盘在均线上方",
+  },
+  ma_close: {
+    label: "收盘均线", unit: "元", window: true,
+    detail: "截至当日，指定窗口内收盘价的算术平均值",
+  },
+  ma_spread_pct: {
+    label: "两条均线差", unit: "%", window: true,
+    secondary: { primary: "第一均线", label: "第二均线", unit: "日", min: 2, max: 360 },
+    detail: "第一条均线相对第二条均线的涨跌幅，正值表示第一条更高",
+  },
+  ma_change_pct: {
+    label: "均线变化", unit: "%", window: true,
+    secondary: { primary: "均线周期", label: "回溯天数", unit: "日", min: 1, max: 360 },
+    detail: "把当前均线与指定交易日前的同周期均线比较，正值表示均线上升",
+  },
+  positive_segments: {
+    label: "上涨段数", unit: "段", window: true,
+    secondary: { primary: "每段", label: "总段数", unit: "段", min: 2, max: 60 },
+    detail: "从截止日往前等长分段，统计其中收盘涨跌幅大于 0 的段数，各段不重叠",
+  },
+  past_return_pct: {
+    label: "历史区间涨跌幅", unit: "%", window: true,
+    secondary: { primary: "区间长度", label: "回溯天数", unit: "日", min: 1, max: 360 },
+    detail: "将区间截止日向前移指定交易日数，再计算该段涨跌幅",
+  },
+  return_ex_top_pct: {
+    label: "剔除若干日后的涨跌幅", unit: "%", window: true,
+    secondary: { primary: "最近", label: "剔除天数", unit: "日", min: 1, max: 359 },
+    detail: "剔除窗口内日收益率最高的若干天，再计算其余交易日的复合涨跌幅",
   },
   return_ex_top2_pct: {
     label: "去掉最大两日后的涨跌幅", unit: "%", window: true,
@@ -161,6 +195,34 @@ export const FIELDS: Record<
     label: "合计换手率", unit: "%", window: true,
     detail: "含截止日的最近 N 个交易日的换手率之和",
   },
+  turnover_max_pct: {
+    label: "最高换手率", unit: "%", window: true,
+    detail: "窗口内最高的单日换手率，按流通股本计算",
+  },
+  free_turnover_rate: {
+    label: "当日自由流通换手率", unit: "%",
+    detail: "截止日换手率，按自由流通股本计算",
+  },
+  free_turnover_mean_pct: {
+    label: "平均自由流通换手率", unit: "%", window: true,
+    detail: "窗口内各交易日自由流通换手率的算术平均",
+  },
+  free_turnover_max_pct: {
+    label: "最高自由流通换手率", unit: "%", window: true,
+    detail: "窗口内最高的单日自由流通换手率",
+  },
+  top_list_days: {
+    label: "龙虎榜上榜天数", unit: "天", window: true,
+    detail: "指定窗口内有龙虎榜上榜记录的交易日数，同日多条只算一天",
+  },
+  hm_detail_days: {
+    label: "游资明细记录天数", unit: "天", window: true,
+    detail: "指定窗口内有公开游资明细记录的交易日数，无记录不能证明资金未参与",
+  },
+  limit_up_touch_days: {
+    label: "盘中触及涨停天数", unit: "天", window: true,
+    detail: "指定窗口内盘中触及当日涨停价的交易日数，包括收盘未封板的日期",
+  },
 };
 export const OPERATORS: Record<StudyCondition["operator"], string> = {
   gte: "不低于",
@@ -205,8 +267,59 @@ export const fieldValue = (field: StudyCondition["field"], value: number | null 
     Math.sign(Number(formatted.replaceAll(",", "")) - threshold) !== Math.sign(value - threshold));
   return (exact ? String(value) : formatted) + unit;
 };
-export const conditionLabel = (condition: Pick<StudyCondition, "field" | "window">) =>
-  `${condition.window ? `${condition.window}日` : ""}${FIELDS[condition.field].label}`;
+export function metricKey({ field, window, secondary }: Metric) {
+  return [field, window, secondary].filter((value) => value != null).join(".");
+}
+export function conditionLabel({ field, window, secondary }: Metric) {
+  switch (field) {
+    case "ma_spread_pct": return `${window}日均线相对${secondary}日均线差`;
+    case "ma_change_pct": return `${window}日均线较${secondary}日前变化`;
+    case "positive_segments": return `${secondary} 段中上涨段数（每段 ${window} 日）`;
+    case "past_return_pct": return `${secondary}日前截止的${window}日涨跌幅`;
+    case "return_ex_top_pct": return `${window}日剔除涨幅最高${secondary}日后的涨跌幅`;
+    default: return `${window ? `${window}日` : ""}${FIELDS[field].label}`;
+  }
+}
+
+export function windowDraft({ window, secondary }: Metric): MetricDraft {
+  return {
+    window: window ? String(window) : "",
+    secondary: secondary ? String(secondary) : "",
+  };
+}
+export function windowValues(field: Metric["field"], item: MetricDraft): Metric {
+  const meta = FIELDS[field];
+  return {
+    field,
+    window: meta.window ? Number(item.window) : null,
+    ...(meta.secondary && { secondary: Number(item.secondary) }),
+  };
+}
+export function minWindow(field: Metric["field"]) {
+  if (field === "return_ex_top2_pct") return 3;
+  return ["top_list_days", "hm_detail_days", "limit_up_touch_days"].includes(field) ? 1 : 2;
+}
+export function windowError(field: Metric["field"], item: MetricDraft): string | null {
+  const meta = FIELDS[field];
+  if (!meta.window) return null;
+  const days = Number(item.window);
+  if (field === "return_ex_top2_pct" && days === 2)
+    return "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。";
+  if (!Number.isInteger(days) || days < minWindow(field) || days > 360)
+    return `窗口请填写 ${minWindow(field)}–360 个交易日。`;
+  if (!meta.secondary) return null;
+  const { label, min, max } = meta.secondary;
+  const secondary = Number(item.secondary);
+  if (!Number.isInteger(secondary) || secondary < min || secondary > max)
+    return `${label}请填写 ${min}–${max} 之间的整数。`;
+  if (field === "ma_spread_pct" && secondary === days)
+    return "两条均线的周期不能相同。";
+  if (field === "positive_segments" && days * secondary > 1080)
+    return "各段合计不能超过 1080 个交易日。";
+  if (field === "return_ex_top_pct" && secondary >= days)
+    return "剔除天数必须小于窗口天数。";
+  return null;
+}
 export const conditionText = (condition: StudyCondition) =>
   `${conditionLabel(condition)} ${OP_SYMBOLS[condition.operator]} ${fieldValue(condition.field, condition.value, condition.value)}`;
 export const parseCodes = (value: string) => [
@@ -218,12 +331,11 @@ export const parseCodes = (value: string) => [
   ),
 ];
 
-export type ConditionDraft = {
+export type ConditionDraft = MetricDraft & {
   id: number;
   field: StudyCondition["field"] | "";
   operator: StudyCondition["operator"];
   value: string;
-  window: string;
 };
 export interface StudyDraft {
   title: string;
@@ -267,7 +379,7 @@ export const queryToDraft = (query: StudyQuery): StudyDraft => ({
     field: condition.field,
     operator: condition.operator,
     value: String(condition.value),
-    window: condition.window ? String(condition.window) : "",
+    ...windowDraft(condition),
   })),
 });
 
@@ -285,23 +397,16 @@ export function draftError(draft: StudyDraft): string | null {
       parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code)))
   )
     return "请填写至少一个 6 位股票代码。";
-  if (!draft.conditions.length) return "请添加你要验证的价格条件。";
+  if (!draft.conditions.length) return "请添加你要验证的条件。";
+  if (draft.conditions.length > MAX_METRICS) return `最多支持 ${MAX_METRICS} 项条件。`;
   for (const condition of draft.conditions) {
     if (!condition.field) return "请选择条件字段。";
     if (ENUM_VALUES[condition.field] && (condition.operator !== "eq" || !ENUM_VALUES[condition.field]?.[condition.value]))
       return "请选择明确的波段结构或方向。";
     if (!condition.value.trim() || !Number.isFinite(Number(condition.value)))
       return "请明确填写每个条件的数值。";
-    if (
-      FIELDS[condition.field].window &&
-      (!condition.window.trim() ||
-        !Number.isInteger(Number(condition.window)) ||
-        Number(condition.window) < 2 ||
-        Number(condition.window) > 360)
-    )
-      return "区间窗口需要填写 2–360 个交易日。";
-    if (condition.field === "return_ex_top2_pct" && Number(condition.window) < 3)
-      return "去掉两个交易日后须至少剩一天，窗口至少为 3 个交易日。";
+    const windowIssue = windowError(condition.field, condition);
+    if (windowIssue) return windowIssue;
   }
   if (
     draft.conditions.some(
@@ -340,13 +445,9 @@ export function draftToQuery(draft: StudyDraft): StudyQuery {
       ? { symbol: draft.referenceSymbol, as_of: draft.referenceDate }
       : null,
     conditions: draft.conditions.map((condition) => ({
-      field: condition.field as StudyCondition["field"],
+      ...windowValues(condition.field as StudyCondition["field"], condition),
       operator: condition.operator,
       value: Number(condition.value),
-      window:
-        condition.field && FIELDS[condition.field].window
-          ? Number(condition.window)
-          : null,
     })),
   };
 }

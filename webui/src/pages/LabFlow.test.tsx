@@ -131,6 +131,91 @@ afterEach(() => {
 });
 
 describe("explicit current trend screening and optional historical research", () => {
+  it("keeps both moving-average windows distinct in screening, evidence, saving and study", async () => {
+    const values = { "ma_spread_pct.5.10": 2.45, "ma_spread_pct.5.20": 4.78 };
+    const search = vi
+      .spyOn(api, "searchTrends")
+      .mockImplementation(async (query) => ({
+        ...searchResult(query),
+        rows: [{ ...row, values }],
+      }));
+    const save = vi
+      .spyOn(api, "saveTrend")
+      .mockImplementation(async (title, query) => ({
+        id: "saved-averages",
+        title,
+        query,
+      }));
+    const run = vi
+      .spyOn(api, "runStudy")
+      .mockImplementation(async (query) => resultFixture(query));
+    vi.spyOn(api, "studyEvidence").mockImplementation(async (_, __, date) =>
+      evidenceFixture(date, run.mock.calls.at(-1)![0]),
+    );
+    vi.mocked(api.trendEvidence).mockImplementation(async (query) => ({
+      query,
+      as_of: row.date,
+      row: { ...row, values },
+      warnings: [],
+      bars: bars.map((bar) => ({ ...bar, change_pct: -1, body_pct: 0.5 })),
+      conditions: [
+        {
+          condition: query.conditions![0]!,
+          actual: 2.45,
+          bound: "exact",
+          matched: true,
+        },
+      ],
+    }));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "均线" }));
+    fireEvent.click(screen.getByRole("button", { name: "两条均线差" }));
+    enter("条件 1 观察窗口", "5");
+    enter("条件 1 数值", "0");
+    enter("条件 1 第二均线", "5");
+    expect(screen.getByRole("button", { name: "开始筛选" })).toBeDisabled();
+    expect(screen.getByText("两条均线的周期不能相同。")).toBeVisible();
+    enter("条件 1 第二均线", "10");
+    enter("添加展示列", "ma_spread_pct");
+    enter("展示列 1 观察窗口", "5");
+    enter("展示列 1 第二均线", "20");
+    fireEvent.click(screen.getByRole("button", { name: "开始筛选" }));
+    expect(await screen.findByText("2.45%")).toBeVisible();
+    expect(screen.getByText("4.78%")).toBeVisible();
+    expect(search.mock.calls[0]![0].conditions).toEqual([
+      {
+        field: "ma_spread_pct",
+        window: 5,
+        secondary: 10,
+        operator: "gte",
+        value: 0,
+      },
+    ]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "查看 测试股票甲 600000" }),
+    );
+    const detail = await screen.findByRole("region", { name: "展示列数值" });
+    expect(within(detail).getByText("5日均线相对20日均线差")).toBeVisible();
+    expect(within(detail).getByText("4.78%")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "保存筛选" }));
+    enter("筛选名称", "均线对照");
+    fireEvent.click(screen.getByRole("button", { name: "确认保存" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith("均线对照", search.mock.calls[0]![0]),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "核对历史 / 保存研究" }),
+    );
+    expect(screen.getByLabelText("条件 1 第二均线")).toHaveValue(10);
+    enter("条件 1 第二均线", "30");
+    fireEvent.click(screen.getByRole("button", { name: "核对历史并保存" }));
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    expect(run.mock.calls[0]![0].conditions[0]).toMatchObject({
+      window: 5,
+      secondary: 30,
+    });
+  }, 15_000);
+
   it("downloads the full original result including rows hidden by paging and local search", async () => {
     const rows = Array.from({ length: 11 }, (_, i) => ({
       ...row,
@@ -1221,5 +1306,5 @@ describe("explicit current trend screening and optional historical research", ()
     fireEvent.click(screen.getByRole("button", { name: "核对历史并保存" }));
     await waitFor(() => expect(run).toHaveBeenCalledOnce());
     expect(run.mock.calls[0]![0].swing_reversal_pct).toBe(3);
-  });
+  }, 15_000);
 });

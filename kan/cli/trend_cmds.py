@@ -12,7 +12,13 @@ import typer
 from pydantic import TypeAdapter, ValidationError
 
 from kan.app import app
-from kan.domain.market_study import StudyColumn, StudyCondition, StudyField, StudyReference
+from kan.domain.market_study import (
+    SECONDARY_PARAMETERS,
+    StudyColumn,
+    StudyCondition,
+    StudyField,
+    StudyReference,
+)
 from kan.render.trend import factor_value, swing_phase
 from kan.service.market_study import FIELD_CATALOG
 from kan.service.trend_search import (
@@ -79,35 +85,39 @@ def _metric_error(exc: ValidationError, field: str) -> str:
     return {
         "field": f"未知指标 {field}；可运行 kan study catalog 查看指标目录",
         "operator": "比较符必须是 gt、gte、lt、lte 或 eq",
-        "window": "窗口必须是 2 到 360 的整数",
+        "window": "窗口必须是 2 到 360 的整数，事件天数可查 1 日",
+        "secondary": f"第二参数必须是整数，{SECONDARY_PARAMETERS.get(field, '范围 1 到 360')}",
         "value": "阈值必须是有限数值",
     }.get(str(error["loc"][0]) if error["loc"] else "", str(error["msg"]).removeprefix("Value error, "))
 
 
+def _metric_parts(text: str, option: str) -> dict[str, str]:
+    """--where 在与 --show 相同的指标参数后追加比较符和阈值。"""
+    parts = [part.strip() for part in text.split(":")]
+    suffix = ["operator", "value"] if option == "--where" else []
+    count = len(parts) - len(suffix)
+    if not 1 <= count <= 3:
+        if option == "--where":
+            raise ValueError("--where 格式为 字段[:窗口[:第二参数]]:比较:数值，例如 ma_spread_pct:5:10:gt:0")
+        raise ValueError("--show 格式为 字段[:窗口[:第二参数]]，例如 ma_change_pct:20:5")
+    keys = ["field", "window", "secondary"][:count] + suffix
+    return dict(zip(keys, parts, strict=True))
+
+
 def _show_column(text: str) -> StudyColumn:
-    field, separator, window = text.partition(":")
+    data = _metric_parts(text, "--show")
     try:
-        return StudyColumn.model_validate({
-            "field": field.strip(), "window": window.strip() if separator else None,
-        })
+        return StudyColumn.model_validate(data)
     except ValidationError as exc:
-        raise ValueError(f"--show {text!r} 无效：{_metric_error(exc, field)}") from exc
+        raise ValueError(f"--show {text!r} 无效：{_metric_error(exc, data['field'])}") from exc
 
 
 def _where_condition(text: str) -> StudyCondition:
-    parts = [part.strip() for part in text.split(":")]
-    if len(parts) == 4:
-        field, window, operator, value = parts
-        data = {"field": field, "window": window, "operator": operator, "value": value}
-    elif len(parts) == 3:
-        field, operator, value = parts
-        data = {"field": field, "operator": operator, "value": value}
-    else:
-        raise ValueError("--where 格式为 字段:窗口:比较:数值，无窗口字段省略窗口；例如 return_pct:20:gt:0")
+    data = _metric_parts(text, "--where")
     try:
         return StudyCondition.model_validate(data)
     except ValidationError as exc:
-        raise ValueError(f"--where {text!r} 无效：{_metric_error(exc, field)}") from exc
+        raise ValueError(f"--where {text!r} 无效：{_metric_error(exc, data['field'])}") from exc
 
 
 @app.command()
@@ -119,10 +129,10 @@ def trend(
     industry: Annotated[list[str] | None, typer.Option("--industry", help="在所选范围内按行业过滤，可重复")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     compare_to: Annotated[str | None, typer.Option("--compare-to", help="对照 previous_session 或更早交易日 YYYY-MM-DD；不保存运行记录")] = None,
-    where: Annotated[list[str] | None, typer.Option("--where", help="字段:窗口:比较:数值，可重复组合不同窗口。例 return_pct:20:gt:0；无窗口用 up_days:gte:2")] = None,
-    show: Annotated[list[str] | None, typer.Option("--show", help="只展示不筛除，缺值保留。例 market_cap_yi、turnover_rate、turnover_sum_pct:5、turnover_mean_pct:5。可重复")] = None,
+    where: Annotated[list[str] | None, typer.Option("--where", help="字段[:窗口[:第二参数]]:比较:数值。可重复，例如 up_days:gte:2、return_pct:20:gt:0、ma_spread_pct:5:10:gt:0")] = None,
+    show: Annotated[list[str] | None, typer.Option("--show", help="字段[:窗口[:第二参数]]。只展示不筛除，缺值保留。可重复或逗号分隔，例如 free_turnover_rate、turnover_sum_pct:5、ma_change_pct:20:5")] = None,
     exclude_st: Annotated[bool, typer.Option("--exclude-st", help="按当前上市简称排除 ST、*ST 与退市标记，保留排除数")] = False,
-    sync: Annotated[bool, typer.Option("--sync", help="先补本次条件和展示列所需的日线、市值或换手率截面")] = False,
+    sync: Annotated[bool, typer.Option("--sync", help="先补本次条件和展示列所需的日线、市值、换手率或市场事件数据")] = False,
     up_days: Annotated[int | None, typer.Option("--up-days", min=1, help="连续收盘上涨天数")] = None,
     down_days: Annotated[int | None, typer.Option("--down-days", min=1, help="连续收盘下跌天数")] = None,
     bull_days: Annotated[int | None, typer.Option("--bull-days", min=1, help="连续阳线天数：收盘高于开盘")] = None,
@@ -161,6 +171,11 @@ def trend(
     大范围先看计数。需要复筛时改用 --summary 保存命中代码，计数结果不能用作 --from-result。
 
     kan trend --from-result result.json --where market_cap_yi:gt:100 --show turnover_sum_pct:5 --summary
+
+    kan trend --codes 600519 --where ma_spread_pct:5:10:gt:0 --show ma_change_pct:20:5 --summary
+
+    上例筛选 5 日均线高于 10 日均线的股票，并展示 20 日均线相对 5 个交易日前的变化。
+    运行 kan study catalog 查看各指标的第二参数含义。
 
     --up-days 2 --comparison lte 限定连续上涨 1–2 天。
     --where up_days:lte:2 按字面比较，包含 0 天，MCP 条件也按字面比较。
@@ -242,12 +257,22 @@ def trend(
 
         console = Console()
         field_labels = {str(item["field"]): item for item in FIELD_CATALOG}
+
+        def metric_label(column: StudyColumn) -> str:
+            return column.label(str(field_labels[column.field]["label"]))
+
+        def metric_value(column: StudyColumn, value: float | None) -> str:
+            return factor_value(column.field, value, str(field_labels[column.field]["unit"]))
+
         coverage = result.coverage
         console.print(f"趋势筛选 · {result.as_of} · 匹配 {coverage.matched}/{coverage.total} · 可判断 {coverage.evaluated} · 资料不足 {coverage.missing}")
         if query.exclude_st:
             console.print(f"按当前上市简称排除 {coverage.excluded_st} 只 ST 或退市标记股票，排除前范围 {coverage.total + coverage.excluded_st} 只。")
         if query.conditions:
-            console.print(" AND ".join(f"{str(item.window) + '日 ' if item.window else ''}{field_labels[item.field]['label']} {item.operator} {factor_value(item.field, item.value, str(field_labels[item.field]['unit']))}" for item in query.conditions))
+            console.print(" AND ".join(
+                f"{metric_label(item)} {item.operator} {metric_value(item, item.value)}"
+                for item in query.conditions
+            ))
         if query.boards:
             console.print("限定板块 · " + " / ".join(query.boards))
         displayed = {item.key: item for item in (*query.conditions, *query.columns)}
@@ -258,8 +283,8 @@ def trend(
         table = Table("代码", "名称", "行业", "收盘", "指标实际值", "波段阶段" if wave_window else "当前连续段")
         for row in result.rows:
             actual = " · ".join(
-                f"{str(item.window) + '日' if item.window else ''}{field_labels[item.field]['label']}="
-                f"{'≥' if key in row.lower_bounds else ''}{factor_value(item.field, row.values[key], str(field_labels[item.field]['unit']))}"
+                f"{metric_label(item)}="
+                f"{'≥' if key in row.lower_bounds else ''}{metric_value(item, row.values[key])}"
                 for key, item in displayed.items()
             )
             segment = row.current_segment
@@ -285,7 +310,11 @@ def trend(
                     continue
                 descriptions = []
                 for state in (item.previous, item.current):
-                    descriptions.append(state.reason or " · ".join(f"{field_labels[check.condition.field]['label']}={'≥' if check.bound == 'at_least' else ''}{factor_value(check.condition.field, check.actual)}" for check in state.conditions) or "符合")
+                    descriptions.append(state.reason or " · ".join(
+                        f"{metric_label(check.condition)}={'≥' if check.bound == 'at_least' else ''}"
+                        f"{metric_value(check.condition, check.actual)}"
+                        for check in state.conditions
+                    ) or "符合")
                 change_table.add_row(item.symbol, item.name, labels[item.status], *descriptions)
             if change_table.row_count:
                 console.print(change_table)

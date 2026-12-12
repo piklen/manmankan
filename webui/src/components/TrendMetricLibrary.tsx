@@ -2,7 +2,7 @@ import { Plus, Search, X } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type StudyCondition } from "../api/client";
-import { FIELDS } from "../lib/study";
+import { FIELDS, MAX_METRICS } from "../lib/study";
 
 type Field = StudyCondition["field"];
 type Metric = { fields: Field[]; name: string; note: string };
@@ -49,8 +49,19 @@ const sections: { name: string; metrics: Metric[] }[] = [
     name: "趋势持续性",
     metrics: [
       metric("min_segment_return_pct", "比较三个相邻区间，取最低涨幅"),
-      metric("ma_bias_pct", "收盘价在均线上方或下方多少"),
+      metric("positive_segments", "拆成多个等长区间，有几段上涨"),
+      metric("past_return_pct", "把截止日向前移，再看一段表现"),
       metric("return_ex_top2_pct", "观察涨幅是否集中在少数交易日"),
+      metric("return_ex_top_pct", "自己指定剔除涨幅最高的几天"),
+    ],
+  },
+  {
+    name: "均线",
+    metrics: [
+      metric("ma_close", "指定交易日窗口内的平均收盘价"),
+      metric("ma_bias_pct", "收盘价在均线上方或下方多少"),
+      metric("ma_spread_pct", "两条不同周期的均线相差多少"),
+      metric("ma_change_pct", "一条均线与几天前相比变化多少"),
     ],
   },
   {
@@ -60,6 +71,18 @@ const sections: { name: string; metrics: Metric[] }[] = [
       metric("turnover_rate", "截止日的换手率"),
       metric("turnover_mean_pct", "区间内每天的平均换手率"),
       metric("turnover_sum_pct", "区间内各交易日换手率之和"),
+      metric("turnover_max_pct", "区间内单日换手率的最高值"),
+      metric("free_turnover_rate", "按自由流通股本计算当天换手率"),
+      metric("free_turnover_mean_pct", "区间内自由流通换手率的日均值"),
+      metric("free_turnover_max_pct", "区间内单日自由流通换手率的最高值"),
+    ],
+  },
+  {
+    name: "事件记录",
+    metrics: [
+      metric("top_list_days", "有几天登上龙虎榜"),
+      metric("hm_detail_days", "有几天出现公开游资明细"),
+      metric("limit_up_touch_days", "含盘中触及、收盘未封板的日期"),
     ],
   },
   {
@@ -184,7 +207,7 @@ export function TrendMetricLibrary({
             type="button"
             key={item.name}
             aria-label={item.name}
-            disabled={count + item.fields.length > 12}
+            disabled={count + item.fields.length > MAX_METRICS}
             onClick={() => onPick(item.fields)}
           >
             <span>

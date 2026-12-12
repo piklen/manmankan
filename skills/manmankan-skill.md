@@ -15,6 +15,10 @@
 
 ---
 
+## 先查指标，再组合条件
+
+用 `kan schema --section metrics --format json --compact` 或 MCP `kan_schema(section="metrics")` 查可用指标与参数。示例 `--show ma_spread_pct:5:20,positive_segments:5:4`。筛选再加比较符和阈值，如 `--where ma_change_pct:20:5:gt:0`。双参数在 JSON 中写为 `window` 和 `secondary`，同一指标允许多个窗口。均线、分段、自由流通换手、龙虎榜及触及涨停的语义见[指标口径](../docs/trend-research.md#可组合的日线指标)。公开记录的缺失与零条记录分开，零条也不能推断特定主体没有参与。
+
 ## 在命中名单上继续追问
 
 按板块筛选用 `kan trend --universe all --board main,chinext`，加上用户的条件。总市值用 `--where market_cap_yi:gt:50` 这样的亿元条件，普通换手率用 `turnover_rate`。多日换手区分 `turnover_sum_pct` 和 `turnover_mean_pct`。只看数值用 `--show turnover_rate,turnover_mean_pct:5`，不要虚设宽松阈值。先看总数用 `--counts-only`，保留名单用 `--summary`。

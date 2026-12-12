@@ -21,13 +21,17 @@ import pandas as pd
 
 from kan.core.returns import (
     rolling_max_drawdown,
-    rolling_return_ex_top2,
+    rolling_positive_segments,
+    rolling_return_ex_top,
     rolling_returns,
     rolling_segment_returns,
 )
 from kan.core.streaks import streak_counts
 from kan.core.swings import price_relation, scan_swings
 from kan.domain.market_study import (
+    EVENT_FIELDS,
+    SECONDARY_PARAMETERS,
+    MetricSpec,
     StudyBar,
     StudyBin,
     StudyCheck,
@@ -47,6 +51,7 @@ from kan.domain.market_study import (
     SwingEvidence,
     SwingLeg,
     SwingPivot,
+    metric_key,
 )
 from kan.storage import paths, workspace_db
 
@@ -63,16 +68,33 @@ _MARKET_COLUMNS = {
     "turnover_rate": "turnover_rate",
     "turnover_sum_pct": "turnover_rate",
     "turnover_mean_pct": "turnover_rate",
+    "turnover_max_pct": "turnover_rate",
+    "free_turnover_rate": "turnover_rate_f",
+    "free_turnover_mean_pct": "turnover_rate_f",
+    "free_turnover_max_pct": "turnover_rate_f",
+    "top_list_days": "top_list_seen",
+    "hm_detail_days": "hm_detail_seen",
+    "limit_up_touch_days": "limit_up_touched",
 }
+_EVENT_COLUMNS = {_MARKET_COLUMNS[field] for field in EVENT_FIELDS}
+_MARKET_SOURCES = set(_MARKET_COLUMNS.values())
 
-FIELD_CATALOG = [
-    {"field": field, "label": label, "unit": unit, "window": window, "definition": definition}
+FIELD_CATALOG: list[dict[str, object]] = [
+    {"field": field, "label": label, "unit": unit, "window": window, "definition": definition,
+     **({"secondary": SECONDARY_PARAMETERS[field]} if field in SECONDARY_PARAMETERS else {}),
+     **({"min_window": 1 if field in EVENT_FIELDS else 3 if field == "return_ex_top2_pct" else 2} if window else {})}
     for field, label, unit, window, definition in [
         ("change_pct", "收盘涨跌", "%", False, "当日收盘相对前一市场交易日收盘的变化"),
         ("gap_pct", "开盘涨跌", "%", False, "当日开盘相对前一市场交易日收盘的变化"),
         ("body_pct", "日内实体涨跌", "%", False, "当日收盘相对当日开盘的变化"),
         ("return_pct", "区间涨跌", "%", True, "当前收盘相对 N 个市场交易日前收盘的变化"),
         ("min_segment_return_pct", "三段中最低涨跌幅", "%", True, "最近三个相邻且不重叠的 N 日区间中最低的收盘涨跌幅，需 3N+1 个完整收盘"),
+        ("ma_close", "收盘均线", "元", True, "含当日在内最近 N 日同基准收盘均价"),
+        ("ma_spread_pct", "均线差", "%", True, "最近 N 日收盘均价相对 M 日收盘均价的偏离，正数表示第一条线在上方"),
+        ("ma_change_pct", "均线变化", "%", True, "最近 N 日收盘均价相对 M 个市场交易日前同一均线的变化"),
+        ("positive_segments", "上涨区间数", "段", True, "从截止日向前分成 M 段，每段 N 个交易日，计算其中严格上涨的段数，需 NM+1 个完整收盘"),
+        ("past_return_pct", "前期区间涨跌", "%", True, "将区间截止日往前移 M 个市场交易日，计算截至该日的 N 日涨跌幅"),
+        ("return_ex_top_pct", "剔除最高若干日后的涨跌幅", "%", True, "最近 N 日按单日涨跌幅从高到低剔除 M 日，其余日复合计算，需 N+1 个完整收盘"),
         ("ma_bias_pct", "收盘价均线偏离率", "%", True, "收盘价与最近 N 个收盘价算术均值之差除以该均值，含当日，需 N 个完整收盘"),
         ("return_ex_top2_pct", "剔除涨幅最大两日后的涨跌幅", "%", True, "最近 N 日按每日涨跌幅从高到低剔除两日，其余日收益复合计算；N 至少为 3，需 N+1 个完整收盘"),
         ("max_drawdown_pct", "区间最大回撤", "%", True, "最近 N 次收盘变化中从窗口内先前收盘高点到其后收盘低点的最大跌幅，输出非正值，需 N+1 个完整收盘"),
@@ -100,6 +122,13 @@ FIELD_CATALOG = [
         ("turnover_sum_pct", "区间换手率合计", "%", True, "含当日的最近 N 个交易日换手率之和，须逐日具备有效行情和换手率"),
         ("turnover_mean_pct", "区间平均换手率", "%", True, "含当日的最近 N 个交易日换手率的算术平均，须逐日具备有效行情和换手率"),
         ("volume_ratio", "成交量相对前期", "倍", True, "当日成交量 / 此前 N 日平均成交量，不含当日"),
+        ("turnover_max_pct", "最高换手率", "%", True, "最近 N 个交易日的普通换手率最大值"),
+        ("free_turnover_rate", "当日自由流通换手率", "%", False, "同日 daily_basic 的 turnover_rate_f，不使用普通换手率填补"),
+        ("free_turnover_mean_pct", "日均自由流通换手率", "%", True, "最近 N 个交易日的自由流通换手率算术平均"),
+        ("free_turnover_max_pct", "最高自由流通换手率", "%", True, "最近 N 个交易日的自由流通换手率最大值"),
+        ("top_list_days", "龙虎榜上榜天数", "天", True, "最近 N 个交易日有龙虎榜记录的天数，同日只计一次"),
+        ("hm_detail_days", "游资明细记录天数", "天", True, "最近 N 个交易日有公开游资明细的天数，零记录不能证明无人参与"),
+        ("limit_up_touch_days", "盘中触及涨停天数", "天", True, "最近 N 个交易日中，当日原始最高价不低于同日涨停价的天数，缺失涨停价时未知"),
         ("shape_distance", "与参照形态的距离", "百分点", True, "两段 N 日收盘按各自首日归一为100后，逐日差的均方根；事后形态距离，不是推荐评分"),
     ]
 ]
@@ -319,14 +348,29 @@ def _market_metric_days(
     return dict(sorted(required.items()))
 
 
+def _daily_columns(day: date, columns: set[str], *, sync: bool = False) -> pd.DataFrame | None:
+    """只读取本次条件所需来源，可用列不受其他来源缺失影响。"""
+    from kan.data.metrics import exact_market_metrics
+
+    daily = None
+    if metrics := columns - _EVENT_COLUMNS:
+        daily = exact_market_metrics(day, metrics, sync=sync)
+    if events := columns & _EVENT_COLUMNS:
+        from kan.data.market_events import exact_market_events
+
+        records = exact_market_events(day, events, sync=sync)
+        if records is not None:
+            daily = records if daily is None else daily.merge(records, on="symbol", how="outer", validate="one_to_one")
+    return daily
+
+
 def sync_market_metrics(
     fields: list[tuple[StudyField, int | None]], sessions: list[date], points: list[date],
 ) -> None:
-    """显式同步条件所需的 daily_basic 截面，已有同日数据直接复用。"""
-    from kan.data.metrics import exact_market_metrics
+    """显式同步条件所需的同日截面，已有资料直接复用。"""
 
     for day, columns in _market_metric_days(fields, sessions, points).items():
-        exact_market_metrics(day, columns, sync=True)
+        _daily_columns(day, columns, sync=True)
 
 
 def with_market_metrics(
@@ -339,14 +383,12 @@ def with_market_metrics(
     required = _market_metric_days(fields, sessions, points)
     if not required:
         return read
-    from kan.data.metrics import exact_market_metrics
-
     days = pd.Index(list(required))
     columns = sorted(set().union(*required.values()))
     # 按代码存连续数值，不保留每个交易日的完整截面和重复代码字符串。
     values: dict[str, np.ndarray] = {}
     for i, (day, wanted) in enumerate(required.items()):
-        daily = exact_market_metrics(day, wanted)
+        daily = _daily_columns(day, wanted)
         if daily is None:
             continue
         numeric = daily.reindex(columns=columns).apply(pd.to_numeric, errors="coerce")
@@ -387,7 +429,7 @@ def _previous_streak(close: pd.Series, paired: pd.Series, *, rising: bool) -> tu
     return pd.Series(values, index=close.index), pd.Series(exact, index=close.index)
 
 
-def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | None]], reference_prices: np.ndarray | None = None, *, swing_reversal_pct: float = 5, swing_points: list[date] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def calculate_metrics(frame: pd.DataFrame, fields: Iterable[MetricSpec], reference_prices: np.ndarray | None = None, *, swing_reversal_pct: float = 5, swing_points: list[date] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     close, valid = frame.close, frame.valid
     close_values, valid_values = close.to_numpy(dtype=float), valid.to_numpy(dtype=bool)
     paired = valid & valid.shift(1, fill_value=False)
@@ -396,8 +438,16 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
     metrics["change_pct"] = rolling_returns(close_values, valid_values, 1)
     swing_windows: dict[int, dict[str, np.ndarray]] = {}
     daily_metrics: dict[str, pd.Series] = {}
-    for field, window in fields:
-        key = f"{field}.{window}" if window else field
+    averages: dict[int, pd.Series] = {}
+
+    def average_close(length: int) -> pd.Series:
+        if length not in averages:
+            averages[length] = close.rolling(length).mean()
+        return averages[length]
+
+    for spec in fields:
+        field, window = spec[0], spec[1]
+        key = metric_key(spec)
         if key in exact:
             continue
         exact[key] = True
@@ -412,11 +462,16 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
             series = daily_metrics[column]
             if field == "market_cap_yi":
                 metrics[key] = series / 10_000
-            elif field == "turnover_rate":
+            elif field in {"turnover_rate", "free_turnover_rate"}:
                 metrics[key] = series
             else:
                 rolling = series.rolling(window)
-                metrics[key] = rolling.sum() if field == "turnover_sum_pct" else rolling.mean()
+                if field == "turnover_sum_pct" or column in _EVENT_COLUMNS:
+                    metrics[key] = rolling.sum()
+                elif field in {"turnover_max_pct", "free_turnover_max_pct"}:
+                    metrics[key] = rolling.max()
+                else:
+                    metrics[key] = rolling.mean()
         elif field == "gap_pct":
             metrics[key] = (frame.open / close.shift(1) - 1) * 100
         elif field == "body_pct":
@@ -475,11 +530,28 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
                 metrics[key] = rolling_returns(close_values, valid_values, window)
             elif field == "min_segment_return_pct":
                 metrics[key] = rolling_segment_returns(close_values, valid_values, window).min(axis=0)
+            elif len(spec) == 3:
+                secondary = spec[2]
+                if field == "ma_spread_pct":
+                    other = average_close(secondary)
+                    metrics[key] = (average_close(window) - other) / other * 100
+                elif field == "ma_change_pct":
+                    base = average_close(window).shift(secondary)
+                    metrics[key] = (average_close(window) - base) / base * 100
+                elif field == "positive_segments":
+                    metrics[key] = rolling_positive_segments(close_values, valid_values, window, secondary)
+                elif field == "past_return_pct":
+                    past = rolling_returns(close_values, valid_values, window)
+                    metrics[key] = pd.Series(past, index=frame.index).shift(secondary).where(valid)
+                elif field == "return_ex_top_pct":
+                    metrics[key] = rolling_return_ex_top(close_values, window, secondary)
+            elif field == "ma_close":
+                metrics[key] = average_close(window)
             elif field == "ma_bias_pct":
-                average = close.rolling(window).mean()
+                average = average_close(window)
                 metrics[key] = (close - average) / average * 100
             elif field == "return_ex_top2_pct":
-                metrics[key] = rolling_return_ex_top2(close_values, window)
+                metrics[key] = rolling_return_ex_top(close_values, window, 2)
             elif field == "max_drawdown_pct":
                 metrics[key] = rolling_max_drawdown(close_values, window)
             elif field == "volume_ratio":
@@ -509,22 +581,31 @@ def calculate_metrics(frame: pd.DataFrame, fields: list[tuple[StudyField, int | 
     )
 
 
-def evaluate_condition(condition: StudyCondition, metrics: pd.DataFrame, exact: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    values = metrics[condition.key]
+def evaluate_values(
+    condition: StudyCondition, values: np.ndarray, exact: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """历史与当日查询共用比较和下界规则。输入仅含需要判断的日期。"""
     matched = _OPS[condition.operator](values, condition.value)
-    known = values.notna()
-    uncertain = ~exact[condition.key]
+    known = np.isfinite(values)
     if condition.operator in {"gte", "gt"}:
-        known &= ~uncertain | matched
+        known &= exact | matched
     elif condition.operator in {"lte", "lt"}:
-        known &= ~uncertain | ~matched
+        known &= exact | ~matched
     else:
-        known &= ~uncertain | values.gt(condition.value)
+        known &= exact | (values > condition.value)
     return matched & known, known
 
 
+def evaluate_condition(condition: StudyCondition, metrics: pd.DataFrame, exact: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    key = condition.key
+    hits, known = evaluate_values(
+        condition, metrics[key].to_numpy(dtype=float, na_value=np.nan), exact[key].to_numpy(dtype=bool),
+    )
+    return pd.Series(hits, index=metrics.index), pd.Series(known, index=metrics.index)
+
+
 def _evaluate(frame: pd.DataFrame, query: StudyQuery, reference_prices: np.ndarray | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
-    metrics, exact = calculate_metrics(frame, [(condition.field, condition.window) for condition in query.conditions], reference_prices, swing_reversal_pct=query.swing_reversal_pct)
+    metrics, exact = calculate_metrics(frame, [condition.spec for condition in query.conditions], reference_prices, swing_reversal_pct=query.swing_reversal_pct)
     matched = pd.Series(True, index=frame.index)
     evaluated = pd.Series(True, index=frame.index)
     for condition in query.conditions:
@@ -739,7 +820,7 @@ def evaluate_study(query: StudyQuery, histories: Iterable[tuple[str, str, pd.Dat
             saved = frame.reset_index(names="date")
             saved["symbol"], saved["name"] = symbol, name
             # 封存当次条件使用的同日原值，复核不读取后来更新的行情截面。
-            extras = [key for key in ("total_mv", "turnover_rate") if key in saved]
+            extras = sorted(_MARKET_SOURCES.intersection(saved.columns))
             frozen.append(saved[["symbol", "name", "date", *_PRICE_COLUMNS, "volume", "_source", *extras]])
     coverage.historical_stock_days = coverage.total_symbols * coverage.calendar_days
     coverage.current_matches = len(matches)

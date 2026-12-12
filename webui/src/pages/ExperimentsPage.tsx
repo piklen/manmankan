@@ -33,7 +33,7 @@ import {
   screenQueryToDraft,
   type ScreenerDraft,
 } from "../lib/screener";
-import { SWING_FIELDS, type ConditionDraft } from "../lib/study";
+import { MAX_METRICS, SWING_FIELDS, type ConditionDraft } from "../lib/study";
 import "../styles/experiments.css";
 
 type Group = { name: string; conditions: ConditionDraft[] };
@@ -49,7 +49,11 @@ function initialDraft(
           conditions: conditionsToDraft(item.conditions, true),
         }))
       : [{ name: "条件组 1", conditions: scope.conditions }];
-  return { scope: { ...scope, conditions: [], columns: [] }, groups, active: 0 };
+  return {
+    scope: { ...scope, conditions: [], columns: [] },
+    groups,
+    active: 0,
+  };
 }
 
 function validate({ scope, groups }: Draft) {
@@ -358,12 +362,18 @@ function ExperimentEditor({
               }}
             />
           )}
-          <div className="screen-filter-actions">
+          <div
+            className={
+              current.conditions.length > 6
+                ? "screen-filter-actions long-rules"
+                : "screen-filter-actions"
+            }
+          >
             {!editing && (
               <Button
                 variant="secondary"
                 onClick={() => setAdding(true)}
-                disabled={current.conditions.length >= 12}
+                disabled={current.conditions.length >= MAX_METRICS}
               >
                 <Plus size={15} />
                 添加指标
@@ -424,7 +434,7 @@ function ExperimentEditor({
         result &&
         !dirty &&
         !execute.error && (
-          <div ref={output}>
+          <div ref={output} className="experiment-output">
             <ExperimentResults
               key={revision}
               result={result}
