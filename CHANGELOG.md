@@ -9,6 +9,13 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.2.0.2] - 主线构建
+
+- 核对缓存日线的跨日复权连续性。预检列出可疑区间，显式同步同批复查并保留旧截面。旧研究结果仍可按原样打开。
+- 研究程序支持 1–1,260 个交易日和下一交易日可见的筹码成本、获利筹码占比及变化。网页可导入程序与结果并核对来源和有效数。
+- 成交模拟可选持满 N 场后在下一场开盘退出。行情、条件可判、价格路径及模拟成交分别计数。
+- 市场观察支持单日窗口。全市场分布列出价差来源与分母，涨跌停事件区分未在榜、截面不完整和缺资料。
+
 ## [0.2.0.1] - 主线构建
 
 - MCP 的 `kan_program`、`kan_replay` 统一用 `view` 选择操作和报告，删除旧选项。空调用 `kan_program` 先给可校验示例，执行默认返回概览。用临时 `run_id` 查看明细、追问反例或复算。升级后请重连 MCP，刷新工具列表。
@@ -943,7 +950,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0.1...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0.2...HEAD
+[0.2.0.2]: https://github.com/piklen/manmankan/compare/v0.2.0.1...v0.2.0.2
 [0.2.0.1]: https://github.com/piklen/manmankan/compare/v0.2.0...v0.2.0.1
 [0.2.0]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/piklen/manmankan/compare/v0.1.2...v0.1.3

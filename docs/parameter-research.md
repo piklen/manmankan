@@ -4,6 +4,29 @@
 
 网页在「我的研究 → 研究程序」选择「市场环境与参数实验」。填写事件条件，比如 `放量 and 上涨占比 >= 50`。在「市场、财务与研究实验」编辑变量、参数和验证起点。点击「检查数据」，确认样本范围、所需日期与缺失数据，再运行。数值仅演示输入形式。
 
+## 核对下跌占比的分母
+
+`market` 里的 `decline_pct` 使用全市场日线当日有效的 `pct_chg`，含 ST。完整结果 `market[]` 按日期列出 `breadth_basis`、`declining_stocks`、`valid_stocks` 和 `missing_stocks`。缺失数以同日日线与因子代码并集为基础，未出现在两份资料中的股票不在分母内。
+
+限定历史非 ST 名单时，按相邻交易日复权收盘和两天正成交量另算。下面把可比数与下跌数都写成事件，用同一程序的主事件与独立对照计数。以 `coverage.matched` 为分母，以 `analysis.comparisons[0].coverage.matched` 为分子，分母为零时占比未知。按日期保留范围总数及可比数的差额，结合 `excluded_st` 查看排除数。零成交不会进入任一计数。
+
+```json
+{
+  "universe": "all", "lookback_days": 1, "sample_policy": "every",
+  "historical_scope": {}, "exclude_st": true,
+  "market": {"全市场下跌占比": {"field": "decline_pct"}},
+  "metrics": {"单日变化": {"field": "change_pct"}},
+  "rules": {
+    "两日可比": "volume > 0 and lag(volume,1) > 0 and 单日变化 == 单日变化",
+    "池内下跌": "两日可比 and 单日变化 < 0"
+  },
+  "event": "两日可比",
+  "analysis": {"compare": ["池内下跌"]}
+}
+```
+
+`kan discover --window 1` 则沿用观察范围的成员与相邻复权收盘。核对 `current_start`、`as_of` 及 `market.current` 的 `down`、`available`、`missing`、`negative_share`。前一窗口的比较另需再往前一天。
+
 ## 一份完整程序
 
 ```json

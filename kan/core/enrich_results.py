@@ -81,6 +81,18 @@ def fetch_enrichments(
 
         senti_df = fetch_sentiment(trade_date=trade_date, symbols=symbols, force=force)
         senti_by_symbol = _index_sentiment(_daily_rows(senti_df, require_source_dates), fallback_date)
+        if require_source_dates:
+            from kan.core.models import SentimentMetrics
+
+            state = senti_df.attrs.get("coverage", "incomplete" if len(senti_df) else "missing")
+            for symbol in symbols:
+                if symbol in senti_by_symbol:
+                    senti_by_symbol[symbol].coverage = state
+                else:
+                    senti_by_symbol[symbol] = SentimentMetrics(
+                        coverage=state, source="tushare_limit",
+                        trade_date=fallback_date if state == "complete" else None,
+                    )
 
     chip_by_symbol: dict[str, ChipMetrics] = {}
     if "chip" in dimensions:

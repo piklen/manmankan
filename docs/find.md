@@ -14,6 +14,8 @@ JSON 保留完整匹配、覆盖率和逐日原始证据。
 
 `kan find` 是用户主导的条件筛选器。规则必须由命令参数显式给出;工具只返回符合规则的数据,不提供评分、评级、目标价、买卖建议或策略 preset。
 
+研究程序的 `coverage.historical_quoted`、路径与成交分别计数，详见[结果分母](programs.md#读懂结果)。[筹码输入](research-inputs.md#盘后筹码)使用 `chip_observations` 核对时间和完整性。[单股证据](research.md#稀疏事件)的 `event_status` 区分未见事件与资料缺失。市场观察 `current.negative_share` 按有效复权收盘分母统计。
+
 ## 命令与查询边界
 
 `kan ai --format json` 返回 `command`、`package_version`、`start`、`example`、`analysis`、`tasks` 和 `next`。`example` 可直接传给 `kan program - --check`。研究程序校验失败时，`error.code` 为 `invalid_program`，按 `error.field` 定位首个问题，结合 `error.message` 和 `error.hint` 修改。

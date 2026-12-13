@@ -105,6 +105,7 @@ class ResearchEvidence(StrictModel):
         description="报表口径：year_to_date为年初累计报表，其中现金期初/期末项仍为余额；period_end为期末余额。",
     )
     fetched_at: str | None = None
+    event_status: Literal["observed", "not_listed", "incomplete", "missing"] | None = None
     adjustment: Literal["qfq"] | None = None
     freshness: Literal["fresh", "stale", "unknown", "unavailable"]
     facts: list[ResearchFact]

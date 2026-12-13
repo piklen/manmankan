@@ -57,7 +57,7 @@ def test_program_runs_the_same_local_history_in_each_output_mode(monkeypatch):
     monkeypatch.setattr(programs.study, "resolve_market_calendar", calendar)
     monkeypatch.setattr(programs, "_trend_scope", lambda _: ([("000001", "样本")], {}, [], 0))
     monkeypatch.setattr(programs.study, "cached_history_reader", lambda *_: lambda _: frame)
-    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", fetched.append)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days, **kw: fetched.append(days))
 
     full = _content(program=PROGRAM, view="full")
     assert full["matched_codes"] == ["000001"] and full["coverage"]["events"] == 2

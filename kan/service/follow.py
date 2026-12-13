@@ -83,6 +83,7 @@ class _SavedResult(_ProgramSnapshot):
     current: list[_CurrentMatch]
     program: _OriginalScope
     scope_codes: list[_Code]
+    chip_observations: list[dict[str, Any]] = Field(default_factory=list)
     market: list[dict[str, Any]] = Field(default_factory=list)
     scope_daily: dict[str, int] = Field(default_factory=dict)
     events: list[dict[str, Any]]
@@ -91,7 +92,7 @@ class _SavedResult(_ProgramSnapshot):
 
 
 class _TimelineAnalysis(_Analysis):
-    timeline: list[ProgramDay] = Field(min_length=1, max_length=252)
+    timeline: list[ProgramDay] = Field(min_length=1, max_length=1260)
 
 
 class _TimelineResult(_SavedResult):

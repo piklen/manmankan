@@ -23,6 +23,10 @@ const columns = {
     pe_ttm: "市盈率 TTM", pb: "市净率", ps_ttm: "市销率 TTM", dv_ttm: "股息率 TTM（%）",
     total_mv: "总市值（万元）", circ_mv: "流通市值（万元）", volume_ratio: "量比",
   },
+  chip: {
+    cost_5pct: "5 分位成本", cost_15pct: "15 分位成本", cost_50pct: "中位成本",
+    cost_85pct: "85 分位成本", cost_95pct: "95 分位成本", weight_avg: "加权平均成本", winner_rate: "获利筹码占比",
+  },
   moneyflow: {
     net_amount: "净流入额（万元）", buy_elg_amount: "特大单净流入额（万元）", buy_lg_amount: "大单净流入额（万元）",
     buy_md_amount: "中单净流入额（万元）", buy_sm_amount: "小单净流入额（万元）",
@@ -34,21 +38,26 @@ export const marketNames: Record<string, string> = { ...breadth, ...indices };
 export function inputName(item: Input): string {
   if (item.kind === "series") return item.unit ? `${item.source}（${item.unit}）` : item.source;
   const fields: Record<string, string> = columns[item.kind];
+  if (item.kind === "chip") {
+    const rate = item.field === "winner_rate";
+    return fields[item.field] + (item.change ? (rate ? "变化（百分点）" : "变化（%）") : rate ? "（%）" : "（元）");
+  }
   return fields[item.field] ?? item.field;
 }
 const groups: [string, Input][] = [
   ["财务", { kind: "finance", field: "roe" }],
   ["估值", { kind: "valuation", field: "pe_ttm" }],
+  ["筹码", { kind: "chip", field: "cost_50pct", change: false, verify_distribution: false }],
   ["资金", { kind: "moneyflow", field: "net_amount" }],
   ["周月线", { kind: "period", period: "week", field: "close", window: 1 }],
   ["分钟", { kind: "minute", field: "return_pct", start: "", end: "", freq: 5 }],
 ];
-const charges: Record<keyof Costs, string> = {
+const charges: Record<Exclude<keyof Costs, "exit_at">, string> = {
   shares: "初始股数", max_participation_pct: "成交占比上限（%）", min_commission: "每笔最低佣金（元）",
   commission_bps: "单边佣金（基点）", transfer_bps: "单边过户费（基点）",
   stamp_tax_bps: "期末印花税（基点）", slippage_bps: "单边滑点（基点）",
 };
-const costKeys = Object.keys(charges) as (keyof Costs)[];
+const costKeys = Object.keys(charges) as (keyof typeof charges)[];
 const isIndex = (field: string) => Object.hasOwn(indices, field);
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([value, title]) => <option key={value} value={value}>{title}</option>);
@@ -118,6 +127,13 @@ function FieldInput({ item, change, title }: { item: Input; change: (v: Input) =
       onChange={({ target }) => change({ ...item, field: target.value } as Input)}>
       {options(columns[item.kind])}
     </select>
+    {item.kind === "chip" && <>
+      <label><input type="checkbox" checked={item.change ?? false}
+        onChange={e => change({ ...item, change: e.target.checked })} />相邻日变化</label>
+      <label><input type="checkbox" checked={item.verify_distribution ?? false}
+        onChange={e => change({ ...item, verify_distribution: e.target.checked })} />核对明细权重（指定代码池）</label>
+      <small>{inputName(item)} · 盘后估计，下一交易日可见，成本换算至可见日基准</small>
+    </>}
     {item.kind === "period" && <>
       <select aria-label={title + " 周期"} value={item.period}
         onChange={({ target }) => change({ ...item, period: target.value === "week" ? "week" : "month" })}>
@@ -246,11 +262,18 @@ export function ProgramDimensions({ value, onChange, locked }: {
       <label className="dimension-toggle">
         <input type="checkbox" checked={!!execution}
           onChange={({ target }) => patch({ execution: target.checked
-            ? Object.fromEntries(costKeys.map(key => [key, NaN])) as Costs : null })} />
+            ? { ...Object.fromEntries(costKeys.map(key => [key, NaN])), exit_at: "close" } as Costs : null })} />
         模拟成交约束与成本
       </label>
       {execution && <>
-        <p>事件后下一交易日开盘至窗口末收盘。检查停牌、涨跌停与成交量约束。1 日窗口按 T+1 阻断。请填入研究假设，1 基点等于 0.01%。</p>
+        <label>退出时点
+          <select value={execution.exit_at ?? "close"} onChange={e =>
+            patch({ execution: { ...execution, exit_at: e.target.value === "next_open" ? "next_open" : "close" } })}>
+            <option value="close">第 N 场收盘</option>
+            <option value="next_open">持满 N 场后次日开盘</option>
+          </select>
+        </label>
+        <p>信号日收盘后，下一交易日开盘进入。核对停牌、涨跌停与成交量约束。同日往返受 T+1 限制。1 基点等于 0.01%。</p>
         <div className="dimension-costs">
           {costKeys.map(key => <label key={key}>{charges[key]}
             <input type="number" min={0} step={key === "shares" ? 1 : "any"}

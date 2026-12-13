@@ -22,6 +22,7 @@ class _Totals:
     positive: int = 0
     blocked: Counter[str] = field(default_factory=Counter)
     missing: Counter[str] = field(default_factory=Counter)
+    missing_dates: set[date] = field(default_factory=set)
     gross: float = 0
     net: float = 0
 
@@ -47,6 +48,10 @@ class ExecutionAccumulator:
                 assert path.reason is not None
                 counter = total.blocked if path.status == "blocked" else total.missing
                 counter[path.reason] += 1
+                if path.status == "missing":
+                    day = path.entry_date if path.reason.startswith("entry_") else path.exit_date
+                    if day:
+                        total.missing_dates.add(day)
 
     def summaries(self) -> list[ExecutionSummary]:
         results = []
@@ -56,7 +61,7 @@ class ExecutionAccumulator:
             results.append(ExecutionSummary(
                 window=window, total=n + blocked + values.pending + missing,
                 complete=n, blocked=blocked, pending=values.pending, missing=missing,
-                blocked_reasons=dict(values.blocked), missing_reasons=dict(values.missing),
+                missing_dates=sorted(values.missing_dates), blocked_reasons=dict(values.blocked), missing_reasons=dict(values.missing),
                 mean_gross_pct=values.gross / n if n else None,
                 mean_net_pct=values.net / n if n else None,
                 mean_cost_pct=(values.gross - values.net) / n if n else None,
@@ -71,6 +76,7 @@ class ExecutionSimulator:
     windows: list[int]
     points: list[date]
     facts: ExecutionFacts
+    adjusted: dict[str, np.ndarray] | None = None
 
     def accumulator(self) -> ExecutionAccumulator:
         return ExecutionAccumulator(self.windows)
@@ -79,12 +85,15 @@ class ExecutionSimulator:
         return [self._path(i, j, n) for n in self.windows]
 
     def _path(self, i: int, j: int, n: int) -> ExecutionPath:
-        start, end = j + 1, j + n
-        if end >= len(self.points):
-            return ExecutionPath(window=n, status="pending")
+        start, end = j + 1, j + self.options.exit_offset(n)
         path = ExecutionPath(
-            window=n, entry_date=self.points[start], exit_date=self.points[end], status="blocked",
+            window=n, exit_at=self.options.exit_at, status="pending",
+            entry_date=self.points[start] if start < len(self.points) else None,
         )
+        if end >= len(self.points):
+            return path
+        path.exit_date = self.points[end]
+        path.status = "blocked"
         # 同日开收盘变化保留在价格路径中；当日新取得的股票不做日内往返假设。
         if start == end:
             path.reason = "t_plus_one"
@@ -99,7 +108,7 @@ class ExecutionSimulator:
             if raw.volume[i, k] == 0:
                 path.reason = side + "_no_volume"
                 return path
-            price = float(raw.opening[i, k] if k == start else raw.closing[i, k])
+            price = float(raw.opening[i, k] if k == start or opts.exit_at == "next_open" else raw.closing[i, k])
             upper, lower = raw.upper[i, k], raw.lower[i, k]
             if not isfinite(raw.suspended[i, k]):
                 path.status, path.reason = "missing", side + "_suspension"
@@ -116,7 +125,10 @@ class ExecutionSimulator:
                     path.reason = "entry_upper_limit"
                     return path
             else:
-                path.exit_close = price
+                if opts.exit_at == "next_open":
+                    path.exit_open = price
+                else:
+                    path.exit_close = price
                 if price == lower:
                     path.reason = "exit_lower_limit"
                     return path
@@ -128,9 +140,15 @@ class ExecutionSimulator:
                 path.reason = side + "_participation"
                 return path
 
-        assert path.entry_open is not None and path.exit_close is not None
+        assert path.entry_open is not None
         initial = opts.shares * path.entry_open
-        final = shares * path.exit_close
+        final = shares * price
+        if self.adjusted is not None:
+            # 只纳入真正持有的 N 场及退出端点，缺中间报价不推断持有期最低价。
+            lows = self.adjusted["low"][i, start:j + n + 1]
+            opening = self.adjusted["open"][i, start]
+            if np.isfinite(lows).all() and isfinite(opening) and opening > 0:
+                path.holding_low_pct = min(float(change_pct(lows.min(), opening)), float(change_pct(final, initial)))
         path.entry_commission = max(opts.min_commission, initial * opts.commission_bps / 10_000)
         path.exit_commission = max(opts.min_commission, final * opts.commission_bps / 10_000)
         path.transfer_fee = (initial + final) * opts.transfer_bps / 10_000
@@ -154,5 +172,5 @@ def build_execution(
         raise ValueError("成交模拟需要 execution 和 paths.windows")
     return ExecutionSimulator(
         program.execution, program.paths.windows, points,
-        load_execution_facts(program, codes, points, sync=sync),
+        load_execution_facts(program, codes, points, sync=sync), values or None,
     )

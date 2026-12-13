@@ -14,6 +14,23 @@ _Price = Annotated[float, Field(gt=0, strict=True)]
 _Size = Annotated[float, Field(ge=0, strict=True)]
 
 
+class ChipInput(StudyModel):
+    kind: Literal["chip"]
+    field: Literal["cost_5pct", "cost_15pct", "cost_50pct", "cost_85pct", "cost_95pct", "weight_avg", "winner_rate"]
+    change: bool = Field(default=False, description="相邻观测日的成本复权变化率（%）或获利筹码占比变化（百分点）")
+    verify_distribution: bool = Field(default=False, description="指定代码池逐股核对 cyq_chips 权重，明细缺失或异常时保留未知")
+
+
+class ChipObservation(StudyModel):
+    source: Literal["cyq_perf"] = "cyq_perf"
+    date: dt.date
+    available_date: dt.date
+    status: str
+    rows: int
+    valid: dict[str, int] = Field(default_factory=dict)
+    detail_issues: dict[str, str] = Field(default_factory=dict)
+
+
 class SeriesRow(StudyModel):
     symbol: _Symbol
     date: dt.date = Field(description="该数值的原始观测日")
@@ -157,6 +174,6 @@ class MinuteInput(StudyModel):
 
 
 ResearchInput = Annotated[
-    FinanceInput | ValuationInput | MoneyflowInput | PeriodInput | MinuteInput | SeriesInput,
+    FinanceInput | ValuationInput | MoneyflowInput | PeriodInput | MinuteInput | SeriesInput | ChipInput,
     Field(discriminator="kind"),
 ]

@@ -17,6 +17,7 @@ def write_day(day, values):
     for symbol, (price, factor) in values.items():
         rows.append({"ts_code": f"{symbol}.SZ", "trade_date": day.strftime("%Y%m%d"),
                      "open": price, "high": price, "low": price, "close": price,
+                     "pre_close": 50. if factor == 2 and price == 50 else np.nan,
                      "vol": 100 if pd.notna(price) else np.nan, "adj_factor": factor})
     pd.DataFrame(rows).to_parquet(facts._facts_path(day.strftime("%Y%m%d")))
 
@@ -163,7 +164,7 @@ def test_discovery_matrix_and_dataframe_have_identical_facts_and_fingerprints(tm
     monkeypatch.setattr(search, "_industries", lambda: {codes[0]: "甲", codes[2]: "乙"})
     for i, day in enumerate(days[1:], 1):
         write_day(day, {
-            codes[0]: (10 + i, 1 + i / 10),
+            codes[0]: (10 + i, 1),
             codes[1]: (20 + i, 1),
             codes[2]: (30 + i, 1),
             codes[3]: (40 + i, 0 if i == 4 else 1),

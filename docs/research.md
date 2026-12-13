@@ -71,6 +71,12 @@ MCP 工具 `kan_research` 使用相同请求字段，并发布严格的 `Researc
 
 已知单位的金额统一成元：市值与主力净额从万元换算；比例保持百分数，PE/PB 等保持倍数。`sentiment.fd_amount` 的上游文档未明确单位，保留原值并标记“源单位未核实”，不乘入猜测的系数。`sentiment.limit` 同时保留 U/D/Z 事件类型。筹码成本属于上游估算，不代表真实账户持仓成本。
 
+### 稀疏事件
+
+`sentiment` 来自 [limit_list_d](https://tushare.pro/document/2?doc_id=298)，仅描述来源收录的涨停 U、跌停 D 与炸板 Z 事件，不衡量恐惧程度，来源不含 ST。核对 `event_status`。有记录为 `observed`，确认完整且当日未见该股为 `not_listed`（事件字段不适用，保留 null），分页未完、达到上限或旧缓存缺少结束证据为 `incomplete`，未取得截面为 `missing`。后两者缺行时不能推断无事件。需要重新核对旧缓存可用 `--refresh`。
+
+筹码是观测日盘后估计，成本按当日原价。跨日期计算见[筹码可见性与尺度](research-inputs.md#盘后筹码)。
+
 ## AI 使用顺序与边界
 
 1. 根据明确研究问题选择代码和维度，先读较小事实包。

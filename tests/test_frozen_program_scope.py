@@ -58,7 +58,7 @@ def test_json_replay_keeps_members_industry_denominators_and_groups(directory, m
     monkeypatch.setattr(study, "refresh_market_directory", forbidden)
     monkeypatch.setattr(programs, "_trend_scope", forbidden)
     fetched = []
-    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", fetched.append)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days, **kw: fetched.append(days))
     restored = ResearchProgram.model_validate_json(saved)
     replay = run_program(restored, sync=True)
     assert fetched == [DAYS]

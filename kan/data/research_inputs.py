@@ -12,6 +12,8 @@ from kan.data import fundamentals, metrics, moneyflow
 from kan.data.minute_history import minute_values
 from kan.data.tushare import _normalize_symbol_to_ts, _post_tushare_api, _resolve_config
 from kan.domain.research_inputs import (
+    ChipInput,
+    ChipObservation,
     FinanceInput,
     MinuteInput,
     MoneyflowInput,
@@ -27,10 +29,11 @@ if TYPE_CHECKING:
 
 def input_history(program: ResearchProgram) -> int:
     """额外预留完整周、月与跨周期起点。仅用周期内最后一日的收盘计算均价。"""
-    return max((
+    chip = max((1 + int(v.change) for v in program.inputs.values() if isinstance(v, ChipInput)), default=0)
+    return max(chip, max((
         (5 if item.period == "week" else 23) * (item.window + 1)
         for item in program.inputs.values() if isinstance(item, PeriodInput)
-    ), default=0)
+    ), default=0))
 
 
 def _period(item: PeriodInput, points: list[date], panel: dict[str, np.ndarray]) -> np.ndarray:
@@ -216,9 +219,61 @@ def _by_date(
     return values
 
 
+def _chip_series(
+    program: ResearchProgram, codes: list[str], points: list[date], dates: list[date],
+    *, sync: bool, factors: np.ndarray | None, evidence: list[ChipObservation],
+) -> dict[str, np.ndarray]:
+    """盘后观测只对齐下一交易日。成本先乘观测日因子，再换至可见日基准。"""
+    from kan.data.chip import chip_snapshot, distribution_issue
+
+    inputs = {k: v for k, v in program.inputs.items() if isinstance(v, ChipInput)}
+    if not inputs:
+        return {}
+    values = {k: np.full((len(codes), len(dates)), np.nan) for k in inputs}
+    first = len(points) - len(dates)
+    previous: dict[str, np.ndarray] = {}
+    for j in range(max(1, first - int(any(v.change for v in inputs.values()))), len(points)):
+        observed = points[j - 1]
+        td = observed.strftime("%Y%m%d")
+        frame, state = chip_snapshot(td, sync=sync)
+        record = ChipObservation(date=observed, available_date=points[j], status=state,
+                                 rows=len(frame) if frame is not None else 0)
+        evidence.append(record)
+        indexed = frame.set_index("symbol").reindex(codes) if frame is not None else pd.DataFrame(index=codes)
+        if frame is not None and any(v.verify_distribution for v in inputs.values()):
+            for code in codes:
+                issue = distribution_issue(code, td, sync=sync)
+                if issue:
+                    record.detail_issues[code] = issue
+        for name, item in inputs.items():
+            x = np.full(len(codes), np.nan)
+            if item.field in indexed:
+                x = pd.to_numeric(indexed[item.field], errors="coerce").to_numpy(dtype=float, na_value=np.nan, copy=True)
+            price = item.field != "winner_rate"
+            x[~np.isfinite(x) | (x < 0) | ((x > 100) & (not price))] = np.nan
+            if item.verify_distribution and record.detail_issues:
+                x[indexed.index.isin(record.detail_issues)] = np.nan
+            if price and factors is not None:
+                x *= factors[:, j - 1]
+            if item.change:
+                prior = previous.get(name, np.full(len(codes), np.nan))
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    value = change_pct(x, prior) if price else x - prior
+                previous[name] = x
+            elif price and factors is not None:
+                value = np.round(x / factors[:, j], 10)
+            else:
+                value = x
+            record.valid[name] = int(np.isfinite(value).sum())
+            if j >= first:
+                values[name][:, j - first] = value
+    return values
+
+
 def load_inputs(
     program: ResearchProgram, codes: list[str], points: list[date], days: list[date],
     panel: dict[str, np.ndarray], *, sync: bool, history: int | None = None,
+    factors: np.ndarray | None = None, observations: list[ChipObservation] | None = None,
 ) -> tuple[dict[str, np.ndarray], list[str]]:
     """只在公式和采样依赖的日期读取附加数据，长周期预热只依赖日线。"""
     if not program.inputs:
@@ -226,7 +281,14 @@ def load_inputs(
     dates = _point_days(program, points, history)
     extra = _by_code(program, codes, dates, sync=sync)
     extra.update(_by_date(program, codes, dates, sync=sync))
+    evidence = observations if observations is not None else []
+    extra.update(_chip_series(program, codes, points, dates, sync=sync, factors=factors, evidence=evidence))
     notes = []
+    if evidence:
+        notes.append("cyq_perf 盘后估计仅下一交易日可见。成本为可见日基准元，变化为复权百分比。获利筹码为百分比、变化为百分点，不代表获利账户比例。")
+        states = sorted({row.status for row in evidence if row.status != "complete"})
+        if states or any(row.detail_issues for row in evidence):
+            notes.append(f"筹码截面或明细需核对（{', '.join(states) or 'cyq_chips'}），见 chip_observations。未返回的记录保留未知。")
     values: dict[str, np.ndarray] = {}
     for key, item in program.inputs.items():
         if isinstance(item, PeriodInput):
@@ -272,7 +334,7 @@ def input_plan(
     if (codes is None and program.universe == "codes" and not program.historical_scope
             and not (program.industries or program.boards or program.exclude_st)):
         codes = program.codes
-    needs_members = any(isinstance(v, (FinanceInput, MinuteInput, SeriesInput)) for v in program.inputs.values())
+    needs_members = any(isinstance(v, (FinanceInput, MinuteInput, SeriesInput, ChipInput)) for v in program.inputs.values())
     if codes is None and needs_members:
         if program.historical_scope:
             notes.append("历史成员尚未解析，逐股输入资料需在运行时核查。")
@@ -280,6 +342,25 @@ def input_plan(
             from kan.service.trend_search import _trend_scope
 
             codes = [code for code, _ in _trend_scope(program)[0]]
+    if any(isinstance(v, ChipInput) for v in program.inputs.values()):
+        evidence: list[ChipObservation] = []
+        series = _chip_series(program, codes or [], points, dates, sync=False, factors=None, evidence=evidence)
+        if evidence:
+            missing = [row.date for row in evidence if not row.rows]
+            missing.extend(row.date for row in evidence if row.available_date >= dates[0] and
+                           any(row.valid[k] < len(codes or []) for k in series))
+            sources.append(SourcePlan(
+                source="cyq_perf", first_date=evidence[0].date, last_date=evidence[-1].date,
+                sessions=len(evidence), missing_dates=sorted(set(missing)),
+            ))
+            if any(isinstance(v, ChipInput) and v.verify_distribution for v in program.inputs.values()):
+                sources.append(SourcePlan(
+                    source="cyq_chips", first_date=evidence[0].date, last_date=evidence[-1].date,
+                    sessions=len(evidence), missing_dates=[row.date for row in evidence if not row.rows or row.detail_issues],
+                ))
+            notes.append("筹码列出观测日，下一交易日才可见。预检只核对输入行，成本换算还需两天因子。")
+            if any(r.status == "unknown" for r in evidence):
+                notes.append("部分筹码截面缺少分页完整性证据，不能据此证明覆盖全市场。")
     if codes is not None:
         for name, values in _by_code(program, codes, dates, sync=False).items():
             item = program.inputs[name]

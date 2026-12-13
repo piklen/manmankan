@@ -71,6 +71,9 @@ def program_brief(result: ProgramResult) -> dict[str, Any]:
         brief["trials"] = len(result.sweep.trials)
     if result.execution:
         brief["execution_windows"] = len(result.execution)
+        brief["execution"] = [r.model_dump(mode="json") for r in result.execution]
+        if program.execution:
+            brief["assumptions"] = program.execution.model_dump()
     if info is None:
         return brief
     sections: dict[str, Any] = {}

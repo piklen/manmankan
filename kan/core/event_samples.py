@@ -35,6 +35,7 @@ def sample_mask(program: ResearchProgram, points: list[date]) -> np.ndarray:
 
 def select_events(
     matches: np.ndarray, eligible: np.ndarray, program: ResearchProgram, excluded_st: int, active: np.ndarray | None = None,
+    *, quoted: np.ndarray | None = None,
 ) -> tuple[np.ndarray, ProgramCoverage]:
     """先按各自信号独立取样，再做组间比较。当前命中不要求是采样日。"""
     selected = (matches == 1) & eligible
@@ -59,6 +60,7 @@ def select_events(
         missing=total - evaluated, excluded_st=excluded_st,
         historical_total=total * int(eligible.sum()) if active is None else int(active[:, eligible].sum()),
         historical_evaluated=int((np.isfinite(matches) & eligible).sum()),
+        historical_quoted=int(((quoted if active is None else quoted & active) & eligible).sum()) if quoted is not None else None,
         historical_matched=historical_matched, events=int(selected.sum()),
     )
 

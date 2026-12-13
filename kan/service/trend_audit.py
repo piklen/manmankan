@@ -24,7 +24,7 @@ _OPS = {"gte": ">=", "gt": ">", "lte": "<=", "lt": "<", "eq": "=="}
 class TrendProgramRequest(StudyModel):
     source: TrendSource = Field(description="原趋势筛选请求、完整结果或含 query 的精简结果。始终使用原筛选范围")
     mode: TrendMode = Field(default="screen", description="screen 将全部条件作为事件；audit 以有行情的股票日为基础核对条件贡献")
-    lookback_days: int = Field(default=1, ge=1, le=252, strict=True, description="含截止日的研究天数，默认只核对截止日")
+    lookback_days: int = Field(default=1, ge=1, le=1260, strict=True, description="含截止日的研究天数，默认只核对截止日")
     windows: list[Annotated[int, Field(strict=True, ge=1, le=120)]] | None = Field(
         default=None, min_length=1, max_length=8, description="可选的后续交易日窗口，不会延后截止日",
     )

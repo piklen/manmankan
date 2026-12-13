@@ -14,7 +14,7 @@ from kan.domain.factor_study import FactorOptions, FactorReport
 from kan.domain.historical_scope import HistoricalScopeOptions
 from kan.domain.market_study import MemberSelection, StudyColumn, StudyModel, TrendScope
 from kan.domain.profiles import ProfileOptions, ProfileReport
-from kan.domain.research_inputs import ResearchInput, ValuationInput
+from kan.domain.research_inputs import ChipInput, ChipObservation, ResearchInput, ValuationInput
 from kan.domain.segments import SegmentOptions, SegmentReport
 from kan.domain.similar import SimilarOptions, SimilarReport
 from kan.domain.trials import Sweep, SweepResult
@@ -47,6 +47,9 @@ class MarketPoint(StudyModel):
     date: dt.date
     values: dict[str, float | None]
     valid_stocks: int | None
+    declining_stocks: int | None = None
+    missing_stocks: int | None = None
+    breadth_basis: str | None = None
 
 
 class ProgramBuckets(StudyModel):
@@ -76,7 +79,7 @@ class ProgramAnalysis(StudyModel):
     )
     common_windows: bool = Field(default=False, strict=True, description="另统计所有观察窗口都完整的主事件")
     explain: list[str] = Field(default_factory=list, max_length=50, description="逐只核查截止日的指标、步骤和匹配状态")
-    sample_dates: list[dt.date] = Field(default_factory=list, max_length=252, description="仅在这些交易日采样，不截断指标与路径")
+    sample_dates: list[dt.date] = Field(default_factory=list, max_length=1260, description="仅在这些交易日采样，不截断指标与路径")
 
     @model_validator(mode="after")
     def normalize(self) -> ProgramAnalysis:
@@ -131,10 +134,10 @@ class ProgramTemplate(TrendScope):
 
     title: str = Field(default="日线研究程序", min_length=1, max_length=120)
     note: ResearchNote | None = None
-    lookback_days: int = Field(default=60, ge=1, le=252, description="含截止日的市场交易日数")
+    lookback_days: int = Field(default=60, ge=1, le=1260, description="含截止日的市场交易日数")
     sample_policy: Literal["first", "every", "non_overlapping"] = "first"
     metrics: dict[str, StudyColumn] = Field(default_factory=dict, max_length=32)
-    inputs: dict[str, ResearchInput] = Field(default_factory=dict, max_length=24, description="公告财务、估值、资金、已结束周月和分钟区间")
+    inputs: dict[str, ResearchInput] = Field(default_factory=dict, max_length=24, description="公告财务、估值、资金、盘后筹码、已结束周月、分钟区间和自带序列")
     market: dict[str, MarketInput] = Field(default_factory=dict, max_length=12, description="全市场情绪与指定指数或 ETF 环境变量")
     historical_scope: HistoricalScopeOptions | None = None
     sweep: Sweep | None = None
@@ -144,7 +147,7 @@ class ProgramTemplate(TrendScope):
     benchmark: BenchmarkCode | None = None
     paths: PathOptions | None = None
     analysis: ProgramAnalysis | None = None
-    detail_offset: int = Field(default=0, ge=0, le=2_520_000, strict=True, description="按日期倒序、代码升序跳过的事件条数")
+    detail_offset: int = Field(default=0, ge=0, le=12_600_000, strict=True, description="按日期倒序、代码升序跳过的事件条数")
     detail_limit: int = Field(default=200, ge=1, le=5000, description="最多返回多少条事件明细，汇总使用所有样本")
     frozen_scope: FrozenScope | None = Field(default=None, description="固定本机成员、名称和行业。仅使用固定范围操作生成。")
 
@@ -187,6 +190,10 @@ class ResearchProgram(ProgramTemplate):
     def validate_program(self) -> ResearchProgram:
         if self.historical_scope and (self.frozen_scope or self.universe == "personal"):
             raise ValueError("历史范围不与固定范围或当前个人池混用，请选全市场或明确代码池")
+        if self.universe != "codes" and any(
+            isinstance(item, ChipInput) and item.verify_distribution for item in self.inputs.values()
+        ):
+            raise ValueError("逐股核对筹码明细请指定代码池")
         if self.execution and not self.paths:
             raise ValueError("成交模拟需要指定 paths.windows")
         if self.sweep:
@@ -294,6 +301,7 @@ class ProgramCoverage(StudyModel):
     matched: int
     missing: int
     excluded_st: int
+    historical_quoted: int | None = Field(default=None, description="入样范围内有有效行情的股票日数")
     historical_total: int
     historical_evaluated: int
     historical_matched: int
@@ -424,6 +432,7 @@ class ProgramResult(ProgramStats):
     analysis: ResearchReport | None = None
     program: ResearchProgram
     scope_codes: list[str]
+    chip_observations: list[ChipObservation] = Field(default_factory=list)
     market: list[MarketPoint] = Field(default_factory=list)
     scope_daily: dict[str, int] = Field(default_factory=dict, description="历史范围每日实际成员数")
     current: list[ProgramRow]

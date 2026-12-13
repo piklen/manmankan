@@ -29,7 +29,7 @@ from kan.domain.programs import (
     ResearchProgram,
     SourcePlan,
 )
-from kan.domain.research_inputs import PeriodInput
+from kan.domain.research_inputs import ChipObservation, PeriodInput
 from kan.service import market_study as study
 from kan.service.audit_capture import AuditCapture
 from kan.service.program_report import ProgramPanel
@@ -162,9 +162,9 @@ def program_catalog() -> dict[str, Any]:
             "analysis.similar": "按参照股票过去的价格、相对量和可选数值特征搜索同日或较早的案例，后续变化不参与距离。",
             "historical_scope": "传 {} 逐日还原上市、退市、简称和申万行业；periods 可导入完整名册。与 frozen_scope 互斥。",
             "market": "命名全市场 advance_pct、decline_pct、median_pct、amount_yi、valid_count，或配 benchmark 和 window 取 return_pct、ma_gap_pct、drawdown_pct、volatility_pct。",
-            "inputs": "命名 finance、valuation、moneyflow、period（week/month）、minute、series 自带数值输入。财报从公告日后可见，分钟按结束时刻对齐，事件在收盘后判断。",
+            "inputs": "命名 finance、valuation、moneyflow、chip（盘后筹码下一交易日可见）、period（week/month）、minute、series 自带数值输入。财报从公告日后可见，分钟按结束时刻对齐，事件在收盘后判断。",
             "sweep": "axes 指定参数名和数值列表，可用于公式阈值或窗口，最多 64 个组合。validation_start 用交易日，跨界路径不计入前后期。第一组对应主结果。",
-            "execution": "需 paths.windows 与 shares、max_participation_pct、commission_bps、min_commission、stamp_tax_bps、slippage_bps。transfer_bps 可选。次开到期末收盘，阻断、未到期与缺口单列。",
+            "execution": "需 paths.windows 与 shares、max_participation_pct、commission_bps、min_commission、stamp_tax_bps、slippage_bps。transfer_bps 可选。exit_at 默认 close 到 D+N 收盘，next_open 到 D+N+1 开盘。阻断、未到期与缺口单列。",
         },
         "notes": [
             "示例的 event 留空。按明确问题填写事件条件后再校验或运行。",
@@ -415,6 +415,14 @@ def plan_program(program: ResearchProgram) -> ProgramPlan:
     add("daily+adj_factor", days, [
         day for day in days if not ohlc_history._facts_path(day.strftime("%Y%m%d")).is_file()
     ])
+    audit = ohlc_history.audit_facts(
+        dates=[d.strftime("%Y%m%d") for d in days], symbols=program.codes if program.universe == "codes" else None,
+    )
+    if audit.breaks:
+        sources.append(SourcePlan(
+            source="daily+adj_factor/continuity", first_date=days[0], last_date=days[-1], sessions=len(days),
+            missing_dates=sorted({dt.date.fromisoformat(td) for pair in audit.breaks for td in pair}),
+        ))
     required = study._market_metric_days([(c.field, c.window) for c in program.metrics.values()], days, points)
     basic = [day for day, columns in required.items() if columns - study._EVENT_COLUMNS]
     missing = []
@@ -449,7 +457,9 @@ def plan_program(program: ResearchProgram) -> ProgramPlan:
         as_of=points[-1], first_date=points[np.flatnonzero(schedule.eligible)[0]],
         sample_days=int(schedule.eligible.sum()), formula_history=schedule.formula_history, metric_bars=schedule.bars,
         combinations=len(schedule.trials), sources=sources, notes=[*notes,
-            "仅预检本机截面。日线与事件按文件检查，换手与市值核查所需列，基准逐日核查所需序列。逐股数据有效性以运行覆盖为准。",
+            *([f"{audit.minor} 处相邻报价折算偏差超过舍入误差、未超过昨收的 0.1%，保留原值。"] if audit.minor else []),
+            *([f"复权连续性未确认，{audit.message()}。请同步复查跨日价格和路径。"] if audit.breaks else []),
+            "仅预检本机截面。日线核对相邻报价与复权连续性，事件按文件检查，换手与市值核查所需列，基准逐日核查所需序列。逐股数据有效性以运行覆盖为准。",
             "跨期研究需要每日原始行情截面与同日因子，个股历史文件无法替代。" if program.daily_factors else
             "缺少全市场日线截面时仍可能有单股缓存。同步会按需补缺，名单与行业归属另行核对。",
         ],
@@ -472,7 +482,7 @@ def run_program(
     plan, points, days = schedule.trials[0][1], schedule.points, schedule.days
     columns = list(program.metrics.values())
     if sync:
-        fetch_missing_facts(days)
+        fetch_missing_facts(days, symbols=program.codes if program.universe == "codes" else None)
         study.sync_market_metrics([(c.field, c.window) for c in columns], days, points)
     history = None
     if program.historical_scope:
@@ -499,7 +509,9 @@ def run_program(
         index[schedule.benchmark_positions] = benchmark_closes(program.benchmark, schedule.benchmark_days, sync=sync)
     codes = [code for code, _ in members]
     raw, factors = _load_panel(program, members, days, points)
-    inputs, notes = load_inputs(program, codes, points, days, raw, sync=sync, history=schedule.formula_history)
+    observations: list[ChipObservation] = []
+    inputs, notes = load_inputs(program, codes, points, days, raw, sync=sync, history=schedule.formula_history,
+                                factors=factors, observations=observations)
     raw.update(inputs)
     paths = None
     if factors is not None:
@@ -513,9 +525,10 @@ def run_program(
         warnings.extend(history.warnings)
     if any(None in row.values.values() for row in context):
         warnings.append("部分市场环境值未知，请核对指数窗口或市场日线截面。")
-    simulator = build_execution(program, codes, points, raw, sync=sync) if program.execution else None
+    simulator = build_execution(program, codes, points, paths or raw, sync=sync) if program.execution else None
     if simulator:
-        warnings.append("模拟使用下一交易日开盘和窗口末日收盘，按给定费用独立计算每次事件，未考虑资金占用或排队成交。")
+        endpoint = "D+N+1 开盘" if simulator.options.exit_at == "next_open" else "D+N 收盘"
+        warnings.append(f"模拟从 D+1 开盘至 {endpoint}，按给定费用独立计算，检查 T+1、停牌、限价与全日容量。价格路径仍止于 D+N 收盘。")
     if not members:
         warnings.append("所选范围没有成员，请核对股票池和行业。")
     if index is not None and not np.isfinite(index[schedule.benchmark_positions]).all():
@@ -551,5 +564,6 @@ def run_program(
         result.sweep = sensitivity(program.sweep, trials)
     else:
         result = main.report(matches, warnings, on_event, capture=capture)
+    result.chip_observations = observations
     result.market = context[-program.lookback_days:]
     return result

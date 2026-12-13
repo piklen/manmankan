@@ -890,6 +890,7 @@ def cache_unavailable_reason(symbol: str) -> str:
 
 def _price_basis_metadata(frame: pd.DataFrame) -> dict[str, str]:
     return {
+        "kan.continuity": "1",
         "kan.price_basis": frame.attrs.get("price_basis", "provider_adjusted"),
         "kan.price_basis_date": frame.attrs.get("price_basis_date") or "",
     }
@@ -911,8 +912,11 @@ def _read_usable_cache(path: Path, *, at_basis: str | None = None) -> pd.DataFra
         df.attrs = json.loads(metadata[b"PANDAS_ATTRS"])
     basis = metadata.get(b"kan.price_basis", b"provider_adjusted").decode()
     basis_date = metadata.get(b"kan.price_basis_date", b"").decode() or None
-    from kan.data.ohlc_history import PRICE_BASIS
+    from kan.data.ohlc_history import PRICE_BASIS, reviewed_after
 
+    if ("_source" in df and df["_source"].eq("tushare_market_batch").any()
+            and (metadata.get(b"kan.continuity") != b"1" or reviewed_after(path))):
+        return None
     if ((basis != PRICE_BASIS or basis_date is None) and "_source" in df
             and df["_source"].isin(["tushare", "tushare_market_batch"]).any()):
         return None

@@ -86,7 +86,7 @@ def _snapshot_cache_path(trade_date: str, periods: list[int]) -> Path:
     raw = "-".join(map(str, sorted(set(periods))))
     key = raw if len(raw) <= 80 else sha1(raw.encode("ascii")).hexdigest()[:16]
     return DATA_DIR / (
-        f"kline_snapshot_v{_CACHE_SCHEMA_VERSION}_"
+        f"kline_snapshot_checked_v{_CACHE_SCHEMA_VERSION}_"
         f"{_validate_trade_date(trade_date)}_{key}.parquet"
     )
 
@@ -213,10 +213,10 @@ def daily_panel_freshness(
         panel_dates = {
             value for value in relevant["date"].dropna() if isinstance(value, date)
         }
-        from kan.data.ohlc_history import DATA_DIR as RAW_DATA_DIR
+        from kan.data.ohlc_history import _facts_path
 
         for panel_date in panel_dates:
-            cache = RAW_DATA_DIR / f"ohlc_facts_v1_{panel_date:%Y%m%d}.parquet"
+            cache = _facts_path(f"{panel_date:%Y%m%d}")
             if cache.exists():
                 cache_mtimes.append(cache.stat().st_mtime)
 
@@ -499,7 +499,9 @@ def _fetch_kline_snapshot_impl(
     cache = _snapshot_cache_path(td, periods)
     if lifecycle is not None:
         lifecycle.phase("检查 K 线快照缓存", trade_date=td)
-    if not force and _cache_fresh(cache, td, _SNAPSHOT_TTL):
+    from kan.data.ohlc_history import reviewed_after
+
+    if not force and _cache_fresh(cache, td, _SNAPSHOT_TTL) and not reviewed_after(cache):
         cached = _load_cache(cache)
         if cached is not None:
             if lifecycle is not None:

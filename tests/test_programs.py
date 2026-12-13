@@ -47,7 +47,7 @@ def data(monkeypatch):
     monkeypatch.setattr(trend_search, "_industries", lambda: dict.fromkeys(PRICES, "样本行业"))
     monkeypatch.setattr(market_study, "refresh_market_directory", lambda: None)
     fetched = []
-    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", fetched.append)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days, **kw: fetched.append(days))
     return fetched
 
 

@@ -41,7 +41,7 @@ class TrialStats:
         for simulated in execution:
             if simulated.status == "complete" and simulated.net_pct is not None:
                 self.means[simulated.window, "net"].add(simulated.net_pct)
-                self.means[simulated.window, self._period(j, simulated.window) + "_net"].add(simulated.net_pct)
+                self.means[simulated.window, self._period(j, simulated.window + int(simulated.exit_at == "next_open")) + "_net"].add(simulated.net_pct)
 
     def window(self, summary: PathSummary) -> TrialWindow:
         n = summary.window

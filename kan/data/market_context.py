@@ -56,13 +56,15 @@ def _breadth(day: date) -> dict[str, float]:
     valid = np.isfinite(changes)
     returns = changes[valid]
     if returns.empty:
-        return {"valid_count": 0}
+        return {"valid_count": 0, "missing_count": len(frame), "down_count": 0}
     amount = pd.to_numeric(frame.loc[valid, "amount"], errors="coerce")
     return {
         "advance_pct": float((returns > 0).sum() * 100 / len(returns)),
         "decline_pct": float((returns < 0).sum() * 100 / len(returns)),
         "median_pct": float(returns.median()),
         "valid_count": float(len(returns)),
+        "missing_count": len(frame) - len(returns),
+        "down_count": float((returns < 0).sum()),
         "amount_yi": float(amount.sum() / 100_000) if np.isfinite(amount).all() else np.nan,
     }
 
@@ -104,6 +106,9 @@ def load_market(
         MarketPoint(
             date=points[j],
             values={name: float(x[j]) if np.isfinite(x[j]) else None for name, x in columns.items()},
+            breadth_basis="全市场 daily.pct_chg，含 ST，缺失按日线与因子并集统计" if breadth else None,
+            declining_stocks=int(breadth[j]["down_count"]) if breadth and "down_count" in breadth[j] else None,
+            missing_stocks=int(breadth[j]["missing_count"]) if breadth and "missing_count" in breadth[j] else None,
             valid_stocks=int(breadth[j]["valid_count"]) if breadth and "valid_count" in breadth[j] else None,
         )
         for j in range(-size, 0)

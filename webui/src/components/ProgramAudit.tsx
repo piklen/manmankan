@@ -40,10 +40,10 @@ export function auditError(value: Option, rules: string[], windows: number[]): s
   if (trace.status === "unselected" && !trace.codes?.length) return "排查未入样原因时请指定股票代码。";
   if ((trace.codes?.length ?? 0) > 50) return "一次最多追溯 50 个股票代码。";
   if (trace.codes?.some(code => !/^(?:sh|sz|SH|SZ)?\d{6}$/.test(code))) return "请核对追溯代码，使用六位数字。";
-  if ((trace.dates?.length ?? 0) > 252) return "一次最多指定 252 个交易日。";
+  if ((trace.dates?.length ?? 0) > 1260) return "一次最多指定 1260 个交易日。";
   if (trace.dates?.some(date => !/^\d{4}-\d{2}-\d{2}$/.test(date))) return "交易日请用 YYYY-MM-DD 格式。";
   if (!Number.isInteger(trace.limit) || trace.limit < 1 || trace.limit > 500) return "每页请填 1 至 500 条。";
-  if (!Number.isInteger(trace.offset) || trace.offset < 0 || trace.offset > 2520000) return "跳过条数应在 0 至 2,520,000 之间。";
+  if (!Number.isInteger(trace.offset) || trace.offset < 0 || trace.offset > 12600000) return "跳过条数应在 0 至 12,600,000 之间。";
   return null;
 }
 
@@ -115,7 +115,7 @@ function TraceEditor({ trace, selected, windows, edit }: {
         </select>
       </label>
       <label>跳过条数
-        <input type="number" min={0} max={2520000} value={trace.offset || ""} placeholder="0"
+        <input type="number" min={0} max={12600000} value={trace.offset || ""} placeholder="0"
           onChange={({ target }) => patch({ offset: Number(target.value) })} />
       </label>
       <label>每页条数

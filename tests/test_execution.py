@@ -162,3 +162,20 @@ def test_invalid_assumptions_and_absent_windows_fail_before_data_access():
             ExecutionOptions(**{**ASSUMPTIONS, **bad})
     with pytest.raises(ValidationError, match=r"需要指定 paths\.windows"):
         ResearchProgram(event="close > open", execution=ExecutionOptions(**ASSUMPTIONS))
+
+
+def test_next_open_uses_exit_auction_but_not_that_sessions_low():
+    sim = _simulator()
+    sim.options = ExecutionOptions(**ASSUMPTIONS, exit_at="next_open")
+    sim.facts.opening[0, 2] = 11
+    sim.adjusted = {"open": sim.facts.opening, "low": np.array([[10., 9., 2., 1.]])}
+    path = sim.paths(0, 0)[0]
+    assert path.exit_date == DAYS[2] and path.exit_open == 11 and path.exit_close is None
+    assert path.gross_pct == 10 and path.holding_low_pct == -10 and path.net_pct < path.gross_pct
+    assert sim.paths(0, 2)[0].status == "pending"
+    sim.facts.opening[0, 2] = 8
+    assert sim.paths(0, 0)[0].reason == "exit_lower_limit"
+    sim.facts.suspended[0, 2] = np.nan
+    stats = sim.accumulator()
+    stats.add(sim.paths(0, 0))
+    assert stats.summaries()[0].missing_dates == [DAYS[2]]

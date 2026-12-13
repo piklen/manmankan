@@ -534,7 +534,7 @@ export function DiscoveryPage() {
           <fieldset className="window-picker">
             <legend>观察窗口</legend>
             <div role="group" aria-label="切换观察窗口">
-              {[...new Set([5, 20, 60, submitted.window ?? 20])]
+              {[...new Set([1, 5, 20, 60, submitted.window ?? 20])]
                 .sort((a, b) => a - b)
                 .map((days) => (
                   <button

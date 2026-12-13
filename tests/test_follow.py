@@ -67,7 +67,7 @@ def data(monkeypatch, tmp_path):
     monkeypatch.setattr(trend_search, "cached_history_reader", reader)
     monkeypatch.setattr(trend_search, "_industries", lambda: {})
     monkeypatch.setattr("kan.data.ohlc_history.DATA_DIR", tmp_path)
-    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", calls["sync"].append)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days, **kw: calls["sync"].append(days))
     monkeypatch.setattr("kan.data.index_history.benchmark_closes", index)
     return calls
 

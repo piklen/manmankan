@@ -248,10 +248,11 @@ class SentimentMetrics(BaseModel):
     强势"判断词 · 只出裸值。filter 用户显式指定 (--streak gte:3 = 连板 ≥ 3)。
 
     稀疏事件型:limit_list_d 只返回当日有涨跌停/炸板的票 · 不在榜的股票
-    SentimentMetrics 为 None (语义 = "该股当日未涨跌停" · 非数据缺失) · 不含 ST 股
+    须核实截面是否完整，缺行不能当零值 · 不含 ST 股
     (接口本身不统计 ST) · 数据从 2020 起。
     """
 
+    coverage: str | None = None
     trade_date: date | None = None    # 事件交易日
     limit_times: float | None = None  # 连板天数 (连续涨/跌停板数)
     open_times: float | None = None   # 炸板/开板次数 (盘中打开板的次数)

@@ -64,6 +64,7 @@ _FIELDS: dict[str, tuple[tuple[str, str, str, float], ...]] = {
         ("cost_5pct", "5分位成本", "元", 1),
         ("cost_50pct", "50分位成本", "元", 1),
         ("cost_95pct", "95分位成本", "元", 1),
+        ("weight_avg", "加权平均成本", "元", 1),
     ),
     "shareholder": (
         ("holder_num", "股东户数", "户", 1),
@@ -102,12 +103,15 @@ def _evidence(
     actual_announcement_date: date | None = None, report_type: str | None = None,
     period_basis: Literal["year_to_date", "period_end"] | None = None,
     fetched_at: str | None = None,
-    notes: list[str] | None = None,
+    notes: list[str] | None = None, event_status: Literal["observed", "not_listed", "incomplete", "missing"] | None = None,
 ) -> ResearchEvidence:
     missing = [fact.field_id for fact in facts if fact.value is None]
     messages = list(notes or [])
     freshness: Any = "unknown"
-    if len(missing) == len(facts):
+    if event_status == "not_listed":
+        freshness = "fresh"
+        missing = []
+    elif len(missing) == len(facts):
         freshness = "unavailable"
     elif (dimension is ResearchDimension.FUNDAMENTALS or dimension in STATEMENT_FIELDS) and report_period and (announcement_date or actual_announcement_date) and fetched_at and source:
         # 财务服务只返回24小时内检查过的缓存；公告日不需要等于行情交易日。
@@ -128,7 +132,7 @@ def _evidence(
         actual_announcement_date=actual_announcement_date, report_type=report_type,
         period_basis=period_basis,
         adjustment="qfq" if dimension in (ResearchDimension.MARKET, ResearchDimension.TECHNICAL) else None,
-        freshness=freshness, facts=facts, missing_fields=missing, notes=messages,
+        event_status=event_status, freshness=freshness, facts=facts, missing_fields=missing, notes=messages,
     )
     # 引用绑定事实内容及来源/日期；抓取时间变化不应改变相同证据的身份。
     identity = section.model_dump(mode="json", exclude={"evidence_ref", "fetched_at"})
@@ -174,6 +178,7 @@ def _metric_evidence(symbol: str, holder: Any, dimension: ResearchDimension, exp
             value=_number(value, multiplier), unit=unit,
         ))
     notes: list[str] = []
+    event_status: Literal["observed", "not_listed", "incomplete", "missing"] | None = None
     report_period = _date(getattr(holder, "end_date", None))
     announcement_date = _date(getattr(holder, "ann_date", None))
     if dimension is ResearchDimension.FUNDAMENTALS:
@@ -192,12 +197,26 @@ def _metric_evidence(symbol: str, holder: Any, dimension: ResearchDimension, exp
             field_id="sentiment.limit", label="事件类型", value=getattr(holder, "limit", None),
             unit="U涨停/D跌停/Z炸板",
         ))
-        notes.append("涨跌停事件为稀疏数据；未取得事件不等于已确认未发生事件")
+        notes.append("涨跌停事件为稀疏数据；未取得事件不等于已确认未发生事件。仅覆盖来源所列非 ST 事件，不能衡量恐惧程度。")
+        state = getattr(holder, "coverage", None)
+        if getattr(holder, "limit", None):
+            event_status = "observed"
+            if state == "incomplete":
+                notes.append("本股有事件记录，但截面完整性未确认。")
+        elif state == "complete" and _date(holder.trade_date) == expected:
+            event_status = "not_listed"
+            notes.append("当日完整事件截面未见该股，连板与封单字段不适用。")
+        elif state == "incomplete":
+            event_status = "incomplete"
+            notes.append("返回不完整或缺少完整性证据，无法判断是否在榜。")
+        else:
+            event_status = "missing"
+            notes.append("当日事件截面缺失，无法核对。")
         notes.append("封单金额保留源原值；上游未明确单位，不能与元单位字段直接比较")
     elif dimension is ResearchDimension.CHIP:
-        notes.append("筹码成本为上游估算口径，不代表真实账户持仓成本")
+        notes.append("筹码为盘后分布估计，成本为观测日原价，获利筹码占比不代表赚钱账户比例。")
     return _evidence(
-        symbol=symbol, dimension=dimension, source=getattr(holder, "source", None),
+        symbol=symbol, dimension=dimension, source=getattr(holder, "source", None), event_status=event_status,
         expected=expected, facts=facts, data_date=_date(getattr(holder, "trade_date", None)),
         report_period=report_period, announcement_date=announcement_date,
         fetched_at=getattr(holder, "fetched_at", None), notes=notes,

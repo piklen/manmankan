@@ -467,7 +467,7 @@ TOOLS = {
             "type": "object", "additionalProperties": False, "required": ["source"],
             "properties": {
                 "source": {"type": "object"}, "mode": {"type": "string", "enum": ["screen", "audit"]},
-                "lookback_days": {"type": "integer", "minimum": 1, "maximum": 252},
+                "lookback_days": {"type": "integer", "minimum": 1, "maximum": 1260},
                 "windows": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 120}},
             },
         },

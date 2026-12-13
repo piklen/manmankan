@@ -15,7 +15,7 @@ class DiscoveryQuery(StudyModel):
     codes: list[str] = Field(default_factory=list, max_length=10_000)
     industries: list[str] = Field(default_factory=list, max_length=100)
     as_of: date | None = None
-    window: int = Field(default=20, ge=2, le=120)
+    window: int = Field(default=20, ge=1, le=120)
 
     @model_validator(mode="after")
     def validate_scope(self) -> "DiscoveryQuery":
@@ -32,6 +32,7 @@ class DiscoveryQuery(StudyModel):
 
 
 class DiscoveryStats(StudyModel):
+    negative_share: float | None = None
     total: int
     available: int
     missing: int

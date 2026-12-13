@@ -28,7 +28,7 @@ def market(monkeypatch, tmp_path):
         td = day.strftime("%Y%m%d")
         pd.DataFrame([
             {"ts_code": f"{code}.SZ", "trade_date": td, "open": value, "high": value, "low": value,
-             "close": value, "vol": 100, "adj_factor": 1, "pct_chg": 0, "amount": 1000}
+             "close": value, "vol": 100, "adj_factor": 1, "amount": 1000}
             for code, value in zip(CODES, prices, strict=True) if value is not None
         ]).to_parquet(ohlc_history._facts_path(td))
     return {

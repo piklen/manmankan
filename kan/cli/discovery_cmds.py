@@ -17,7 +17,7 @@ def discover(
     codes: Annotated[str | None, typer.Option("--codes", help="逗号分隔的明确股票范围")] = None,
     industry: Annotated[list[str] | None, typer.Option("--industry", help="仅观察指定行业，可重复")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
-    window: Annotated[int, typer.Option("--window", min=2, max=120, help="每段观察的市场交易日数；比较两个相邻等长窗口")] = 20,
+    window: Annotated[int, typer.Option("--window", min=1, max=120, help="每段观察的市场交易日数；比较两个相邻等长窗口")] = 20,
     format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal,
 ) -> None:
     """观察群体分布、行业差异与参与范围变化，不预置股票筛选策略。"""
@@ -48,6 +48,7 @@ def discover(
     if not result.market.current.available and result.common_data_date:
         console.print(f"\n本地主要数据日 {result.common_data_date}（{result.common_data_count} 只）；可显式 --as-of {result.common_data_date}，未自动改用旧行情。")
     benchmark = result.market.current
+    console.print(f"范围 {result.query.universe} · 未另行排除 ST · 同基准复权收盘 · 下跌 {benchmark.down}/{benchmark.available} · 缺失 {benchmark.missing}")
     median = f"{benchmark.median_return:+.2f}%" if benchmark.median_return is not None else "—"
     console.print(f"\n相对强度基准 · 所选范围中位涨跌 {median} · 有效 {benchmark.available}/{benchmark.total} 只")
     table = Table("行业", "覆盖", "上涨", "中位涨跌", "较范围/百分点", "同组占比变化")

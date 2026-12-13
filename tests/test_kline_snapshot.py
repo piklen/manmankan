@@ -29,7 +29,7 @@ def raw_facts(monkeypatch, tmp_path):
         frame = pd.DataFrame([
             {"ts_code": "600519.SH", "trade_date": td, "open": close - .1,
              "high": close + .2, "low": close - .2, "close": close,
-             "pre_close": close, "pct_chg": 0.0, "vol": 1000., "amount": 10000., "adj_factor": factor},
+             "pre_close": [9.5, 9.5, 5., 5.1][days.index(day)], "pct_chg": 0.0, "vol": 1000., "amount": 10000., "adj_factor": factor},
             {"ts_code": "000001.SZ", "trade_date": td, "open": 20.,
              "high": 21., "low": 19., "close": 20.,
              "pre_close": 20., "pct_chg": 0.0, "vol": 2000., "amount": 20000., "adj_factor": 1.},
