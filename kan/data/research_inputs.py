@@ -236,8 +236,12 @@ def _chip_series(
         observed = points[j - 1]
         td = observed.strftime("%Y%m%d")
         frame, state = chip_snapshot(td, sync=sync)
-        record = ChipObservation(date=observed, available_date=points[j], status=state,
-                                 rows=len(frame) if frame is not None else 0)
+        attrs = frame.attrs if frame is not None else {}
+        record = ChipObservation(
+            date=observed, available_date=points[j], status=state, rows=len(frame) if frame is not None else 0,
+            snapshot_sha256=attrs.get("snapshot_sha256"), previous_sha256=attrs.get("previous_sha256"),
+            revised_rows=attrs.get("revised_rows", 0),
+        )
         evidence.append(record)
         indexed = frame.set_index("symbol").reindex(codes) if frame is not None else pd.DataFrame(index=codes)
         if frame is not None and any(v.verify_distribution for v in inputs.values()):
@@ -286,6 +290,8 @@ def load_inputs(
     notes = []
     if evidence:
         notes.append("cyq_perf 盘后估计仅下一交易日可见。成本为可见日基准元，变化为复权百分比。获利筹码为百分比、变化为百分点，不代表获利账户比例。")
+        if any(row.revised_rows for row in evidence):
+            notes.append("部分观测日的筹码估计有修订，使用本机当前版本。原截面按哈希留存，无法确认修订当时已可见。")
         states = sorted({row.status for row in evidence if row.status != "complete"})
         if states or any(row.detail_issues for row in evidence):
             notes.append(f"筹码截面或明细需核对（{', '.join(states) or 'cyq_chips'}），见 chip_observations。未返回的记录保留未知。")

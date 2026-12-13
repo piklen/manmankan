@@ -194,6 +194,8 @@ export function ProgramResults({
         <summary>筹码估计 · {result.chip_observations.length} 个观测日 · 展开核对可见日与有效数</summary>
         {result.chip_observations.map(row => <p key={row.date}>
           {row.date} 盘后 → {row.available_date} 可见 · {row.source} {row.status} · 返回 {row.rows} 条
+          {!!row.revised_rows && <strong> · 同日截面修订 {row.revised_rows} 只</strong>}
+          {row.snapshot_sha256 && <small title={row.snapshot_sha256}> · 版本 {row.snapshot_sha256.slice(0, 10)}</small>}
           {Object.entries(row.valid ?? {}).map(([name, n]) => ` · ${name} 有效 ${n} 只`)}
           {Object.entries(row.detail_issues ?? {}).map(([symbol, issue]) => ` · ${symbol} 明细 ${issue}`)}
         </p>)}

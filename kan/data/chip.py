@@ -1,6 +1,7 @@
 """按观测日读取 TuShare 筹码估计。旧截面可复核已返回的行，不能证明覆盖全市场。"""
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from datetime import datetime
@@ -178,13 +179,14 @@ def _pages(api: str, params: dict, fields: str) -> tuple[pd.DataFrame | None, st
 def chip_snapshot(td: str, *, sync: bool, force: bool = False) -> tuple[pd.DataFrame | None, str]:
     """严格按日读取。预检不会查询日历、凭证或网络，失败不覆盖上次成功的截面。"""
     path = _cache_path(td)
+    cached = _load_cache(path) if path.is_file() else None
     if path.is_file() and not force:
-        cached = _load_cache(path)
         if (cached is not None and not cached.empty and {"symbol", "trade_date"} <= set(cached)
                 and not cached.symbol.duplicated().any()
                 and cached.trade_date.astype(str).str.replace("-", "").eq(td).all()):
             state = cached.attrs.get("coverage", "unknown")
             if state in ("complete", "unknown") and (not sync or state == "complete"):
+                cached.attrs["snapshot_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 return cached, state
             if not sync:
                 return None, state
@@ -201,12 +203,29 @@ def chip_snapshot(td: str, *, sync: bool, force: bool = False) -> tuple[pd.DataF
     daily = _normalize_chip(frame)
     if len(daily) != len(frame):
         return None, "invalid"
-    if path.exists():
-        previous = _load_cache(path)
-        if previous is not None and "symbol" in previous and not previous.symbol.isin(daily.symbol).all():
+    if cached is not None and "symbol" in cached and not cached.symbol.duplicated().any():
+        if not cached.symbol.isin(daily.symbol).all():
             return None, "truncated"
+        # 同一观测日的估计也可能被修订。只比较共同字段，新增分位不算改值。
+        fields = [f for f in _CHIP_NUMERIC if f in cached]
+        old = cached.set_index("symbol")[fields]
+        new = daily.set_index("symbol").loc[old.index, fields]
+        if (old.notna() & new.isna()).any().any():
+            return None, "truncated"
+        changed = int((old.notna() & old.ne(new)).any(axis=1).sum())
+        if changed:
+            previous = hashlib.sha256(path.read_bytes()).hexdigest()
+            archive = DATA_DIR / "chip_history" / f"{td}_{previous}.parquet"
+            archive.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not archive.exists():
+                archive.hardlink_to(path)
+            daily.attrs.update(previous_sha256=previous, revised_rows=changed)
+        elif cached.attrs.get("previous_sha256"):
+            daily.attrs.update(previous_sha256=cached.attrs["previous_sha256"],
+                               revised_rows=cached.attrs["revised_rows"])
     daily.attrs["coverage"] = status
     atomic_write_parquet(daily, path)
+    daily.attrs["snapshot_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     return daily, status
 
 

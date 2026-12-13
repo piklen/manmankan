@@ -70,6 +70,8 @@ kan program study.json --sync > result.json
 
 预检 `cyq_perf` 列出观测日期，完整结果 `chip_observations` 给出来源、观测日 `date`、可见日 `available_date`、返回行数、各输入有效数及明细问题。按实际返回行数翻页，每页请求 3,000 行，来源单次上限 6,000 行。`complete` 表示来源明确分页结束，不能证明全部证券都有估计。`unknown` 表示没有分页完整性证据，只使用已有有效行。`missing`、`truncated`、`permission_denied`、`unconfigured` 和 `unavailable` 分别表示缺日、截断、权限拒绝、未配置和取数失败。重复、错日、无效字段不能当作正常输入。
 
+上游对同一观测日也可能修订估计。完整结果用 `snapshot_sha256` 标识实际读取的本机截面。若刷新时发现原字段改值，替换前将旧文件留在数据目录的 `chip_history`，记录 `previous_sha256` 和该截面的修订证券数 `revised_rows`。复算使用当前本机版本并报告差异。当日估计的可见规则不能证明修订值当时已知。
+
 指定代码池可在需要核验的输入上加 `verify_distribution: true`，逐股逐日额外读取 [cyq_chips](https://tushare.pro/document/2?doc_id=294)。按每档百分比保留两位小数的半单位累计舍入误差。总权重超差、缺日或不完整时，该输入为未知，`detail_issues` 按股票列出原因和异常总权重。明细不做归一化，不从明细重估成本。
 
 ### 自带数值序列

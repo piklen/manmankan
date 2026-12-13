@@ -1211,6 +1211,16 @@ export interface components {
             status: string;
             /** Rows */
             rows: number;
+            /** Snapshot Sha256 */
+            snapshot_sha256?: string | null;
+            /** Previous Sha256 */
+            previous_sha256?: string | null;
+            /**
+             * Revised Rows
+             * @description 与前一份本机同日截面相比，原有字段发生修订的证券数
+             * @default 0
+             */
+            revised_rows: number;
             /** Valid */
             valid?: {
                 [key: string]: number;

@@ -153,3 +153,22 @@ def test_no_row_is_not_zero(market, monkeypatch, state, expected):
     section = _metric_evidence("000001", data["000001"]["sentiment"], ResearchDimension.SENTIMENT, DAYS[0])
     assert section.event_status == expected and all(f.value is None for f in section.facts)
     assert (section.freshness == "fresh") == (state == "complete")
+
+
+def test_revision_keeps_old_observation_and_replay_identifies_source(market, monkeypatch):
+    import hashlib
+
+    path = chip._cache_path(DATES[1])
+    pd.DataFrame([{"symbol": "000001", "trade_date": DAYS[1], "cost_50pct": 9.}]).to_parquet(path)
+    old = path.read_bytes()
+    original = hashlib.sha256(old).hexdigest()
+    request = program(event="mid > 0", inputs={"mid": {"kind": "chip", "field": "cost_50pct"}})
+    assert run_program(request).chip_observations[1].snapshot_sha256 == original
+    monkeypatch.setattr(chip, "_pages", lambda *args: (pd.DataFrame([{
+        "ts_code": CODE, "trade_date": DATES[1], "cost_50pct": 10.,
+    }]), "complete"))
+    chip.chip_snapshot(DATES[1], sync=True)
+    updated = run_program(request).chip_observations[1]
+    assert updated.previous_sha256 == original and updated.revised_rows == 1
+    assert updated.snapshot_sha256 == hashlib.sha256(path.read_bytes()).hexdigest() != original
+    assert (chip.DATA_DIR / "chip_history" / f"{DATES[1]}_{original}.parquet").read_bytes() == old

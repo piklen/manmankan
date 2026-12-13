@@ -27,6 +27,9 @@ class ChipObservation(StudyModel):
     available_date: dt.date
     status: str
     rows: int
+    snapshot_sha256: str | None = None
+    previous_sha256: str | None = None
+    revised_rows: int = Field(default=0, description="与前一份本机同日截面相比，原有字段发生修订的证券数")
     valid: dict[str, int] = Field(default_factory=dict)
     detail_issues: dict[str, str] = Field(default_factory=dict)
 

@@ -3224,6 +3224,34 @@
             "type": "integer",
             "title": "Rows"
           },
+          "snapshot_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Sha256"
+          },
+          "previous_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Sha256"
+          },
+          "revised_rows": {
+            "type": "integer",
+            "title": "Revised Rows",
+            "description": "\u4e0e\u524d\u4e00\u4efd\u672c\u673a\u540c\u65e5\u622a\u9762\u76f8\u6bd4\uff0c\u539f\u6709\u5b57\u6bb5\u53d1\u751f\u4fee\u8ba2\u7684\u8bc1\u5238\u6570",
+            "default": 0
+          },
           "valid": {
             "additionalProperties": {
               "type": "integer"
