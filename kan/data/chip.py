@@ -1,14 +1,7 @@
-"""筹码 (获利盘/成本分布) 截面拉取编排 · cache + 公开 API (技术/情绪/筹码维度)。
-
-仿 moneyflow.py 的截面缓存机制 (cache key = trade_date · parquet · 历史日永鲜 /
-最新日 TTL) · 单源直调 _fetch_tushare_cyq (cyq_perf 仅 tushare 一源)。
-
-截面 (trade_date) 维度 · 官方支持 trade_date 全市场拉 (单次上限 5000 条 · A股 ~5500
-可能截断少数票 → 该票 None 降级)。若实测 cyq_perf 不支持截面 (需 ts_code) → 改逐股
-(仿 fundamentals.py)· 见 PRD 技术/情绪/筹码维度。获利盘是客观计算值 (compliance §2/§7 · 裸值可出)。
-"""
+"""按观测日读取 TuShare 筹码估计。旧截面可复核已返回的行，不能证明覆盖全市场。"""
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from datetime import datetime
@@ -29,13 +22,15 @@ CHIP_OPTIONAL = [
     "trade_date",
     "winner_rate",   # 获利盘比例 (%)
     "cost_5pct",     # 5 分位成本 (低位筹码)
+    "cost_15pct",
     "cost_50pct",    # 50 分位成本 (中位筹码)
+    "cost_85pct",
     "cost_95pct",    # 95 分位成本 (高位筹码)
     "weight_avg",    # 加权平均成本
     "_source",
 ]
 CHIP_COLUMNS = CHIP_REQUIRED + CHIP_OPTIONAL
-_CHIP_NUMERIC = ["winner_rate", "cost_5pct", "cost_50pct", "cost_95pct", "weight_avg"]
+_CHIP_NUMERIC = ["winner_rate", "cost_5pct", "cost_15pct", "cost_50pct", "cost_85pct", "cost_95pct", "weight_avg"]
 
 _SYMBOL_PATTERN = re.compile(r"^\d{6}$")
 _TRADE_DATE_PATTERN = re.compile(r"^\d{8}$")
@@ -43,7 +38,7 @@ _TRADE_DATE_PATTERN = re.compile(r"^\d{8}$")
 _CHIP_TTL = 6 * 3600
 """最新交易日截面 mtime TTL (同 moneyflow) · 历史交易日截面固定 · 永鲜。"""
 _CHIP_SOURCE = "tushare_cyq"
-_TUSHARE_CYQ_FIELDS = "ts_code,trade_date,winner_rate,cost_5pct,cost_50pct,cost_95pct,weight_avg"
+_TUSHARE_CYQ_FIELDS = "ts_code,trade_date,winner_rate,cost_5pct,cost_15pct,cost_50pct,cost_85pct,cost_95pct,weight_avg"
 
 
 # ── 归一化 ───────────────────────────────────────────────────────────
@@ -127,95 +122,149 @@ def _filter_symbols(df: pd.DataFrame, symbols: list[str] | None) -> pd.DataFrame
     return df[df["symbol"].isin(wanted)].reset_index(drop=True)
 
 
-def _to_tushare_cyq_df(data: dict | None) -> pd.DataFrame | None:
-    """TuShare cyq_perf data block -> raw chip DataFrame with `symbol`."""
+def _pages(api: str, params: dict, fields: str) -> tuple[pd.DataFrame | None, str]:
+    """按实际收到的条数推进，分页无进展、重复页、错日都不能当成完整截面。"""
     import pandas as pd
 
-    from kan.data.tushare import _strip_ts_suffix
-
-    if not data:
-        return None
-    fields = data.get("fields") or []
-    items = data.get("items") or []
-    if not items:
-        return None
-    df = pd.DataFrame(items, columns=fields)
-    if "ts_code" not in df.columns:
-        return None
-    df["symbol"] = df["ts_code"].map(_strip_ts_suffix)
-    return df.drop(columns=["ts_code"])
-
-
-def _fetch_tushare_cyq(trade_date: str) -> pd.DataFrame | None:
-    """TuShare cyq_perf 单日截面 adapter · 独立熔断 key `tushare_cyq`."""
-    from kan.data.tushare import _post_tushare_api, _resolve_config
+    from kan.data.tushare import _post_tushare_api, _resolve_config, is_tushare_permission_denied
     from kan.infra import circuit_breaker
 
     token, endpoint = _resolve_config()
     if not token:
-        return None
-    cb = circuit_breaker.get_breaker()
-    if cb.is_down("tushare_cyq"):
-        return None
-    try:
-        data, _err = _post_tushare_api(
-            endpoint=endpoint,
-            token=token,
-            api_name="cyq_perf",
-            params={"trade_date": trade_date},
-            fields=_TUSHARE_CYQ_FIELDS,
+        return None, "unconfigured"
+    breaker = circuit_breaker.get_breaker()
+    if breaker.is_down("tushare_cyq"):
+        return None, "unavailable"
+    pages = []
+    offset = 0
+    key = "ts_code" if api == "cyq_perf" else "price"
+    seen: set = set()
+    while True:
+        data, err = _post_tushare_api(
+            endpoint=endpoint, token=token, api_name=api, fields=fields,
+            params={**params, "offset": offset, "limit": 3000},
         )
         if data is None:
-            cb.record("tushare_cyq", ok=False)
-            return None
-        df = _to_tushare_cyq_df(data)
-        if df is None or df.empty:
-            cb.record("tushare_cyq", ok=False)
-            return None
-        cb.record("tushare_cyq", ok=True)
-        return df
-    except Exception as e:
-        debug_log(__name__, "fetch tushare cyq 失败", e)
-        cb.record("tushare_cyq", ok=False)
-        return None
+            if err and is_tushare_permission_denied(err.code, err.msg):
+                return None, "permission_denied"
+            breaker.record("tushare_cyq", ok=False)
+            return None, "truncated" if pages else "unavailable"
+        more = data.get("has_more")
+        items = data.get("items") or []
+        if not items:
+            if more or not pages:
+                return None, "truncated" if pages or more else "missing"
+            break
+        if len(items) >= 6000 and more is not True:
+            return None, "truncated"
+        try:
+            page = pd.DataFrame(items, columns=data.get("fields"))
+        except (ValueError, TypeError):
+            return None, "invalid"
+        if (not set(fields.split(",")) <= set(page) or not page.columns.is_unique
+                or not page.trade_date.astype(str).eq(params["trade_date"]).all()
+                or ("ts_code" in params and not page.ts_code.eq(params["ts_code"]).all())):
+            return None, "invalid"
+        if page[key].duplicated().any() or not seen.isdisjoint(page[key]):
+            return None, "truncated" if pages else "duplicate"
+        seen.update(page[key])
+        pages.append(page)
+        offset += len(page)
+        if more is False or (more is not True and len(page) < 3000):
+            break
+    breaker.record("tushare_cyq", ok=True)
+    return pd.concat(pages, ignore_index=True), "complete" if more is False else "unknown"
 
 
-# ── 公开 API ─────────────────────────────────────────────────────────
+def chip_snapshot(td: str, *, sync: bool, force: bool = False) -> tuple[pd.DataFrame | None, str]:
+    """严格按日读取。预检不会查询日历、凭证或网络，失败不覆盖上次成功的截面。"""
+    path = _cache_path(td)
+    cached = _load_cache(path) if path.is_file() else None
+    if path.is_file() and not force:
+        if (cached is not None and not cached.empty and {"symbol", "trade_date"} <= set(cached)
+                and not cached.symbol.duplicated().any()
+                and cached.trade_date.astype(str).str.replace("-", "").eq(td).all()):
+            state = cached.attrs.get("coverage", "unknown")
+            if state in ("complete", "unknown") and (not sync or state == "complete"):
+                cached.attrs["snapshot_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                return cached, state
+            if not sync:
+                return None, state
+        elif not sync:
+            return None, "invalid"
+    if not sync:
+        return None, "missing"
+    frame, status = _pages("cyq_perf", {"trade_date": td}, _TUSHARE_CYQ_FIELDS)
+    if frame is None:
+        return None, status
+    from kan.data.tushare import _strip_ts_suffix
+
+    frame["symbol"] = frame.ts_code.map(_strip_ts_suffix)
+    daily = _normalize_chip(frame)
+    if len(daily) != len(frame):
+        return None, "invalid"
+    if cached is not None and "symbol" in cached and not cached.symbol.duplicated().any():
+        if not cached.symbol.isin(daily.symbol).all():
+            return None, "truncated"
+        # 同一观测日的估计也可能被修订。只比较共同字段，新增分位不算改值。
+        fields = [f for f in _CHIP_NUMERIC if f in cached]
+        old = cached.set_index("symbol")[fields]
+        new = daily.set_index("symbol").loc[old.index, fields]
+        if (old.notna() & new.isna()).any().any():
+            return None, "truncated"
+        changed = int((old.notna() & old.ne(new)).any(axis=1).sum())
+        if changed:
+            previous = hashlib.sha256(path.read_bytes()).hexdigest()
+            archive = DATA_DIR / "chip_history" / f"{td}_{previous}.parquet"
+            archive.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not archive.exists():
+                archive.hardlink_to(path)
+            daily.attrs.update(previous_sha256=previous, revised_rows=changed)
+        elif cached.attrs.get("previous_sha256"):
+            daily.attrs.update(previous_sha256=cached.attrs["previous_sha256"],
+                               revised_rows=cached.attrs["revised_rows"])
+    daily.attrs["coverage"] = status
+    atomic_write_parquet(daily, path)
+    daily.attrs["snapshot_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return daily, status
+
+
+def distribution_issue(symbol: str, td: str, *, sync: bool) -> str | None:
+    """明细只用于核验。按各价位百分数精度累加误差，不重估或归一化。"""
+    import numpy as np
+    import pandas as pd
+
+    from kan.data.tushare import _normalize_symbol_to_ts
+
+    code = _normalize_symbol_to_ts(symbol)
+    path = DATA_DIR / f"cyq_chips_{code}_{td}.parquet"
+    if path.is_file():
+        frame = pd.read_parquet(path)
+        if not {"ts_code", "trade_date", "percent", "price"} <= set(frame):
+            return "invalid"
+    elif sync:
+        frame, state = _pages("cyq_chips", {"ts_code": code, "trade_date": td}, "ts_code,trade_date,price,percent")
+        if frame is None or state != "complete":
+            return state
+        atomic_write_parquet(frame, path)
+    else:
+        return "missing"
+    if (frame.empty or not frame.ts_code.eq(code).all() or not frame.trade_date.astype(str).eq(td).all()
+            or frame.price.duplicated().any()):
+        return "invalid"
+    weights = pd.to_numeric(frame.percent, errors="coerce")
+    total = weights.sum()
+    if not np.isfinite(weights).all() or (weights < 0).any() or abs(total - 100) > .005 * len(frame) + 1e-8:
+        return f"invalid_weight_sum={total:.4f}%"
+    return None
+
 
 def fetch_chip(
-    trade_date: str | None = None,
-    symbols: list[str] | None = None,
-    force: bool = False,
+    trade_date: str | None = None, symbols: list[str] | None = None, force: bool = False,
 ) -> pd.DataFrame:
-    """拉单日筹码获利盘/成本分布截面 · 单源直调 + 全市场缓存 + symbols 编排层过滤。
-
-    截面优势:cyq_perf 按 trade_date 一次拉全市场 (一次 HTTP) · parquet 缓存 ·
-    symbols 过滤读缓存后切子集 (仿 moneyflow.fetch_moneyflow)。单次上限 5000 条 ·
-    A股 ~5500 可能截断少数票 (该票切不到 → enrich None 降级)。
-
-    Args:
-        trade_date: YYYYMMDD · None → 最近交易日
-        symbols: 限定 6 位代码子集 · None = 全市场 · 过滤在编排层
-        force: 跳缓存强制重拉
-
-    Returns:
-        DataFrame · 标准列 CHIP_COLUMNS。无 token / 失败 → 空 DataFrame
-        (列齐 · 0 行 · 不抛 · 调用方按行数判断)。
-    """
+    """按日拉取 cyq_perf。单股查询和研究程序共享分页、日期校验与原始截面。"""
     td = _validate_trade_date(trade_date or _latest_trade_date_str())
     ensure_dirs()
-    cache = _cache_path(td)
-    if not force and _cache_fresh(cache, td):
-        cached = _load_cache(cache)
-        if cached is not None:
-            return _filter_symbols(cached, symbols)
-
-    raw = _fetch_tushare_cyq(td)
-    if raw is None or raw.empty:
-        return _empty_df()
-    df = _normalize_chip(raw)
-    atomic_write_parquet(df, cache)
-    return _filter_symbols(df, symbols)
-
-
-__all__ = ["CHIP_COLUMNS", "fetch_chip"]
+    refresh = force or not _cache_fresh(_cache_path(td), td)
+    frame, _ = chip_snapshot(td, sync=refresh, force=refresh)
+    return _filter_symbols(frame, symbols) if frame is not None else _empty_df()

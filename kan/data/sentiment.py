@@ -3,8 +3,7 @@
 仿 moneyflow.py 的截面缓存机制 · 单源直调 _fetch_tushare_sentiment (limit_list_d 仅
 tushare 一源)。
 
-稀疏事件型:limit_list_d 只返回当日有涨跌停/炸板的票 (不在榜 = 该股当日未涨跌停 ·
-SentimentMetrics 为 None · 非数据缺失) · 不含 ST (接口不统计) · 数据从 2020 起。
+稀疏事件型:limit_list_d 只返回当日有涨跌停/炸板的票 (仅在确认完整的截面中可说明未见记录) · 不含 ST (接口不统计) · 数据从 2020 起。
 连板天数 / 炸板次数是客观市场事实 (compliance §2/§3 · 裸值可出 · filter 用户主导)。
 
 与 moneyflow 差异:limit / up_stat 是字符串列 (不进数值清洗)。
@@ -185,6 +184,13 @@ def _fetch_tushare_sentiment(trade_date: str) -> pd.DataFrame | None:
         if df is None or df.empty:
             # 稀疏事件接口:空 items 可能只是当日尚无榜单/数据未出 · 不误熔断。
             return None
+        if ("trade_date" not in df or not df.trade_date.astype(str).eq(trade_date).all()
+                or not df.symbol.str.fullmatch(_SYMBOL_PATTERN).all() or df.symbol.duplicated().any()
+                or "limit" not in df or not df.limit.isin(["U", "D", "Z"]).all()):
+            invalid = _empty_df()
+            invalid.attrs["coverage"] = "incomplete"
+            return invalid
+        df.attrs["coverage"] = "complete" if data.get("has_more") is False and len(df) < 2500 else "incomplete"
         cb.record("tushare_limit", ok=True)
         return df
     except Exception as e:
@@ -220,13 +226,24 @@ def fetch_sentiment(
     if not force and _cache_fresh(cache, td):
         cached = _load_cache(cache)
         if cached is not None:
+            if ("trade_date" not in cached or not cached.trade_date.astype(str).str.replace("-", "").eq(td).all()
+                    or "symbol" not in cached or cached.symbol.duplicated().any()
+                    or "limit" not in cached or not cached.limit.isin(["U", "D", "Z"]).all()):
+                invalid = _empty_df()
+                invalid.attrs["coverage"] = "incomplete"
+                return invalid
+            if len(cached) >= 2500 or not cached.attrs.get("coverage"):
+                cached.attrs["coverage"] = "incomplete"
             return _filter_symbols(cached, symbols)
 
     raw = _fetch_tushare_sentiment(td)
-    if raw is None or raw.empty:
+    if raw is None:
         return _empty_df()
+    if raw.empty:
+        return raw
     df = _normalize_sentiment(raw)
-    atomic_write_parquet(df, cache)
+    if df.attrs.get("coverage") == "complete":
+        atomic_write_parquet(df, cache)
     return _filter_symbols(df, symbols)
 
 

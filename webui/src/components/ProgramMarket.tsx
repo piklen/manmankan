@@ -41,7 +41,7 @@ export function ProgramMarket({ result }: { result: ProgramResult }) {
             数量变化与前一交易日比较，数量相同也可能发生成员变化。
           </p>
         )}
-        {fields.length > 0 && <p>市场环境独立于所选股票池。全市场分布按当日有涨跌幅的股票计算，缺值显示为未知。</p>}
+        {fields.length > 0 && <p>市场环境独立于所选股票池。全市场分布按当日有效 daily.pct_chg 统计，含 ST。缺失按日线与因子并集统计。</p>}
         <div className="table-scroll">
           <table aria-label="逐日范围与市场数值">
             <thead>
@@ -67,7 +67,7 @@ export function ProgramMarket({ result }: { result: ProgramResult }) {
                       <td>{number(scope[date], 0)}</td>
                       <td>{dailyChange(scope[date], scope[allDates[i + 1] ?? ""])}</td>
                     </>}
-                    {showTotal && <td>{number(row?.valid_stocks, 0)}</td>}
+                    {showTotal && <td>{number(row?.valid_stocks, 0)}<small>下跌 {number(row?.declining_stocks, 0)} · 缺失 {number(row?.missing_stocks, 0)}</small></td>}
                     {fields.map(([name, field]) => (
                       <td key={name}>{marketValue(field, row?.values[name])}</td>
                     ))}

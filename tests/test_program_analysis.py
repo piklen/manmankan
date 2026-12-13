@@ -257,7 +257,7 @@ def test_path_benchmark_skips_lookback_warmup_and_dates_after_window(market, mon
         return np.array([101, 102])
 
     monkeypatch.setattr(index_history, "index_closes", closes)
-    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda _: {})
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda _, **kw: {})
     monkeypatch.setattr(study, "refresh_market_directory", lambda: None)
     query = ResearchProgram.model_validate({
         "event": "lag(close, 2) > 0", "lookback_days": 3, "sample_policy": "every",

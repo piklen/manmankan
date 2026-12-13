@@ -18,7 +18,7 @@ def test_market_cache_rebuilds_at_explicit_cutoff_without_mixing_bases(monkeypat
         frame = pd.DataFrame({
             "ts_code": ["600001.SH"], "trade_date": [day.strftime("%Y%m%d")],
             "open": [close], "high": [close + .2], "low": [close - .2], "close": [close],
-            "vol": [100.], "amount": [1000.], "adj_factor": [factor],
+            "pre_close": [5. if factor == 2 else 9.], "vol": [100.], "amount": [1000.], "adj_factor": [factor],
         })
         frame.attrs["factor_scope"] = "trade_date"
         frame.to_parquet(tmp_path / f"ohlc_facts_v1_{day:%Y%m%d}.parquet", index=False)
@@ -146,7 +146,7 @@ def test_old_cutoff_adds_factor_only_rows_once_without_inventing_quotes(tmp_path
             "ts_code": ["000002.SZ" if day == days[-1] else "600001.SH"],
             "trade_date": [day.strftime("%Y%m%d")],
             "open": [10. + index], "high": [11. + index], "low": [9. + index],
-            "close": [10. + index], "pre_close": [10.], "pct_chg": [0.],
+            "close": [10. + index], "pre_close": [9. + index], "pct_chg": [100 / (9. + index)],
             "vol": [100.], "amount": [1000.], "adj_factor": [1.],
         })
         path = tmp_path / f"ohlc_facts_v1_{day:%Y%m%d}.parquet"
@@ -181,7 +181,8 @@ def test_old_cutoff_adds_factor_only_rows_once_without_inventing_quotes(tmp_path
         assert not results and "600001" in errors
         assert cache.read_bytes() == original
     assert not fetcher.is_fresh("600001", min_rows=2)
-    upgraded = pd.read_parquet(raw_paths[-1])
+    pd.testing.assert_frame_equal(pd.read_parquet(raw_paths[-1]), cutoff_before)
+    upgraded = pd.read_parquet(ohlc_history._facts_path(days[-1].strftime("%Y%m%d")))
     assert upgraded.attrs["factor_scope"] == "trade_date"
     pd.testing.assert_frame_equal(
         upgraded.loc[upgraded.ts_code.eq("000002.SZ"), ohlc_history.RAW_FIELDS.split(",")].reset_index(drop=True),

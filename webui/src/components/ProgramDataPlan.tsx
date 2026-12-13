@@ -3,6 +3,8 @@ import type { ProgramPlan } from "../api/client";
 
 const sourceNames = new Map([
   ["daily+adj_factor", "日线与复权因子"],
+  ["daily+adj_factor/continuity", "复权连续性待复查"],
+  ["cyq_perf", "筹码观测日"],
   ["daily_basic", "换手与市值"],
   ["top_list", "龙虎榜"],
   ["hm_detail", "游资明细"],
@@ -32,7 +34,7 @@ export function ProgramDataPlan({ plan }: { plan: ProgramPlan }) {
             {sourceNames.get(source) ?? source.replace(/^market\//, "环境 · ").replace(/^index_daily\//, "指数 ").replace(/^fund_daily\//, "ETF 日线 ").replace(/^fund_adj\//, "ETF 复权因子 ")}
           </strong>
           <span>
-            {first_date} 至 {last_date} · 需要 {sessions} 日
+            {first_date} 至 {last_date} · {source.endsWith("continuity") ? "核查范围" : "有资料"} {source.endsWith("continuity") ? sessions : sessions - missing_dates.length + " / " + sessions} 日
           </span>
           {missing_dates.length ? (
             <details>

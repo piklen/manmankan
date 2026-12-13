@@ -40,7 +40,7 @@ def _path(location: tuple[str | int, ...], kind: str) -> str:
         parts[1] = _alias(parts[1])
     if len(parts) > 2 and parts[:2] == ["sweep", "axes"]:
         parts[2] = "*"
-    if len(parts) > 2 and parts[0] == "inputs" and parts[2] in {"minute", "series", "finance", "valuation", "moneyflow", "period"}:
+    if len(parts) > 2 and parts[0] == "inputs" and parts[2] in {"minute", "series", "chip", "finance", "valuation", "moneyflow", "period"}:
         del parts[2]  # Pydantic 判别联合中的 kind 不是路径层级。
     return ".".join(parts) or "program"
 
@@ -119,7 +119,7 @@ def _diagnose(issue: Mapping[str, Any]) -> tuple[str, str, str]:
         param = "secondary" if "第二参数" in msg or msg in SECONDARY_PARAMETERS.values() else "window"
         return path + "." + param, msg, _METRICS
     if kind in {"union_tag_invalid", "union_tag_not_found"}:
-        return path + ".kind", "缺少有效的输入类型。", "请按来源指定 finance、valuation、moneyflow、period、minute 或 series。"
+        return path + ".kind", "缺少有效的输入类型。", "请按来源指定 finance、valuation、moneyflow、chip、period、minute 或 series。"
     if path == "analysis.similar.window" and kind == "missing":
         return path, "相似案例需要走势窗口。", "window 取 2 至 120 的整数，表示比较几次连续收盘变化。"
     if path == "analysis.breakdown":

@@ -348,7 +348,7 @@ export function ProgramEditor({
           <input
             type="number"
             min={1}
-            max={252}
+            max={1260}
             value={draft.lookback}
             onChange={(e) => update({ lookback: e.target.value })}
           />
@@ -428,7 +428,7 @@ export function ProgramEditor({
             <input
               type="number"
               min={0}
-              max={2520000}
+              max={12600000}
               value={draft.offset}
               onChange={(e) => update({ offset: e.target.value })}
             />

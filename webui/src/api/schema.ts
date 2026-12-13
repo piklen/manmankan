@@ -1164,6 +1164,72 @@ export interface components {
             /** Cash */
             cash: number;
         };
+        /** ChipInput */
+        ChipInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chip";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "cost_5pct" | "cost_15pct" | "cost_50pct" | "cost_85pct" | "cost_95pct" | "weight_avg" | "winner_rate";
+            /**
+             * Change
+             * @description 相邻观测日的成本复权变化率（%）或获利筹码占比变化（百分点）
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Verify Distribution
+             * @description 指定代码池逐股核对 cyq_chips 权重，明细缺失或异常时保留未知
+             * @default false
+             */
+            verify_distribution: boolean;
+        };
+        /** ChipObservation */
+        ChipObservation: {
+            /**
+             * Source
+             * @default cyq_perf
+             * @constant
+             */
+            source: "cyq_perf";
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Available Date
+             * Format: date
+             */
+            available_date: string;
+            /** Status */
+            status: string;
+            /** Rows */
+            rows: number;
+            /** Snapshot Sha256 */
+            snapshot_sha256?: string | null;
+            /** Previous Sha256 */
+            previous_sha256?: string | null;
+            /**
+             * Revised Rows
+             * @description 与前一份本机同日截面相比，原有字段发生修订的证券数
+             * @default 0
+             */
+            revised_rows: number;
+            /** Valid */
+            valid?: {
+                [key: string]: number;
+            };
+            /** Detail Issues */
+            detail_issues?: {
+                [key: string]: string;
+            };
+        };
         /** ConditionAudit */
         ConditionAudit: {
             /**
@@ -1450,6 +1516,8 @@ export interface components {
         };
         /** DiscoveryStats */
         DiscoveryStats: {
+            /** Negative Share */
+            negative_share?: number | null;
             /** Total */
             total: number;
             /** Available */
@@ -1550,6 +1618,13 @@ export interface components {
         /** ExecutionOptions */
         ExecutionOptions: {
             /**
+             * Exit At
+             * @description D+N 收盘或持满 N 场后的 D+N+1 开盘
+             * @default close
+             * @enum {string}
+             */
+            exit_at: "close" | "next_open";
+            /**
              * Shares
              * @description 单次独立样本的初始股数
              */
@@ -1607,6 +1682,22 @@ export interface components {
              */
             entry_open?: number | null;
             /**
+             * Exit At
+             * @default close
+             * @enum {string}
+             */
+            exit_at: "close" | "next_open";
+            /**
+             * Exit Open
+             * @description 持满 N 场后次日开盘原价
+             */
+            exit_open?: number | null;
+            /**
+             * Holding Low Pct
+             * @description 持有期最低复权价相对入场开盘的变化，含退出价，不含退出后的行情
+             */
+            holding_low_pct?: number | null;
+            /**
              * Exit Close
              * @description 窗口末收盘原价
              */
@@ -1628,7 +1719,7 @@ export interface components {
             slippage?: number | null;
             /**
              * Gross Pct
-             * @description 次日开盘到窗口末收盘的复权变化（%）
+             * @description 次日开盘到退出端点的复权变化（%）
              */
             gross_pct?: number | null;
             /**
@@ -1656,6 +1747,11 @@ export interface components {
             missing: number;
             /** Blocked */
             blocked: number;
+            /**
+             * Missing Dates
+             * @description 缺证据的端点交易日
+             */
+            missing_dates?: string[];
             /** Blocked Reasons */
             blocked_reasons: {
                 [key: string]: number;
@@ -2402,6 +2498,12 @@ export interface components {
             };
             /** Valid Stocks */
             valid_stocks: number | null;
+            /** Declining Stocks */
+            declining_stocks?: number | null;
+            /** Missing Stocks */
+            missing_stocks?: number | null;
+            /** Breadth Basis */
+            breadth_basis?: string | null;
         };
         /** MatchEvidence */
         MatchEvidence: {
@@ -3482,6 +3584,11 @@ export interface components {
             missing: number;
             /** Excluded St */
             excluded_st: number;
+            /**
+             * Historical Quoted
+             * @description 入样范围内有有效行情的股票日数
+             */
+            historical_quoted?: number | null;
             /** Historical Total */
             historical_total: number;
             /** Historical Evaluated */
@@ -3602,6 +3709,8 @@ export interface components {
             program: components["schemas"]["ResearchProgram"];
             /** Scope Codes */
             scope_codes: string[];
+            /** Chip Observations */
+            chip_observations?: components["schemas"]["ChipObservation"][];
             /** Market */
             market?: components["schemas"]["MarketPoint"][];
             /**
@@ -3705,10 +3814,10 @@ export interface components {
             };
             /**
              * Inputs
-             * @description 公告财务、估值、资金、已结束周月和分钟区间
+             * @description 公告财务、估值、资金、盘后筹码、已结束周月、分钟区间和自带序列
              */
             inputs?: {
-                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"];
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"] | components["schemas"]["ChipInput"];
             };
             /**
              * Market
@@ -3827,10 +3936,10 @@ export interface components {
             };
             /**
              * Inputs
-             * @description 公告财务、估值、资金、已结束周月和分钟区间
+             * @description 公告财务、估值、资金、盘后筹码、已结束周月、分钟区间和自带序列
              */
             inputs?: {
-                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"];
+                [key: string]: components["schemas"]["FinanceInput"] | components["schemas"]["ValuationInput"] | components["schemas"]["MoneyflowInput"] | components["schemas"]["PeriodInput"] | components["schemas"]["MinuteInput"] | components["schemas"]["SeriesInput"] | components["schemas"]["ChipInput"];
             };
             /**
              * Market

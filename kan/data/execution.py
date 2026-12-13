@@ -33,8 +33,9 @@ def _sessions(program: ResearchProgram, points: list[date]) -> list[int]:
     positions: set[int] = set()
     for j in np.flatnonzero(sample_mask(program, points)).tolist():
         for window in program.paths.windows:
-            if window >= 2 and j + window < len(points):
-                positions.update((j + 1, j + window))
+            end = j + program.execution.exit_offset(window)
+            if end > j + 1 and end < len(points):
+                positions.update((j + 1, end))
     return sorted(positions)
 
 

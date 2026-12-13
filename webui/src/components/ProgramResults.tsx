@@ -176,7 +176,7 @@ export function ProgramResults({
           <strong>
             {number(coverage.historical_evaluated, 0)} / {number(coverage.historical_total, 0)} 股日
           </strong>
-          <p>每只股票在一个交易日记一个股日</p>
+          <p>条件可判 / 范围内股日{coverage.historical_quoted != null && ` · 有行情 ${number(coverage.historical_quoted, 0)} 股日`}</p>
         </section>
         <section>
           <h3>事件采样 · {SAMPLE_LABELS[program.sample_policy]}</h3>
@@ -184,6 +184,22 @@ export function ProgramResults({
           <p>采样前共 {number(coverage.historical_matched, 0)} 个股日满足条件</p>
         </section>
       </div>
+      {result.summaries.map(row => {
+        const trade = result.execution?.find(t => t.window === row.window);
+        return <p key={row.window}>{row.window} 日价格路径完整 {row.complete} / {row.total} · 未到期 {row.pending} · 缺行情 {row.missing}
+          {trade && <>　模拟完整 {trade.complete} · 受阻 {trade.blocked} · 缺证据 {trade.missing} · 未到期 {trade.pending}</>}
+        </p>;
+      })}
+      {!!result.chip_observations?.length && <details className="program-dates">
+        <summary>筹码估计 · {result.chip_observations.length} 个观测日 · 展开核对可见日与有效数</summary>
+        {result.chip_observations.map(row => <p key={row.date}>
+          {row.date} 盘后 → {row.available_date} 可见 · {row.source} {row.status} · 返回 {row.rows} 条
+          {!!row.revised_rows && <strong> · 同日截面修订 {row.revised_rows} 只</strong>}
+          {row.snapshot_sha256 && <small title={row.snapshot_sha256}> · 版本 {row.snapshot_sha256.slice(0, 10)}</small>}
+          {Object.entries(row.valid ?? {}).map(([name, n]) => ` · ${name} 有效 ${n} 只`)}
+          {Object.entries(row.detail_issues ?? {}).map(([symbol, issue]) => ` · ${symbol} 明细 ${issue}`)}
+        </p>)}
+      </details>}
       {dates && dates.length > 0 && (
         <details className="program-dates">
           <summary>限定 {dates.length} 个历史入样日期</summary>

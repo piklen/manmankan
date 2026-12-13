@@ -107,6 +107,7 @@ def test_market_short_refresh_recomputes_whole_history_on_new_basis_and_keeps_pa
     for day, close, factor in zip(days, [9., 10., 5., 5.2, 2.7], [1., 1., 2., 2., 4.], strict=True):
         frame = pd.DataFrame({"ts_code": ["600001.SH"], "trade_date": [day.strftime("%Y%m%d")],
                       "open": [close], "high": [close], "low": [close], "close": [close],
+                      "pre_close": [{1: 9., 2: 5., 4: 2.6}[factor]],
                       "vol": [100], "amount": [1000], "adj_factor": [factor]})
         frame.attrs["factor_scope"] = "trade_date"
         frame.to_parquet(tmp_path / f"ohlc_facts_v1_{day:%Y%m%d}.parquet", index=False)

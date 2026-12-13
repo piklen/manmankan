@@ -14,7 +14,7 @@ def _write(day: date, price: float, factor: float, amount: float | None = None):
     daily = pd.DataFrame({
         "ts_code": ["000001.SZ", "000002.SZ"], "trade_date": td,
         "open": [price, np.nan], "high": [price, np.nan], "low": [price, np.nan],
-        "close": [price, np.nan], "vol": [200, np.nan], "adj_factor": factor,
+        "pre_close": [50. if factor == 2 else price, np.nan], "close": [price, np.nan], "vol": [200, np.nan], "adj_factor": factor,
     })
     if amount is not None:
         daily["amount"] = [amount, np.nan]

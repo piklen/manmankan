@@ -84,6 +84,7 @@ def _stats(values: np.ndarray, total: int) -> DiscoveryStats:
     up = int(np.count_nonzero(values > 0))
     down = int(np.count_nonzero(values < 0))
     return DiscoveryStats(
+        negative_share=down * 100 / count if count else None,
         total=total, available=count, missing=total - count,
         up=up, down=down, flat=count - up - down,
         positive_share=up * 100 / count if count else None,
@@ -296,10 +297,10 @@ def discover_market(query: DiscoveryQuery, *, frozen_members: set[str] | None = 
         members=members, data_gaps=data_gaps,
         warnings=[
             *gap_warnings,
-            "使用本机的上市名单与行业归属回溯，不代表历史时点全市场。更新全市场数据可刷新资料。",
+            "使用所选范围和本机行业归属回溯，未另行排除 ST，不代表历史时点全市场。更新全市场数据可刷新资料。",
             "当前分布使用本窗口完整成员；两段变化仅使用两个相邻等长窗口均完整的同一批成员。",
             "轨迹在每个日期计算同一长度的滚动收益，所有点使用整条轨迹均可判断的固定成员；其分母可能小于当前分布。",
-            "区间涨跌使用同一复权基准的端点比值，缺市场交易日不跳过、不填零。中位数与分位数不是行业指数。",
+            "区间涨跌使用同一复权基准的收盘价比值，单日也需相邻报价。全市场原始涨跌分布可用 program.market 的 decline_pct，缺市场交易日不跳过、不填零。中位数与分位数不是行业指数。",
             "相对强度用成员区间涨跌或行业中位涨跌减去所选完整范围的同期中位涨跌，单位为百分点。",
             "仅描述历史价格事实，不推断原因、预测或生成股票推荐。",
         ],

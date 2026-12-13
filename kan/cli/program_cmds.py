@@ -55,7 +55,7 @@ def program(
     report: Annotated[ProgramSection | None, typer.Option(
         "--report", help="仅返回指定分析与覆盖，省去完整股票池和逐日代码。逐股反例选 trace",
     )] = None,
-    plan: Annotated[bool, typer.Option("--plan", help="只读预检各来源所需截面及缺失日期")] = False,
+    plan: Annotated[bool, typer.Option("--plan", help="离线核对复权连续性、来源截面与缺失日期")] = False,
     freeze_scope: Annotated[bool, typer.Option("--freeze-scope", help="导出固定当前成员、简称和行业的可运行程序，保留截止日，不保存行情")] = False,
     events_jsonl: Annotated[Path | None, typer.Option("--events-jsonl", help="将全部主事件逐行导出到新文件，独立于明细分页")] = None,
     save_run: Annotated[Path | None, typer.Option("--save-run", help="另存完整结果到新文件，供 kan replay 和网页导入")] = None,
@@ -65,11 +65,11 @@ def program(
     from_trend: Annotated[TrendMode | None, typer.Option(
         "--from-trend", help="将趋势查询或结果转成研究程序，screen 保留联合条件，audit 核对条件贡献",
     )] = None,
-    lookback: Annotated[int | None, typer.Option("--lookback", min=1, max=252, help="转换时的历史交易日数")] = None,
+    lookback: Annotated[int | None, typer.Option("--lookback", min=1, max=1260, help="转换时的历史交易日数")] = None,
     windows: Annotated[str | None, typer.Option("--windows", help="转换时的观察窗口，逗号分隔")] = None,
     from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
     from_result: Annotated[str | None, typer.Option("--from-result", help="用上次 trend、program 或 experiment 的命中名单限定范围")] = None,
-    sync: Annotated[bool, typer.Option("--sync", help="先从已配置的数据源补齐所需行情和指数")] = False,
+    sync: Annotated[bool, typer.Option("--sync", help="补齐所需数据并同批复查复权断点")] = False,
     summary: Annotated[bool, typer.Option("--summary", help="保留统计和当前命中代码，省略逐日代码")] = False,
     counts_only: Annotated[bool, typer.Option("--counts-only", help="保留覆盖和统计，不列名单")] = False,
     fmt: Annotated[ProgramFormat | None, typer.Option("--format", help="默认输出 JSON")] = None,

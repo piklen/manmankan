@@ -9,6 +9,8 @@
 3. 独立做专项分析时设置 `analysis.only=true`。用 `--report audit --save-run run.json` 取统计并在本机保留完整结果。用 `kan replay run.json --report trace` 复看已采集的反例，`--verify` 才按原截止日复算。保留分母、日期、未到期和未知。参见[证据与版本](../docs/replay.md)。
 4. 多批原始候选和独立分组使用 [kan cohorts](../docs/cohorts.md)，季度财务与事件使用 [kan dossier](../docs/dossier.md)。自带数值按明确可见日期传入 [series](../docs/research-inputs.md)。程序与完整结果都可能含私人数据，交付前检查范围和来源。
 
+跨年程序最多 1,260 场。预检 `daily+adj_factor/continuity` 提示的日期，显式同步才复查。盘后 `kind=chip` 按下一交易日对齐，查 `chip_observations`。成交 `exit_at` 默认 `close`，持满 N 场后次开选 `next_open`。分别报告有行情、条件可判、入样、路径与成交分母。单日 `discover` 用相邻复权收盘，全市场 `market.decline_pct` 用当日有效涨跌幅，注明是否排除 ST。稀疏事件缺行先看 `event_status`。
+
 ## 其他任务的调用方式
 
 裸 `kan` 和 `kan 600519` 启动网页。用 `kan ai --commands --format json` 查完整命令目录。比较几种日线条件、解释差异或追踪进出名单，用 [`kan experiment`](../docs/ai-quickstart.md#多组条件对照) 或 MCP `kan_experiment`。大范围先用 `--counts-only`，需要逐组代码时用 `--summary`，核对实际值时用完整 JSON。组内全部通过才命中，资料不足不算差一项或退出。需交给用户编辑时提供条件文件或用 `--open` 预填，不替用户执行写入。

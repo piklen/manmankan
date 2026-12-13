@@ -17,7 +17,7 @@ class AuditTraceQuery(StudyModel):
     codes: list[str] = Field(
         default_factory=list, max_length=50, description="逐股排查，可包括范围外或未入样的代码。留空只查已入样的主事件",
     )
-    dates: list[dt.date] = Field(default_factory=list, max_length=252, description="研究区间内的市场交易日，留空包括整个区间")
+    dates: list[dt.date] = Field(default_factory=list, max_length=1260, description="研究区间内的市场交易日，留空包括整个区间")
     rule: str | None = Field(default=None, min_length=1, max_length=64, description="只看一项条件。留空看所有审查条件合取")
     mode: AuditMode = Field(default="standalone", description="单独加入、依次加入或其余都通过后加入。后两种需指定 rule")
     status: Literal["all", "kept", "removed", "unknown", "unselected"] = Field(
@@ -27,7 +27,7 @@ class AuditTraceQuery(StudyModel):
     outcome: Literal["positive", "flat", "negative", "pending", "missing"] | None = Field(
         default=None, description="按窗口结果复查反例，不影响任何统计。需 window",
     )
-    offset: int = Field(default=0, ge=0, le=2_520_000, strict=True)
+    offset: int = Field(default=0, ge=0, le=12_600_000, strict=True)
     limit: int = Field(default=25, ge=1, le=500, strict=True)
 
     @model_validator(mode="after")

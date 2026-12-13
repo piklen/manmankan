@@ -28,7 +28,7 @@ def panel(tmp_path, monkeypatch):
                 continue
             price = start + j
             feed.append({"ts_code": code+".SZ", "trade_date": td, "open": price, "close": price, "high": price,
-                             "low": price, "vol": start, "adj_factor": 1, "pct_chg": change, "amount": 100_000})
+                             "low": price, "vol": start, "adj_factor": 1, "pre_close": price - 1, "pct_chg": change, "amount": 100_000})
         pd.DataFrame(feed).to_parquet(ohlc_history._facts_path(td))
     pd.DataFrame({"ts_code": ["000300.SH"]*5, "trade_date": dates, "close": [10, 11, 12, 15, 12]}).to_parquet(
         tmp_path / "index_daily_000300.SH.parquet"
@@ -116,6 +116,8 @@ def test_sweep_shared_inputs_independent_masks_and_purged_validation(panel, monk
     )
     preflight = plan_program(p)
     assert preflight.combinations == 4 and preflight.formula_history == 1
+    assert len(calls) == 5  # 预检也读取相邻报价，核对复权连续性
+    calls.clear()
     rows = []
     result = run_program(p, on_event=rows.append)
     assert len(calls) == 5 and len(rows) == 5
@@ -166,7 +168,7 @@ def test_later_adjustment_cannot_flip_earlier_price_threshold_or_rank(panel):
         df = pd.read_parquet(path)
         stock = df.ts_code.eq("000001.SZ")
         df.loc[stock, "adj_factor"] = 2
-        for field in ("close", "low", "open", "high"):
+        for field in ("close", "low", "open", "high", "pre_close"):
             df[field] = df[field].astype(float)
             df.loc[stock, field] /= 2
         df.to_parquet(path)

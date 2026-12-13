@@ -1,4 +1,4 @@
-# 核对财报、资金、周月线、盘中走势与自带序列
+# 核对财报、资金、筹码、周月线、盘中走势与自带序列
 
 在[研究程序](programs.md)的 `inputs` 中定义额外的数值。每个键都是公式里的变量名，可以与 `metrics`、`rules`、`market` 和日线字段一起计算、分组或逐股核查。公式中的 `lag(变量,1)` 始终向前移动一个交易日。
 
@@ -46,7 +46,33 @@ kan program study.json --sync > result.json
 | `moneyflow` | `net_amount`、`buy_elg_amount`、`buy_lg_amount`、`buy_md_amount`、`buy_sm_amount` | [个股资金流向](https://tushare.pro/document/2?doc_id=170)中的合计净流入以及特大、大、中、小单的各自净额，单位万元。后四项在本机按买入额减卖出额计算 |
 | `period` | `open`、`high`、`low`、`close`、`volume`、`ma_close`、`return_pct` | 从日线合成前若干个已经结束的周或月 |
 | `minute` | `open`、`high`、`low`、`close`、`volume`、`amount`、`return_pct`、`amplitude_pct`、`vwap` | 以分钟柱的原始价格聚合区间，量用股，额用元，涨幅和振幅用百分数 |
+| `chip` | `cost_5pct`、`cost_15pct`、`cost_50pct`、`cost_85pct`、`cost_95pct`、`weight_avg`、`winner_rate` | 盘后估计，下一交易日可见 |
 | `series` | 无需 `field` | 自带数值序列，按股票代码与明确的可见交易日匹配，单位由输入方说明 |
+
+### 盘后筹码
+
+```json
+{
+  "universe": "codes", "codes": ["000001"], "lookback_days": 10,
+  "inputs": {
+    "中位成本": {"kind": "chip", "field": "cost_50pct"},
+    "占比变化": {"kind": "chip", "field": "winner_rate", "change": true}
+  },
+  "rules": {"与成本差": "close - 中位成本"},
+  "event": "与成本差 > 0 and 占比变化 > 0",
+  "sample_policy": "every", "paths": {"windows": [1, 5]}
+}
+```
+
+[TuShare cyq_perf](https://tushare.pro/document/2?doc_id=293) 是盘后筹码分布估计。获利筹码占比单位为 %，不能解释为赚钱账户比例。每条观测仅在下一个市场交易日可见，缺日不填，零值保留。该约定无法证明每条记录的实际发布时间或还原供应商历史修订。单股 `research` 展示观测日原值，程序不引用当前快照。
+
+成本分位与加权平均成本的单位是元。换算为观测日成本 × 观测日因子 ÷ 可见日因子，与该日 `close` 同尺度。`change: true` 比较相邻观测日，成本用乘各自因子后的变化率（%），获利筹码占比直接相减（百分点）。任一日未知时变化未知。直接使用 `lag` 取出的价格仍属于其自身日期的基准。
+
+预检 `cyq_perf` 列出观测日期，完整结果 `chip_observations` 给出来源、观测日 `date`、可见日 `available_date`、返回行数、各输入有效数及明细问题。按实际返回行数翻页，每页请求 3,000 行，来源单次上限 6,000 行。`complete` 表示来源明确分页结束，不能证明全部证券都有估计。`unknown` 表示没有分页完整性证据，只使用已有有效行。`missing`、`truncated`、`permission_denied`、`unconfigured` 和 `unavailable` 分别表示缺日、截断、权限拒绝、未配置和取数失败。重复、错日、无效字段不能当作正常输入。
+
+上游对同一观测日也可能修订估计。完整结果用 `snapshot_sha256` 标识实际读取的本机截面。若刷新时发现原字段改值，替换前将旧文件留在数据目录的 `chip_history`，记录 `previous_sha256` 和该截面的修订证券数 `revised_rows`。复算使用当前本机版本并报告差异。当日估计的可见规则不能证明修订值当时已知。
+
+指定代码池可在需要核验的输入上加 `verify_distribution: true`，逐股逐日额外读取 [cyq_chips](https://tushare.pro/document/2?doc_id=294)。按每档百分比保留两位小数的半单位累计舍入误差。总权重超差、缺日或不完整时，该输入为未知，`detail_issues` 按股票列出原因和异常总权重。明细不做归一化，不从明细重估成本。
 
 ### 自带数值序列
 

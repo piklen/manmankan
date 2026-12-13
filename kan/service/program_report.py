@@ -191,7 +191,8 @@ class ProgramPanel:
 
     def _compare(self, name: str, main: np.ndarray) -> RuleReport:
         matches = self.values[name]
-        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active,
+                                           quoted=np.isfinite(self.values["close"]))
         current = matches[:, -1] == 1
         total = self._aggregate(matches, selected).total
         return RuleReport(
@@ -204,7 +205,8 @@ class ProgramPanel:
         self, matches: np.ndarray, baseline: np.ndarray | None, parameters: dict[str, int | float],
         *, main: bool = False, on_event: Callable[[ProgramRow], None] | None = None,
     ) -> tuple[Trial, np.ndarray, _Results]:
-        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active,
+                                           quoted=np.isfinite(self.values["close"]))
         split = self.program.sweep.validation_start if self.program.sweep else None
         stats = TrialStats(self.points.index(split) if split else None)
         result = self._aggregate(matches, selected, main=main, on_event=on_event, trial=stats)
@@ -219,7 +221,8 @@ class ProgramPanel:
         self, matches: np.ndarray, warnings: list[str], on_event: Callable[[ProgramRow], None] | None,
         *, sampled: _Results | None = None, capture: AuditCapture | None = None,
     ) -> ProgramResult:
-        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active)
+        selected, coverage = select_events(matches, self.eligible, self.program, self.excluded, self.active,
+                                           quoted=np.isfinite(self.values["close"]))
         current = [self._row(int(i), -1, []) for i in np.flatnonzero(matches[:, -1] == 1)]
         if self.program.analysis_only:
             result = _Results(total=_Sample(None, None))

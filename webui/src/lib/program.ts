@@ -203,7 +203,7 @@ function analysisError(draft: ProgramDraft, names: string[], windowCount: number
     return "逐股核查最多填写 50 个六位股票代码。";
   const dates = splitList(draft.sampleDates);
   if (
-    dates.length > 252 ||
+    dates.length > 1260 ||
     (!dates.length && draft.sampleDates.trim()) ||
     dates.some(
       (date) =>
@@ -212,7 +212,7 @@ function analysisError(draft: ProgramDraft, names: string[], windowCount: number
         new Date(date).toISOString().slice(0, 10) !== date,
     )
   )
-    return "入样日期最多 252 个，请按 YYYY-MM-DD 填写有效日期。";
+    return "入样日期最多 1260 个，请按 YYYY-MM-DD 填写有效日期。";
   if (draft.scope.asOf && dates.some((date) => date > draft.scope.asOf))
     return "入样日期不能晚于截止日。";
   return null;
@@ -235,9 +235,9 @@ export function programError(draft: ProgramDraft) {
     return "请填写研究问题和实验版本，或移除研究备注。";
   const between = (value: number, min: number, max: number) =>
     Number.isInteger(value) && value >= min && value <= max;
-  if (!between(Number(draft.lookback), 1, 252)) return "历史范围请填写 1–252 个交易日。";
+  if (!between(Number(draft.lookback), 1, 1260)) return "历史范围请填写 1–1260 个交易日。";
   if (!between(Number(draft.limit), 1, 5000)) return "事件明细条数请填写 1–5000 之间的整数。";
-  if (!between(Number(draft.offset), 0, 2520000)) return "跳过明细条数请填写 0–2520000 之间的整数。";
+  if (!between(Number(draft.offset), 0, 12600000)) return "跳过明细条数请填写 0–12600000 之间的整数。";
   const windows = pathWindows(draft.windows);
   if (!windows.length && draft.policy === "non_overlapping") return "采用不重叠取样时需要填写后续窗口。";
   const windowIssue = pathWindowsError(windows);

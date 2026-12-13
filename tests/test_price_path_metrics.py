@@ -114,6 +114,7 @@ def test_study_uses_batch_history_only_until_cutoff_and_freezes_reference(tmp_pa
         pd.DataFrame({
             "ts_code": ["000001.SZ", "000003.SZ"], "trade_date": day.strftime("%Y%m%d"),
             **dict.fromkeys(("open", "high", "low", "close"), quotes), "vol": 10, "adj_factor": [factor, 1],
+            "pre_close": [(99 + days.index(day)) / factor, 8.],
         }).to_parquet(facts._facts_path(day.strftime("%Y%m%d")))
 
     for i, day in enumerate(days):

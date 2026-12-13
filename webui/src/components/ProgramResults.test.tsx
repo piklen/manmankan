@@ -22,8 +22,8 @@ const result: ProgramResult = {
   events: [{
     ...stock, date: "2026-04-24",
     execution: [
-      { window: 1, status: "blocked", reason: "t_plus_one" },
-      { window: 3, status: "complete", entry_date: "2026-04-27", exit_date: "2026-04-29",
+      { exit_at: "close", window: 1, status: "blocked", reason: "t_plus_one" },
+      { exit_at: "close", window: 3, status: "complete", entry_date: "2026-04-27", exit_date: "2026-04-29",
         gross_pct: 2.02, net_pct: 1.4, entry_commission: 5, exit_commission: 6 },
     ],
   }],
@@ -42,7 +42,7 @@ const result: ProgramResult = {
     },
     historical_scope: {},
     execution: {
-      shares: 100, max_participation_pct: 1, commission_bps: 2, min_commission: 5,
+      exit_at: "close", shares: 100, max_participation_pct: 1, commission_bps: 2, min_commission: 5,
       slippage_bps: 3, stamp_tax_bps: 5, transfer_bps: 0,
     },
     sweep: { axes: { 门槛: [2, 3] }, validation_start: "2026-04-30" },

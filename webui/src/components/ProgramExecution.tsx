@@ -9,7 +9,7 @@ const statuses = { complete: "完整", blocked: "受阻", missing: "缺资料", 
 function reason(code: string, missing: boolean) {
   if (code === "t_plus_one") return "同日往返受 T+1 限制";
   if (code === "entry_upper_limit") return "次日开盘涨停";
-  if (code === "exit_lower_limit") return "期末收盘跌停";
+  if (code === "exit_lower_limit") return "退出端点跌停";
   const labels: Record<string, string> = {
     suspension: missing ? "缺停复牌记录" : "停牌",
     quote: "缺行情、成交量或复权因子",
@@ -38,7 +38,7 @@ export function ExecutionReport({
     <section className="program-report program-execution" aria-label="模拟成交统计">
       <section>
         <h3>成交模拟 · 每次 {number(options.shares, 0)} 股</h3>
-        <p>次日开盘至窗口末收盘，固定两端，各事件独立模拟。平均数和净变化为正的占比只使用完整模拟样本。</p>
+        <p>次日开盘至{options.exit_at === "next_open" ? "持满 N 场后的次日开盘" : "窗口末收盘"}，固定两端，各事件独立模拟。平均数和净变化为正的占比只使用完整模拟样本。</p>
         <p>
           单边最多占当日成交量 {options.max_participation_pct}% · 单边佣金 {options.commission_bps} 基点，最低 {options.min_commission} 元
           · 单边滑点 {options.slippage_bps} 基点 · 单边过户费 {options.transfer_bps} 基点 · 期末印花税 {options.stamp_tax_bps} 基点
@@ -62,7 +62,8 @@ export function ExecutionReport({
                   <td>{percent(r.positive_ratio_pct)}</td>
                   <td>{r.blocked}{reasonList(r.blocked_reasons, false)}</td>
                   <td>{r.pending}</td>
-                  <td>{r.missing}{reasonList(r.missing_reasons, true)}</td>
+                  <td>{r.missing}{reasonList(r.missing_reasons, true)}
+                    {!!r.missing_dates?.length && <details><summary>缺口日期</summary>{r.missing_dates.join("、")}</details>}</td>
                 </tr>
               ))}
             </tbody>
@@ -83,7 +84,7 @@ export function ExecutionEvidence({ rows }: { rows?: Paths }) {
         <table aria-label="模拟路径证据">
           <thead>
             <tr>
-              <th>交易日</th><th>状态</th><th>次日开盘</th><th>期末收盘</th><th>毛变化</th>
+              <th>交易日</th><th>状态</th><th>次日开盘</th><th>退出端点</th><th>持有最低变化</th><th>毛变化</th>
               <th>成本影响</th><th>净变化</th><th>期末等价股数</th><th>两端佣金</th>
               <th>过户费</th><th>印花税</th><th>滑点</th>
             </tr>
@@ -94,7 +95,8 @@ export function ExecutionEvidence({ rows }: { rows?: Paths }) {
                 <td>后 {r.window} 日</td>
                 <td>{statuses[r.status]}{r.reason && <small>{reason(r.reason, r.status === "missing")}</small>}</td>
                 <td>{number(r.entry_open)}<small>{r.entry_date}</small></td>
-                <td>{number(r.exit_close)}<small>{r.exit_date}</small></td>
+                <td>{number(r.exit_open ?? r.exit_close)}<small>{r.exit_date} {r.exit_at === "next_open" ? "开盘" : "收盘"}</small></td>
+                <td>{percent(r.holding_low_pct, 2)}</td>
                 <td>{percent(r.gross_pct, 2)}</td>
                 <td>{points(r.cost_pct)}</td>
                 <td>{percent(r.net_pct, 2)}</td>
