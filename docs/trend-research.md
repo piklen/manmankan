@@ -18,7 +18,18 @@
 
 `boards` 同时用于趋势筛选和条件对照。按代码段识别主板 `main`、创业板 `chinext`、科创板 `star` 和北交所 `bse`。多选取并集，与原始范围和行业取交集。空列表不限板块。历史统计采用运行时名单与归属，不推断历史上市状态。
 
+`kan trend --industry 电子,通信,计算机` 等价于 `--industry 电子 --industry 通信 --industry 计算机`。可混用重复参数和中英文逗号。优先识别本机目录中的完整行业名，名称自带逗号时请单独传入。空项、目录不可用或行业名无法识别时命令报错。已识别的行业与指定板块或代码池没有交集时，`coverage.total` 为 0。
+
 `TrendSearchQuery.columns` 最多 32 项，每项填写 `field` 及该字段所需的 `window`、`secondary`。它与 `conditions` 共用指标，结果在 `rows[].values`。列缺值保留 `null`，不影响是否命中。形态距离需要在条件中填写参照。
+
+`--summary` 和 `--counts-only` 的 `column_coverage` 按展示列统计，键与 `rows[].values` 一致，例如 `top_list_days.20`。每列的 `available + missing = coverage.matched`，`zero` 是 `available` 中实际等于 0 的数量。`column_missing` 保留各列缺失数。行情或筛选条件不足导致无法判断的股票另计入 `coverage.missing`。
+
+| `status` | 含义 |
+|---|---|
+| `no_matches` | 没有命中行，无法据此判断展示列是否缺失。先看范围和可判断数 |
+| `all_missing` | 有命中行，该列全部为 `null`。可在原命令中加 `--sync` 尝试补齐资料 |
+| `partial` | 只有部分命中行缺值 |
+| `complete` | 所有命中行均有值，包括全为 0 的情况 |
 
 | 指标 | 窗口和单位 |
 |---|---|

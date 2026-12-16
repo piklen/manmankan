@@ -58,6 +58,121 @@ def run_trend(*args, stdin=None):
     return json.loads(result.stdout)
 
 
+@pytest.fixture
+def trend_snapshot(monkeypatch):
+    days = pd.bdate_range(end="2026-12-16", periods=20).date.tolist()
+    industries = {
+        "000001": "电子", "000002": "通信", "000003": "计算机", "000004": "电子",
+        "000005": "银行", "300001": "通信", "000006": "计算机", "000007": "甲,乙",
+    }
+    members = [(code, "ST样本" if code == "000006" else "样本") for code in industries]
+
+    def read(code):
+        prices = list(range(10, 30))
+        if code == "000002":
+            prices.reverse()
+        if code == "000004":
+            prices.pop()
+        return market_study.prepare_history(pd.DataFrame({
+            "date": days[:len(prices)], "open": prices, "high": prices,
+            "low": prices, "close": prices, "volume": 1000.0,
+        }), days)
+
+    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day: (days, day or days[-1]))
+    monkeypatch.setattr(trend_search, "resolve_study_members", lambda universe, codes: [
+        pair for pair in members if universe == "all" or pair[0] in codes
+    ])
+    monkeypatch.setattr(trend_search, "_industries", lambda: industries)
+    monkeypatch.setattr(trend_search, "cached_history_reader", lambda *args, **kwargs: read)
+    return days
+
+
+def test_industry_lists_preserve_scope_and_reject_invalid_input(trend_snapshot):
+    args = [
+        "--universe", "all", "--as-of", "2026-12-16", "--board", "main", "--exclude-st",
+        "--where", "ma_bias_pct:20:gt:0", "--where", "return_pct:5:gt:0", "--summary",
+    ]
+    separate = run_trend(*args, "--industry", "电子", "--industry", "通信", "--industry", "计算机")
+    assert separate["coverage"] == {
+        "total": 4, "evaluated": 3, "matched": 2, "missing": 1, "excluded_st": 1, "self_matches_excluded": 0,
+    }
+    assert separate["matched_codes"] == ["000001", "000003"]
+    assert run_trend(*args, "--industry", "电子,通信,计算机") == separate
+    assert run_trend(*args, "--industry", "电子， 通信", "--industry", "计算机,电子") == separate
+    assert run_trend(*args, "--industry", "甲,乙")["matched_codes"] == ["000007"]
+    assert run_trend("--codes", "000001", "--industry", "通信", "--browse", "--summary")["coverage"]["total"] == 0
+    for bad in ("", " ", ",", "电子,,通信", "电子、通信", "电子,不存在"):
+        result = CliRunner().invoke(app, ["trend", *args, "--industry", bad])
+        assert result.exit_code == 1
+        assert "--industry" in json.loads(result.stdout)["error"]["message"]
+
+
+def test_industry_requires_a_directory_even_for_unclassified(local_data, monkeypatch):
+    args = ["--universe", "all", "--industry", "未分类", "--browse", "--summary"]
+    result = CliRunner().invoke(app, ["trend", *args])
+    assert result.exit_code == 1 and "--industry" in json.loads(result.stdout)["error"]["message"]
+
+    def refresh(query):
+        monkeypatch.setattr(trend_search, "_industries", lambda: {CODES[0]: "甲,乙"})
+
+    monkeypatch.setattr(trend_search, "sync_trend_history", refresh)
+    assert run_trend("--universe", "all", "--industry", "甲,乙", "--browse", "--sync", "--summary")["matched_codes"] == [CODES[0]]
+    assert run_trend(*args)["coverage"]["total"] == len(CODES) - 1
+
+
+def test_summary_distinguishes_missing_zero_and_no_matches(trend_snapshot, monkeypatch):
+    days = trend_snapshot
+    codes = ["000001", "000002", "000003"]
+    keys = ["top_list_days.20", "hm_detail_days.20", "free_turnover_mean_pct.5", "limit_up_touch_days.5"]
+    args = ["--codes", ",".join(codes), "--show", ",".join(key.replace(".", ":") for key in keys), "--summary"]
+    synced = set()
+
+    def daily(day, columns, *, sync):
+        if sync:
+            synced.add((day, frozenset(columns)))
+        if (day, frozenset(columns)) not in synced:
+            return None
+        return pd.DataFrame({"symbol": codes, **{
+            field: [0, int(day == days[-1]), None if field == "turnover_rate_f" else 0]
+            for field in columns
+        }})
+
+    monkeypatch.setattr("kan.data.market_events.exact_market_events", daily)
+    monkeypatch.setattr("kan.data.metrics.exact_market_metrics", daily)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days: {})
+    empty = run_trend(*args)
+    assert not synced
+    assert empty["coverage"]["matched"] == empty["coverage"]["evaluated"] == 3
+    assert empty["coverage"]["missing"] == 0
+    assert empty["column_missing"] == dict.fromkeys(keys, 3)
+    assert all(row["values"] == dict.fromkeys(keys) for row in empty["rows"])
+    assert empty["column_coverage"] == {
+        key: {"status": "all_missing", "available": 0, "missing": 3, "zero": 0} for key in keys
+    }
+    for key in keys:
+        assert any(key in warning and "--sync" in warning for warning in empty["warnings"])
+
+    no_hits = run_trend(*args, "--where", "return_pct:5:gt:100")
+    assert no_hits["coverage"]["matched"] == 0 and no_hits["coverage"]["evaluated"] == 3
+    assert no_hits["column_coverage"] == {
+        key: {"status": "no_matches", "available": 0, "missing": 0, "zero": 0} for key in keys
+    }
+    assert not any("--sync" in warning for warning in no_hits["warnings"])
+
+    restored = run_trend(*args, "--sync")
+    assert restored["coverage"] == empty["coverage"]
+    assert restored["rows"][0]["values"] == dict.fromkeys(keys, 0)
+    assert restored["rows"][1]["values"]["top_list_days.20"] == 1
+    assert restored["rows"][2]["values"]["free_turnover_mean_pct.5"] is None
+    assert restored["column_coverage"]["free_turnover_mean_pct.5"] == {
+        "status": "partial", "available": 2, "missing": 1, "zero": 1,
+    }
+    assert restored["column_coverage"]["top_list_days.20"] == {
+        "status": "complete", "available": 3, "missing": 0, "zero": 2,
+    }
+    assert not any("--sync" in warning for warning in restored["warnings"])
+
+
 def test_summary_evidence_board_scope_and_mcp(local_data):
     args = [
         "--universe", "all", "--board", "main,chinext", "--board", "star",
@@ -86,6 +201,9 @@ def test_summary_evidence_board_scope_and_mcp(local_data):
     assert second["lower_bounds"] == ["up_days"]
     assert second["values"]["turnover_rate"] is None
     assert summary["column_missing"]["turnover_rate"] == 1
+    assert summary["column_coverage"]["turnover_rate"] == {
+        "status": "partial", "available": 1, "missing": 1, "zero": 0,
+    }
     comparison = summary["comparison"]
     assert comparison["entered_codes"] == ["000001"]
     assert comparison["continued_codes"] == ["300001"]
@@ -112,7 +230,7 @@ def test_counts_only_preserves_coverage_without_codes_or_recheck(local_data):
     expected = {
         key: summary[key] for key in (
             "as_of", "coverage", "common_data_date", "common_data_count",
-            "missing_reasons", "column_missing", "warnings",
+            "missing_reasons", "column_missing", "column_coverage", "warnings",
         )
     }
     expected["comparison"] = {key: summary["comparison"][key] for key in ("as_of", "coverage")}

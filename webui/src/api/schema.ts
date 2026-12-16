@@ -5117,6 +5117,20 @@ export interface components {
              */
             confirmed_at: string;
         };
+        /** TrendColumnCoverage */
+        TrendColumnCoverage: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "no_matches" | "all_missing" | "partial" | "complete";
+            /** Available */
+            available: number;
+            /** Missing */
+            missing: number;
+            /** Zero */
+            zero: number;
+        };
         /** TrendComparisonCoverage */
         TrendComparisonCoverage: {
             /**
@@ -5480,6 +5494,10 @@ export interface components {
             /** Column Missing */
             column_missing: {
                 [key: string]: number;
+            };
+            /** Column Coverage */
+            column_coverage?: {
+                [key: string]: components["schemas"]["TrendColumnCoverage"];
             };
             comparison: components["schemas"]["TrendSummaryComparison"] | null;
             /** Warnings */

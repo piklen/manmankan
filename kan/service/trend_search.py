@@ -211,6 +211,11 @@ def _industries() -> dict[str, str]:
     return load_cached_sw_l1_map()
 
 
+def cached_industry_names() -> set[str]:
+    """按全市场目录识别行业名，板块或代码池内可能恰好没有该行业。"""
+    return set(_industries().values())
+
+
 def _scope(query: TrendScope) -> tuple[list[tuple[str, str]], dict[str, str], list[TrendSearchIndustry]]:
     members = resolve_study_members(query.universe, query.codes)
     if query.boards:

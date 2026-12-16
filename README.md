@@ -145,6 +145,7 @@ kan discover                                  # 完整范围的市场观察
 kan discover --window 5 --industry 通信          # 明确观察窗口与行业
 kan discover --as-of 2026-09-29 --format json    # 指定历史日，不冒充今日
 kan trend --universe all --up-days 3             # 明确条件后筛选
+kan trend --universe all --industry 电子,通信 --show top_list_days:20 --summary  # 核对多行业的展示列和缺口
 kan trend --universe all --where min_segment_return_pct:20:gt:0  # 查三个相邻20日区间均收涨
 kan study run query.json --format json          # 明确历史研究契约
 kan observe list --format json                 # 已保存的观察
