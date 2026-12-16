@@ -230,7 +230,7 @@ def test_study_replays_frozen_values_after_local_cache_changes(days, monkeypatch
 def test_same_cached_dates_for_current_previous_experiment_and_chart(days, monkeypatch):
     from kan.service import experiments, trend_search
 
-    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda _: (days, days[-1]))
+    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda _, **kwargs: (days, days[-1]))
     monkeypatch.setattr(
         trend_search, "resolve_study_members", lambda _, codes: [(s, s) for s in codes]
     )

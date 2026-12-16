@@ -5123,7 +5123,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "no_matches" | "all_missing" | "partial" | "complete";
+            status: "empty_scope" | "no_matches" | "all_missing" | "partial" | "complete";
             /** Available */
             available: number;
             /** Missing */
@@ -5384,6 +5384,10 @@ export interface components {
              */
             as_of: string;
             coverage: components["schemas"]["TrendSearchCoverage"];
+            /** Condition Coverage */
+            condition_coverage?: {
+                [key: string]: components["schemas"]["TrendColumnCoverage"];
+            };
             /** Common Data Date */
             common_data_date?: string | null;
             /**
@@ -5494,6 +5498,10 @@ export interface components {
             /** Column Missing */
             column_missing: {
                 [key: string]: number;
+            };
+            /** Condition Coverage */
+            condition_coverage?: {
+                [key: string]: components["schemas"]["TrendColumnCoverage"];
             };
             /** Column Coverage */
             column_coverage?: {

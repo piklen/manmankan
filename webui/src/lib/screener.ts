@@ -220,13 +220,14 @@ function industryList(input: string) {
         quoted = !quoted;
       }
     } else if (!quoted && (c === "、" || c === "," || c === "，")) {
-      if (token.trim()) names.add(token.trim());
+      names.add(token.trim());
       token = "";
     } else {
       token += c;
     }
   }
-  if (token.trim()) names.add(token.trim());
+  // 只有清空输入框才表示不限行业。保留空项，让校验提示用户修正。
+  if (input !== "") names.add(token.trim());
   return { names: [...names], quoted };
 }
 
@@ -240,7 +241,9 @@ export function screenInputError(
       parseCodes(draft.codes).some((code) => !/^\d{6}$/.test(code)))
   )
     return "请填写至少一个 6 位股票代码。";
-  if (industryList(draft.industries).quoted) return "行业名称缺少配对的双引号。";
+  const industries = industryList(draft.industries);
+  if (industries.quoted) return "行业名称缺少配对的双引号。";
+  if (industries.names.includes("")) return "行业不能包含空项，请补全名称或清空行业栏。";
   if (draft.columns.length > MAX_METRICS)
     return `最多支持 ${MAX_METRICS} 个展示列。`;
   const seen = new Set<string>();

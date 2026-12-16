@@ -12,6 +12,7 @@ it("完整保留行业内标点，仍能追加普通行业并拦截缺少右引�
   const draft = screenQueryToDraft({ ...base, industries });
   expect(screenDraftToQuery(draft).industries).toEqual(industries);
   draft.industries += "、银行，银行";
+  expect(screenInputError(draft)).toBeNull();
   expect(screenDraftToQuery(draft).industries).toEqual([...industries, "银行"]);
   draft.industries += ',"未写完';
   expect(screenInputError(draft)).toContain("双引号");
@@ -22,6 +23,15 @@ const base: TrendSearchQuery = {
   exclude_st: false,
   swing_reversal_pct: 5,
 };
+
+it("行业留空表示不限，输入空项时阻止筛选", () => {
+  const draft = screenQueryToDraft(base);
+  expect(screenInputError(draft)).toBeNull();
+  expect(screenDraftToQuery(draft).industries).toEqual([]);
+  for (const industries of [" ", "、", '""', ",，", ",通信", "电子、", "电子, ，通信", '电子,"",通信']) {
+    expect(screenInputError({ ...draft, industries })).toContain("行业");
+  }
+});
 
 it("keeps all price and volume parameters distinct, with equal consecutive windows but distinct moving averages", () => {
   const columns: NonNullable<TrendSearchQuery["columns"]> = [

@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import numpy as np
 import pandas as pd
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from kan.domain.market_study import (
     EVENT_FIELDS,
@@ -49,6 +49,13 @@ class TrendSearchQuery(TrendScope):
     conditions: list[StudyCondition] = Field(default_factory=list, max_length=32)
     columns: list[StudyColumn] = Field(default_factory=list, max_length=32, description="只补充展示指标，不作为筛选条件，缺值仍保留该股")
     reference: StudyReference | None = None
+
+    @field_validator("industries")
+    @classmethod
+    def validate_industry_items(cls, names: list[str]) -> list[str]:
+        if any(not name.strip() for name in names):
+            raise ValueError("行业名称不能为空，请检查 --industry 或 industries 中的空项")
+        return names
 
     @model_validator(mode="after")
     def validate_reference(self) -> TrendSearchQuery:
@@ -116,6 +123,29 @@ class TrendSearchCoverage(StudyModel):
     excluded_st: int = 0
 
 
+ColumnStatus = Literal["empty_scope", "no_matches", "all_missing", "partial", "complete"]
+
+
+class TrendColumnCoverage(StudyModel):
+    status: ColumnStatus
+    available: int
+    missing: int
+    zero: int
+
+    @classmethod
+    def from_counts(cls, total: int, available: int, zero: int, *, display: bool = False) -> TrendColumnCoverage:
+        status: ColumnStatus
+        if not total:
+            status = "no_matches" if display else "empty_scope"
+        elif not available:
+            status = "all_missing"
+        elif available < total:
+            status = "partial"
+        else:
+            status = "complete"
+        return cls(status=status, available=available, missing=total - available, zero=zero)
+
+
 class TrendSearchIndustry(StudyModel):
     name: str
     total: int
@@ -158,6 +188,7 @@ class TrendSearchResult(StudyModel):
     query: TrendSearchQuery
     as_of: datetime.date
     coverage: TrendSearchCoverage
+    condition_coverage: dict[str, TrendColumnCoverage] = Field(default_factory=dict)
     common_data_date: datetime.date | None = None
     common_data_count: int = 0
     rows: list[TrendSearchRow]
@@ -211,9 +242,22 @@ def _industries() -> dict[str, str]:
     return load_cached_sw_l1_map()
 
 
-def cached_industry_names() -> set[str]:
-    """按全市场目录识别行业名，板块或代码池内可能恰好没有该行业。"""
+def cached_industry_names(*, sync: bool = False) -> set[str]:
+    if sync:
+        from kan.service.market_study import refresh_market_directory
+
+        refresh_market_directory()
     return set(_industries().values())
+
+
+def _check_industries(names: list[str], directory: dict[str, str]) -> None:
+    """按全市场目录核对名称，指定板块或代码池内可以恰好没有该行业。"""
+    if not directory:
+        raise ValueError("--industry 缺少本机行业归属，请先更新行业目录")
+    known = set(directory.values()) | {"未分类"}
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        raise ValueError(f"本机行业目录中找不到 {'、'.join(unknown)}，请核对行业名。--industry 可用逗号分隔或重复传入，JSON 请逐项填写")
 
 
 def _scope(query: TrendScope) -> tuple[list[tuple[str, str]], dict[str, str], list[TrendSearchIndustry]]:
@@ -228,7 +272,7 @@ def _scope(query: TrendScope) -> tuple[list[tuple[str, str]], dict[str, str], li
     choices = [TrendSearchIndustry(name=name, total=count) for name, count in sorted(counts.items())]
     if query.industries:
         if not industries and any(item != "未分类" for item in query.industries):
-            raise ValueError("行业归属不可用，请更新行业数据或移除行业条件")
+            raise ValueError("--industry 行业归属不可用，请更新行业目录")
         members = [(symbol, name) for symbol, name in members if industries.get(symbol, "未分类") in query.industries]
     return members, industries, choices
 
@@ -277,15 +321,21 @@ def prepare_cached_history(symbol: str, sessions: list[datetime.date]) -> pd.Dat
     return cached_history_reader([symbol], sessions, raw_sessions=sessions[-180:])(symbol)
 
 
-def sync_trend_history(query: TrendSearchQuery) -> dict:
-    return _sync_scope(query, [*query.conditions, *query.columns])
+def sync_trend_history(query: TrendSearchQuery, *, directory_ready: bool = False) -> dict:
+    return _sync_scope(query, [*query.conditions, *query.columns], directory_ready=directory_ready)
 
 
-def _sync_scope(query: TrendScope, fields: Sequence[StudyColumn]) -> dict:
+def _sync_scope(query: TrendScope, fields: Sequence[StudyColumn], *, directory_ready: bool = False) -> dict:
     """只补条件及显式展示列所需的截面。两日对照共用同一交易日历。"""
     from kan.data.ohlc_history import fetch_missing_facts
     from kan.service.market_study import sync_market_metrics
 
+    if not directory_ready and (query.universe == "all" or query.exclude_st or query.industries):
+        from kan.service.market_study import refresh_market_directory
+
+        refresh_market_directory()
+    if isinstance(query, TrendSearchQuery) and query.industries:
+        _check_industries(query.industries, _industries())
     sessions, as_of = resolve_market_calendar(query.as_of)
     sessions = [day for day in sessions if day <= as_of]
     compared_at = _comparison_date(query, sessions, as_of)
@@ -295,10 +345,6 @@ def _sync_scope(query: TrendScope, fields: Sequence[StudyColumn]) -> dict:
     summary = fetch_missing_facts(sorted(required))
     points = [as_of, compared_at] if compared_at else [as_of]
     sync_market_metrics([(item.field, item.window) for item in fields], sessions, points)
-    if query.universe == "all" or query.exclude_st or query.industries:
-        from kan.service.market_study import refresh_market_directory
-
-        refresh_market_directory()
     return summary
 
 
@@ -491,11 +537,13 @@ def _swing_display_fields(query: TrendSearchQuery) -> list[tuple[StudyField, int
 
 def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     """同一当前成员范围、同一复权缓存；一次读取同时核对两个日期。"""
-    sessions, as_of = resolve_market_calendar(query.as_of)
+    members, industries, choices, excluded_st = _trend_scope(query)
+    if query.industries:
+        _check_industries(query.industries, industries)
+    sessions, as_of = resolve_market_calendar(query.as_of, cache_only=True)
     sessions = [day for day in sessions if day <= as_of]
     compared_at = _comparison_date(query, sessions, as_of)
     comparison = TrendSearchComparison(as_of=compared_at) if compared_at else None
-    members, industries, choices, excluded_st = _trend_scope(query)
     reference_prices, _reference_bars, _reference_source = _reference(query, sessions, as_of)
     cutoffs: Counter[datetime.date] = Counter()
     self_matches = 0
@@ -504,6 +552,9 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     points = [as_of, compared_at] if compared_at else [as_of]
     swing_fields = _swing_display_fields(query)
     requested = [*query.conditions, *query.columns]
+    condition_keys = dict.fromkeys(item.key for item in query.conditions)
+    available: Counter[str] = Counter()
+    zeros: Counter[str] = Counter()
     fields = [*(item.spec for item in requested), *swing_fields]
     if not query.conditions:
         fields = [*_BASE_FIELDS, *fields]
@@ -535,11 +586,25 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
                     rows.append(_row(symbol, name, industries.get(symbol), frame, metrics, exact))
         except (ValueError, OSError) as exc:
             current = previous = TrendComparisonSnapshot(matched=None, reason=str(exc))
+        # 同一指标可设置上下界。只统计当前日的实际值，每只股票每个指标计一次。
+        if current.conditions:
+            for key, value in {check.condition.key: check.actual for check in current.conditions}.items():
+                if value is not None:
+                    available[key] += 1
+                    if value == 0:
+                        zeros[key] += 1
         if current.matched is None:
             missing.append(TrendSearchMissing(symbol=symbol, name=name, reason=current.reason or "资料不足"))
         if comparison:
             _record_comparison(comparison, query, as_of, symbol, name, industries.get(symbol), previous, current)
     warnings = ["使用本机的上市名单与行业归属，更新全市场数据可刷新资料。仅匹配明确条件，不代表推荐。"]
+    condition_coverage = {
+        key: TrendColumnCoverage.from_counts(len(members), available[key], zeros[key])
+        for key in condition_keys
+    }
+    absent = [key for key, stats in condition_coverage.items() if stats.status == "all_missing"]
+    if absent:
+        warnings.append(f"筛选条件 {'、'.join(absent)} 在范围内全部 {len(members)} 只股票中缺值，无法判断是否符合。若缺少行情或辅助资料，可加 --sync 尝试补齐。")
     if comparison:
         warnings.append("两日使用本次同一股票范围与当前缓存的统一复权基准；不是与上次运行存档比较。资料不足不计为新出现或已退出。")
     if query.reference:
@@ -549,7 +614,7 @@ def search_trends(query: TrendSearchQuery) -> TrendSearchResult:
     if missing:
         warnings.append(f"{len(missing)} 只资料或条件证据不足，未将其视为不符合条件；具体原因见无法判断列表。")
     return TrendSearchResult(
-        query=query, as_of=as_of,
+        query=query, as_of=as_of, condition_coverage=condition_coverage,
         coverage=TrendSearchCoverage(total=len(members), evaluated=len(members) - len(missing), matched=len(rows), missing=len(missing), self_matches_excluded=self_matches, excluded_st=excluded_st),
         common_data_date=max(cutoffs, key=lambda day: (cutoffs[day], day)) if cutoffs else None,
         common_data_count=max(cutoffs.values(), default=0),
@@ -562,7 +627,7 @@ def trend_search_evidence(query: TrendSearchQuery, symbol: str, at: datetime.dat
     from kan.storage.watchlist_models import _normalize_symbol
 
     symbol = _normalize_symbol(symbol)
-    sessions, as_of = resolve_market_calendar(query.as_of)
+    sessions, as_of = resolve_market_calendar(query.as_of, cache_only=True)
     sessions = [day for day in sessions if day <= as_of]
     compared_at = _comparison_date(query, sessions, as_of)
     point = at or as_of

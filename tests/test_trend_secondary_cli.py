@@ -22,7 +22,7 @@ def history(monkeypatch):
     def reader(symbols, days, **kwargs):
         return lambda symbol: frame.loc[:days[-1]]
 
-    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day: (sessions, sessions[-1]))
+    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day, **kwargs: (sessions, sessions[-1]))
     monkeypatch.setattr(trend_search, "resolve_study_members", lambda *_: [("000001", "样本")])
     monkeypatch.setattr(trend_search, "_industries", lambda: {})
     monkeypatch.setattr(trend_search, "cached_history_reader", reader)

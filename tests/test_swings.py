@@ -89,7 +89,7 @@ def test_current_comparison_evidence_and_history_share_causal_swing_results(monk
     days = raw.date.dt.date.tolist()
     conditions = [StudyCondition(field="swing_structure", operator="eq", value=1, window=6)]
     for service in (study, search):
-        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None: (days, as_of or days[-1]))
+        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None, **kwargs: (days, as_of or days[-1]))
         monkeypatch.setattr(service, "resolve_study_members", lambda universe, codes: [("000001", "合成公司")])
     monkeypatch.setattr(search, "_industries", lambda: {})
     monkeypatch.setattr("kan.data.fetcher.get_cached", lambda symbol: raw)

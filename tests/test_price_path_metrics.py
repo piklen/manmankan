@@ -70,7 +70,7 @@ def test_search_and_study_use_all_three_segments_and_same_compared_day(monkeypat
     # W=20 时，历史研究最早样本也要能回看完整 61 根，不能在研究起点重新计时。
     raw = bars(np.array([100 * 1.005 ** i for i in range(71)]))
     days = raw.date.dt.date.tolist()
-    monkeypatch.setattr(search, "resolve_market_calendar", lambda as_of: (days, days[-1]))
+    monkeypatch.setattr(search, "resolve_market_calendar", lambda as_of, **kwargs: (days, days[-1]))
     monkeypatch.setattr(search, "resolve_study_members", lambda universe, codes: [("000001", "合成公司")])
     monkeypatch.setattr(search, "_industries", lambda: {})
     monkeypatch.setattr("kan.data.fetcher.get_cached", lambda symbol: raw)
@@ -103,7 +103,7 @@ def test_study_uses_batch_history_only_until_cutoff_and_freezes_reference(tmp_pa
     monkeypatch.setattr("kan.data.fetcher.get_cached", lambda code, **kwargs: None)
     members = [("000001", "有行情"), ("000002", "无行情")]
     for service in (study, search):
-        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None: (days, as_of or days[-1]))
+        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None, **kwargs: (days, as_of or days[-1]))
         monkeypatch.setattr(service, "resolve_study_members", lambda u, c: members)
     monkeypatch.setattr(search, "_industries", lambda: {})
 

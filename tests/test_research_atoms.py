@@ -84,7 +84,7 @@ def test_events_free_turnover_and_dual_windows_across_current_history_and_snapsh
     monkeypatch.setattr(trend, "_industries", lambda: {})
     for service in [trend, study]:
         monkeypatch.setattr(service, "resolve_study_members", lambda *_: [(code, "样本")])
-        monkeypatch.setattr(service, "resolve_market_calendar", lambda cutoff: (days, cutoff or days[-1]))
+        monkeypatch.setattr(service, "resolve_market_calendar", lambda cutoff, **kwargs: (days, cutoff or days[-1]))
 
     def events(day, columns, *, sync):
         assert not sync

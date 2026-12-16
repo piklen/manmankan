@@ -48,7 +48,7 @@ def market(monkeypatch):
 
     monkeypatch.setattr("kan.data.fetcher.get_cached", cached)
     monkeypatch.setattr(trend, "_industries", lambda: dict.fromkeys(prices, "行业甲"))
-    monkeypatch.setattr(trend, "resolve_market_calendar", lambda day: (days, day or days[-1]))
+    monkeypatch.setattr(trend, "resolve_market_calendar", lambda day, **kwargs: (days, day or days[-1]))
     monkeypatch.setattr(
         trend,
         "resolve_study_members",
