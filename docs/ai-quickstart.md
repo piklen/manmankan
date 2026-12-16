@@ -94,7 +94,8 @@ kan trend --from-result first.json --as-of 2026-11-04 \
 
 - 大范围先用 `--counts-only`。需要复筛或查看每只的实际值，用 `--summary`。需要图证、原始范围及逐股缺口，用 `--format json`。计数模式优先级最高，不返回代码，无法充当复筛文件。
 - 结果文件可来自网页「下载结果」或 CLI。管道可用 `--from-result -`。只继承命中代码，无命中会停止。命令行未给日期时使用最近收盘，网页导入会预填原收盘日并等待确认。同一日追加限制也要明确传原日期。需要放宽旧条件或找当时被排除的股票时，请回到原始范围。
-- 「加一列」用 `--show`，保留空值。用 `column_missing` 看命中股票中的缺值数，筛选条件的缺口另见 `coverage.missing`。连续段累计涨跌幅见 `rows[].current_segment.return_pct`，同时核对方向、起始基日和 `bound`。
+- 多行业可用 `--industry 电子,通信` 或重复传入 `--industry`。遇到行业错误先核对名称和分隔符，保留用户限定的范围。
+- 「加一列」用 `--show`。查看 [`column_coverage`](trend-research.md#板块与复筛) 区分无命中、整列缺失和部分缺失。`zero` 只计实际零值，`column_missing` 只计命中行的空值，筛选条件的缺口另见 `coverage.missing`。连续段累计涨跌幅见 `rows[].current_segment.return_pct`，同时核对方向、起始基日和 `bound`。
 - MCP `kan_trend` 对应 `boards: ["main","chinext"]`、`columns: [{"field":"turnover_rate"},{"field":"turnover_sum_pct","window":5}]`、`counts_only: true` 或 `summary: true`。复筛把上次 `matched_codes` 原样放入 `codes`。勿把空名单替换为全市场。
 - 没有对应日期的行情时按用户要求显式加 `--sync`（MCP 用 `sync: true`）。`trend` 与 `experiment` 均支持。仅查询时不补行情。对照两套定义时应保留原始范围。
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.2.0.2"
+    "version": "0.2.0.3"
   },
   "paths": {
     "/api/v1/health": {
@@ -14303,6 +14303,41 @@
         ],
         "title": "SwingPivot"
       },
+      "TrendColumnCoverage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "no_matches",
+              "all_missing",
+              "partial",
+              "complete"
+            ],
+            "title": "Status"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "zero": {
+            "type": "integer",
+            "title": "Zero"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "available",
+          "missing",
+          "zero"
+        ],
+        "title": "TrendColumnCoverage"
+      },
       "TrendComparisonCoverage": {
         "properties": {
           "comparable": {
@@ -15303,6 +15338,13 @@
             },
             "type": "object",
             "title": "Column Missing"
+          },
+          "column_coverage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrendColumnCoverage"
+            },
+            "type": "object",
+            "title": "Column Coverage"
           },
           "comparison": {
             "anyOf": [

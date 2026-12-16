@@ -46,6 +46,8 @@
 
 按板块筛选用 `kan trend --universe all --board main,chinext`，加上用户的条件。总市值用 `--where market_cap_yi:gt:50` 这样的亿元条件，普通换手率用 `turnover_rate`。多日换手区分 `turnover_sum_pct` 和 `turnover_mean_pct`。只看数值用 `--show turnover_rate,turnover_mean_pct:5`，不要虚设宽松阈值。先看总数用 `--counts-only`，保留名单用 `--summary`。
 
+`kan trend` 多行业可用 `--industry 电子,通信` 或重复传入。行业报错时保留原范围，核对本机目录。摘要的 `column_coverage` 统计命中行中的展示列，`all_missing` 表示整列缺失，`partial` 表示部分缺失，`no_matches` 表示无命中行。实际零值计入 `available` 和 `zero`，缺值保留 `null`。
+
 「从里面再筛」用 `kan trend --from-result first.json` 加新条件和实际截止日，或把 `matched_codes` 传给 `kan_trend.codes`。「放宽条件重筛」用原始范围。网页可以导入结果复筛，完整说明见[AI 快速开始](../docs/ai-quickstart.md#接着上次的结果筛)。`--sync` 只在明确补数时使用。
 
 ## 核对已经形成的价格趋势

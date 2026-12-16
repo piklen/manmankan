@@ -204,8 +204,8 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             "success_keys": ["as_of", "coverage", "common_data_date", "common_data_count", "comparison", "warnings"],
             "success_variants": {
                 "full": {"required_keys": ["query", "rows", "missing_rows", "scope_codes"]},
-                "summary": {"required_keys": ["query", "rows", "matched_codes", "missing_reasons", "column_missing"]},
-                "counts_only": {"required_keys": ["missing_reasons", "column_missing"]},
+                "summary": {"required_keys": ["query", "rows", "matched_codes", "missing_reasons", "column_missing", "column_coverage"]},
+                "counts_only": {"required_keys": ["missing_reasons", "column_missing", "column_coverage"]},
             },
             "examples": [
                 "kan trend --universe all --board main,chinext --up-days 2 --show turnover_rate --counts-only",
@@ -219,6 +219,7 @@ def _command_schemas(*, compact: bool) -> list[dict[str, Any]]:
             "notes": [
                 "Use kan schema --section metrics --format json for field names, units, windows and secondary parameters.",
                 "--show adds display columns and keeps nulls. Only --where or other conditions filter rows.",
+                "Repeat --industry or use comma-separated names. Summary and counts_only report column_coverage among matches. Zero is an available value.",
                 "--up-days 2 --comparison lte means 1–2 days. --where up_days:lte:2 and MCP conditions include zero.",
                 "--from-result reads a full or summary trend JSON file (or - for stdin). Reuses matched codes only, not filters or dates.",
                 "--counts-only takes precedence over --summary, omits query, rows and all code lists, and cannot be used with --from-result as input.",

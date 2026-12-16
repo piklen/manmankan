@@ -9,6 +9,11 @@ explicitly approves a larger bump.
 
 ## [Unreleased]
 
+## [0.2.0.3] - 主线构建
+
+- `kan trend --industry` 支持中英文逗号和重复参数。空项、未知行业或缺少行业目录时明确报错。
+- 趋势摘要和计数输出逐列报告命中股票中的有效、缺失和零值数量。整列缺失时提示可显式使用 `--sync`，零命中单列。
+
 ## [0.2.0.2] - 主线构建
 
 - 核对缓存日线的跨日复权连续性。预检列出可疑区间，显式同步同批复查并保留旧截面。旧研究结果仍可按原样打开。
@@ -950,7 +955,8 @@ explicitly approves a larger bump.
 - **Shell 补全** · zsh / bash / fish / powershell
 - **合规与隐私** · 强制风险提示 + 关键词黑名单（无买卖建议 / 无目标价 / 无评级）· 数据全本地
 
-[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0.2...HEAD
+[Unreleased]: https://github.com/piklen/manmankan/compare/v0.2.0.3...HEAD
+[0.2.0.3]: https://github.com/piklen/manmankan/compare/v0.2.0.2...v0.2.0.3
 [0.2.0.2]: https://github.com/piklen/manmankan/compare/v0.2.0.1...v0.2.0.2
 [0.2.0.1]: https://github.com/piklen/manmankan/compare/v0.2.0...v0.2.0.1
 [0.2.0]: https://github.com/piklen/manmankan/compare/v0.1.3...v0.2.0

@@ -22,6 +22,7 @@ from kan.service.market_study import FIELD_CATALOG
 from kan.service.trend_search import (
     ListingBoard,
     TrendSearchQuery,
+    cached_industry_names,
     save_trend_search,
     search_trends,
 )
@@ -60,6 +61,20 @@ def _codes_from_result(source: str, *, groups: list[str] | None = None) -> list[
 
 def _option_items(values: list[str] | None) -> list[str]:
     return [part.strip() for arg in values or [] for part in arg.split(",")]
+
+
+def _industry_items(values: list[str], known: set[str]) -> list[str]:
+    items = []
+    for value in values:
+        name = value.strip()
+        # 目录中的完整名称优先，避免把名称自带的逗号拆成其他行业。
+        if name in known:
+            items.append(name)
+        else:
+            items.extend(part.strip() for part in name.replace("，", ",").split(","))
+    if not all(items):
+        raise ValueError("--industry 不能含空项，请用逗号分隔行业名或重复传入 --industry")
+    return items
 
 
 def _metric_error(exc: ValidationError, field: str) -> str:
@@ -109,7 +124,7 @@ def trend(
     from_result: Annotated[list[str] | None, typer.Option("--from-result", help="从 trend、program 或 experiment 结果取命中代码，- 表示标准输入。不继承日期或条件")] = None,
     from_group: Annotated[list[str] | None, typer.Option("--from-group", help="配合 --from-result 指定 program 对照组或 experiment 条件组，experiment 必填")] = None,
     board: Annotated[list[str] | None, typer.Option("--board", help="限定板块：main 主板、chinext 创业板、star 科创板、bse 北交所。逗号分隔或重复传入")] = None,
-    industry: Annotated[list[str] | None, typer.Option("--industry", help="在所选范围内按行业过滤，可重复")] = None,
+    industry: Annotated[list[str] | None, typer.Option("--industry", help="限定行业，可重复或用中英文逗号分隔，例如 电子,通信,计算机")] = None,
     as_of: Annotated[str | None, typer.Option("--as-of", help="完整收盘日 YYYY-MM-DD，默认最近收盘")] = None,
     compare_to: Annotated[str | None, typer.Option("--compare-to", help="对照 previous_session 或更早交易日 YYYY-MM-DD；不保存运行记录")] = None,
     where: Annotated[list[str] | None, typer.Option("--where", help="字段[:窗口[:第二参数]]:比较:数值。可重复，例如 up_days:gte:2、return_pct:20:gt:0、ma_spread_pct:5:10:gt:0")] = None,
@@ -143,7 +158,7 @@ def trend(
     shape_distance: Annotated[float | None, typer.Option("--shape-distance", min=0, help="形态RMS距离上限，单位百分点")] = None,
     browse: Annotated[bool, typer.Option("--browse", help="明确选择无条件浏览股票范围")] = False,
     save: Annotated[str | None, typer.Option("--save", help="以指定名称保存本次条件，不运行历史研究")] = None,
-    summary: Annotated[bool, typer.Option("--summary", help="直接输出精简 JSON，含命中代码、连续段、指定指标与缺口统计")] = False,
+    summary: Annotated[bool, typer.Option("--summary", help="输出精简 JSON，含命中代码、连续段、指定指标及展示列缺失和零值统计")] = False,
     counts_only: Annotated[bool, typer.Option("--counts-only", help="只输出覆盖、缺口和对照计数等 JSON，不含名单，优先于 --summary")] = False,
     format: Annotated[TrendFormat, typer.Option("--format")] = TrendFormat.terminal,
 ) -> None:
@@ -219,8 +234,9 @@ def trend(
         if not conditions and not browse and not columns:
             raise ValueError("请填写条件及阈值；无条件查看请加 --browse 或指定 --show 展示列")
         selected_codes = _codes_from_result(from_result[0], groups=from_group) if from_result else (codes.split(",") if codes else [])
+        known = cached_industry_names() if industry else set()
         query = TrendSearchQuery(
-            universe=chosen.value, codes=selected_codes, industries=industry or [], boards=boards,
+            universe=chosen.value, codes=selected_codes, industries=_industry_items(industry or [], known), boards=boards,
             columns=columns,
             as_of=date.fromisoformat(as_of) if as_of else None, conditions=conditions, reference=reference,
             compare_to="previous_session" if compare_to == "previous_session" else date.fromisoformat(compare_to) if compare_to else None,
@@ -230,6 +246,18 @@ def trend(
             from kan.service.trend_search import sync_trend_history
 
             sync_trend_history(query)
+            if industry:
+                # 首次同步后才可能识别名称中自带的逗号，按新目录重新解析原参数。
+                known = cached_industry_names()
+                query = TrendSearchQuery.model_validate({
+                    **query.model_dump(), "industries": _industry_items(industry, known),
+                })
+        if query.industries:
+            if not known:
+                raise ValueError("--industry 缺少本机行业归属，请先更新行业目录")
+            unknown = [name for name in query.industries if name != "未分类" and name not in known]
+            if unknown:
+                raise ValueError(f"--industry 在本机行业目录中找不到 {'、'.join(unknown)}，请核对行业名，用逗号分隔或重复传入 --industry")
         result = search_trends(query)
         if save:
             save_trend_search(save, query)
