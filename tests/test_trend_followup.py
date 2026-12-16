@@ -44,7 +44,7 @@ def local_data(monkeypatch):
             "turnover_rate": [sessions.index(day) + 1.0],
         })
 
-    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day: (sessions, day or sessions[-1]))
+    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day, **kwargs: (sessions, day or sessions[-1]))
     monkeypatch.setattr(trend_search, "resolve_study_members", member_names)
     monkeypatch.setattr(trend_search, "_industries", lambda: {})
     monkeypatch.setattr(trend_search, "cached_history_reader", reader)
@@ -78,7 +78,7 @@ def trend_snapshot(monkeypatch):
             "low": prices, "close": prices, "volume": 1000.0,
         }), days)
 
-    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day: (days, day or days[-1]))
+    monkeypatch.setattr(trend_search, "resolve_market_calendar", lambda day, **kwargs: (days, day or days[-1]))
     monkeypatch.setattr(trend_search, "resolve_study_members", lambda universe, codes: [
         pair for pair in members if universe == "all" or pair[0] in codes
     ])
@@ -100,7 +100,10 @@ def test_industry_lists_preserve_scope_and_reject_invalid_input(trend_snapshot):
     assert run_trend(*args, "--industry", "电子,通信,计算机") == separate
     assert run_trend(*args, "--industry", "电子， 通信", "--industry", "计算机,电子") == separate
     assert run_trend(*args, "--industry", "甲,乙")["matched_codes"] == ["000007"]
-    assert run_trend("--codes", "000001", "--industry", "通信", "--browse", "--summary")["coverage"]["total"] == 0
+    outside = run_trend("--codes", "000001", "--industry", "通信", "--up-days", "1", "--summary")
+    assert outside["coverage"]["total"] == 0
+    assert outside["condition_coverage"]["up_days"]["status"] == "empty_scope"
+    assert not any("--sync" in warning for warning in outside["warnings"])
     for bad in ("", " ", ",", "电子,,通信", "电子、通信", "电子,不存在"):
         result = CliRunner().invoke(app, ["trend", *args, "--industry", bad])
         assert result.exit_code == 1
@@ -112,12 +115,49 @@ def test_industry_requires_a_directory_even_for_unclassified(local_data, monkeyp
     result = CliRunner().invoke(app, ["trend", *args])
     assert result.exit_code == 1 and "--industry" in json.loads(result.stdout)["error"]["message"]
 
-    def refresh(query):
+    def refresh():
         monkeypatch.setattr(trend_search, "_industries", lambda: {CODES[0]: "甲,乙"})
 
-    monkeypatch.setattr(trend_search, "sync_trend_history", refresh)
+    monkeypatch.setattr(market_study, "refresh_market_directory", refresh)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days: {})
     assert run_trend("--universe", "all", "--industry", "甲,乙", "--browse", "--sync", "--summary")["matched_codes"] == [CODES[0]]
     assert run_trend(*args)["coverage"]["total"] == len(CODES) - 1
+
+
+def test_invalid_industry_stops_before_sync_and_never_expands_in_json(trend_snapshot, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from kan.web.app import create_app
+
+    monkeypatch.setattr(market_study, "refresh_market_directory", lambda: None)
+    monkeypatch.setattr("kan.data.ohlc_history.fetch_missing_facts", lambda days: pytest.fail("行业无效时不应补行情"))
+    result = CliRunner().invoke(app, [
+        "trend", "--universe", "all", "--industry", "电子,不存在", "--browse", "--summary", "--sync",
+    ])
+    assert result.exit_code == 1 and "不存在" in json.loads(result.stdout)["error"]["message"]
+    client = TestClient(create_app(session_required=False, recover_jobs=False),
+                        base_url="http://127.0.0.1", headers={"X-Kan-Web": "1"})
+    tool = TOOLS["kan_trend"]
+    assert json.loads(tool.handler({"industries": ["甲,乙"], "summary": True})["stdout"])["matched_codes"] == ["000007"]
+    for names in ([" "], ["电子", ""], ["电子,通信"], ["电子", "不存在"], ["未分类"]):
+        if names == ["未分类"]:
+            monkeypatch.setattr(trend_search, "_industries", lambda: {})
+        query = {"universe": "all", "industries": names}
+        with pytest.raises(ValueError, match="行业"):
+            tool.handler({**query, "sync": True})
+        assert client.post("/api/v1/trends/search", json=query).status_code == 422
+
+
+def test_trend_without_local_calendar_requires_explicit_sync(monkeypatch):
+    from kan.core import trading_calendar
+
+    monkeypatch.setattr(trading_calendar, "_trade_dates_memo", None)
+    monkeypatch.setattr(trading_calendar, "_read_cache", lambda: None)
+    monkeypatch.setattr(trading_calendar, "_fetch_from_akshare", lambda: pytest.fail("未指定同步时不应联网拉日历"))
+    result = CliRunner().invoke(app, ["trend", "--codes", "000001", "--browse", "--summary"])
+    assert result.exit_code == 1
+    message = json.loads(result.stdout)["error"]["message"]
+    assert "交易日历" in message and "--sync" in message
 
 
 def test_summary_distinguishes_missing_zero_and_no_matches(trend_snapshot, monkeypatch):
@@ -154,10 +194,22 @@ def test_summary_distinguishes_missing_zero_and_no_matches(trend_snapshot, monke
 
     no_hits = run_trend(*args, "--where", "return_pct:5:gt:100")
     assert no_hits["coverage"]["matched"] == 0 and no_hits["coverage"]["evaluated"] == 3
+    assert no_hits["condition_coverage"]["return_pct.5"]["status"] == "complete"
     assert no_hits["column_coverage"] == {
         key: {"status": "no_matches", "available": 0, "missing": 0, "zero": 0} for key in keys
     }
     assert not any("--sync" in warning for warning in no_hits["warnings"])
+
+    filtered = [*args, "--where", "top_list_days:20:eq:0", "--where", "top_list_days:20:lte:2",
+                "--where", "free_turnover_mean_pct:5:eq:0"]
+    unknown = run_trend(*filtered)
+    assert unknown["coverage"]["evaluated"] == 0 and unknown["coverage"]["missing"] == 3
+    assert unknown["column_coverage"]["top_list_days.20"]["status"] == "no_matches"
+    assert unknown["condition_coverage"] == {
+        key: {"status": "all_missing", "available": 0, "missing": 3, "zero": 0} for key in (keys[0], keys[2])
+    }
+    assert any("--sync" in warning and keys[0] in warning and keys[2] in warning for warning in unknown["warnings"])
+    assert not synced
 
     restored = run_trend(*args, "--sync")
     assert restored["coverage"] == empty["coverage"]
@@ -171,6 +223,11 @@ def test_summary_distinguishes_missing_zero_and_no_matches(trend_snapshot, monke
         "status": "complete", "available": 3, "missing": 0, "zero": 2,
     }
     assert not any("--sync" in warning for warning in restored["warnings"])
+    checked = run_trend(*filtered)
+    assert checked["matched_codes"] == ["000001"]
+    assert checked["coverage"]["evaluated"] == 2 and checked["coverage"]["missing"] == 1
+    assert checked["condition_coverage"] == {key: restored["column_coverage"][key] for key in (keys[0], keys[2])}
+    assert checked["column_coverage"][keys[2]] == {"status": "complete", "available": 1, "missing": 0, "zero": 1}
 
 
 def test_summary_evidence_board_scope_and_mcp(local_data):
@@ -230,7 +287,7 @@ def test_counts_only_preserves_coverage_without_codes_or_recheck(local_data):
     expected = {
         key: summary[key] for key in (
             "as_of", "coverage", "common_data_date", "common_data_count",
-            "missing_reasons", "column_missing", "column_coverage", "warnings",
+            "missing_reasons", "column_missing", "column_coverage", "condition_coverage", "warnings",
         )
     }
     expected["comparison"] = {key: summary["comparison"][key] for key in ("as_of", "coverage")}

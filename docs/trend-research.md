@@ -18,18 +18,23 @@
 
 `boards` 同时用于趋势筛选和条件对照。按代码段识别主板 `main`、创业板 `chinext`、科创板 `star` 和北交所 `bse`。多选取并集，与原始范围和行业取交集。空列表不限板块。历史统计采用运行时名单与归属，不推断历史上市状态。
 
-`kan trend --industry 电子,通信,计算机` 等价于 `--industry 电子 --industry 通信 --industry 计算机`。可混用重复参数和中英文逗号。优先识别本机目录中的完整行业名，名称自带逗号时请单独传入。空项、目录不可用或行业名无法识别时命令报错。已识别的行业与指定板块或代码池没有交集时，`coverage.total` 为 0。
+`kan trend --industry 电子,通信,计算机` 等价于 `--industry 电子 --industry 通信 --industry 计算机`。可混用重复参数和中英文逗号。优先识别本机目录中的完整行业名，名称自带逗号时请单独传入。JSON 和 MCP 按完整名称逐项填写 `industries: ["电子", "通信", "计算机"]`。网页清空行业栏表示不限。空项、目录不可用或行业名无法识别时停止筛选。已识别的行业与指定板块或代码池没有交集时，`coverage.total` 为 0。
 
 `TrendSearchQuery.columns` 最多 32 项，每项填写 `field` 及该字段所需的 `window`、`secondary`。它与 `conditions` 共用指标，结果在 `rows[].values`。列缺值保留 `null`，不影响是否命中。形态距离需要在条件中填写参照。
 
-`--summary` 和 `--counts-only` 的 `column_coverage` 按展示列统计，键与 `rows[].values` 一致，例如 `top_list_days.20`。每列的 `available + missing = coverage.matched`，`zero` 是 `available` 中实际等于 0 的数量。`column_missing` 保留各列缺失数。行情或筛选条件不足导致无法判断的股票另计入 `coverage.missing`。
+先检查 `coverage.total` 和 `coverage.evaluated`。如果两只股票的龙虎榜资料都缺失，`--where top_list_days:20:gt:0` 会得到可判断 0 只、命中 0 只。若两只都有完整资料且实际值都为 0，则可判断 2 只、命中 0 只。
+
+- 完整 JSON、`--summary` 和 `--counts-only` 都含 `condition_coverage`。每项条件按截止日筛选前的范围统计，`available + missing = coverage.total`。同一指标设多个阈值只计一次。可取到数值或连续段下界时计入 `available`，是否足以判断全部条件另见 `coverage.evaluated`。
+- `--summary` 和 `--counts-only` 另含 `column_coverage`，每个展示列按命中行统计，`available + missing = coverage.matched`。`column_missing` 保留各列缺失数。
+- 两种统计的键与 `rows[].values` 一致，例如 `top_list_days.20`。`zero` 是有效值中实际等于 0 的数量。
 
 | `status` | 含义 |
 |---|---|
-| `no_matches` | 没有命中行，无法据此判断展示列是否缺失。先看范围和可判断数 |
-| `all_missing` | 有命中行，该列全部为 `null`。可在原命令中加 `--sync` 尝试补齐资料 |
-| `partial` | 只有部分命中行缺值 |
-| `complete` | 所有命中行均有值，包括全为 0 的情况 |
+| `empty_scope` | 筛选范围为空，条件没有可统计的成员 |
+| `no_matches` | 没有命中行，无法据此判断展示列是否缺失 |
+| `all_missing` | 统计范围内该项全部为 `null`。可在原命令中加 `--sync` 尝试补齐资料 |
+| `partial` | 统计范围内部分成员缺值 |
+| `complete` | 统计范围内所有成员均有值，包括全为 0 的情况 |
 
 | 指标 | 窗口和单位 |
 |---|---|
@@ -80,7 +85,7 @@ kan trend --universe all --where min_segment_return_pct:20:gt:0 --format json
 
 可重复传 `--where 字段:窗口:比较符:数值`，无窗口时省略窗口项。各条件按 AND 组合。MCP 与 HTTP 使用相同的 `conditions` 数组。请求三段比较时，结果及单股证据中每只股票的 `interval_returns` 按窗口列出从早到晚的三个起止日和收益。历史日线不足时，该窗口不能判断。可显式用 `--exclude-st` 按**当前**名称排除风险警示与退市标记，`coverage.excluded_st` 单列排除数，`coverage.total` 是排除后的分母。这不是历史日的风险警示身份快照。
 
-默认查询不更新日线。加 `--sync` 可在这次筛选前补条件需要的原始截面；已有更长行情可用于附带展示，缺少可选的长窗口不会为此扩大下载。单独补数可运行 `kan fetch --missing-sessions 61 --as-of YYYY-MM-DD`（日期换成实际收盘日），Web 数据页选择「补齐全市场缺失的交易日」。已有原始行情只读复用，缺日不会作为平盘，也不会自动改用较早日期。运行所需时间取决于本地覆盖和所选窗口。
+趋势筛选和图证默认读取本机交易日历与行情。日历缺失或过期时会提示更新。加 `--sync` 可在筛选前补条件和展示列需要的截面。指定行业时先更新目录并核对名称，确认后才补行情。已有更长行情可用于附带展示，缺少可选的长窗口不会为此扩大下载。单独补数可运行 `kan fetch --missing-sessions 61 --as-of YYYY-MM-DD`（日期换成实际收盘日），Web 数据页选择「补齐全市场缺失的交易日」。已有原始行情只读复用，缺日不会作为平盘，也不会自动改用较早日期。运行所需时间取决于本地覆盖和所选窗口。
 
 ## 先观察群体变化
 

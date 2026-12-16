@@ -309,4 +309,6 @@ TuShare endpoint 没有完整实现官方接口语义，不等同于“没有股
 
 `trend` 的 `--industry` 可重复或用中英文逗号分隔，空项和未知行业返回非零退出码及 JSON `error.message`。精简和计数结果的 `column_coverage` 按命中行报告每个展示列的 `status`、有效数 `available`、缺失数 `missing` 和有效值中的零值数 `zero`。整列缺失时 `warnings` 提示可加 `--sync`。没有命中行时状态为 `no_matches`。
 
+所有 `trend` JSON 结果中的 `condition_coverage` 按 `coverage.total` 统计每个条件指标的可用值、缺失和零值。空范围标记为 `empty_scope`。若 `coverage.matched=0`，先检查 `coverage.evaluated` 和各条件缺口。
+
 `kan trend` / MCP `kan_trend` 使用独立的 `TrendSearchQuery`，全市场范围为 `--universe all`。波段结构、斜率、效率、区间阳阴线以及图证 `swings` 的精确字段与窗口口径见[趋势研究](trend-research.md#波段结构与趋势因子)，运行时契约由 `kan study catalog/schema` 与HTTP OpenAPI提供；不要把这些新字段当成 `find` DSL参数。

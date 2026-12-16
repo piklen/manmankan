@@ -65,7 +65,7 @@ def market(tmp_path, monkeypatch):
     days = frames["000001"].date.dt.date.tolist()
     members = [(symbol, symbol) for symbol in frames]
     for service in (study, search):
-        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None: (days, as_of or days[-1]))
+        monkeypatch.setattr(service, "resolve_market_calendar", lambda as_of=None, **kwargs: (days, as_of or days[-1]))
         monkeypatch.setattr(service, "resolve_study_members", lambda universe, codes: [(code, code) for code in codes] if universe == "codes" else members)
     monkeypatch.setattr(search, "_industries", lambda: {"000001": "甲", "000002": "甲", "000003": "甲", "000004": "乙"})
     monkeypatch.setattr("kan.data.fetcher.get_cached", frames.get)

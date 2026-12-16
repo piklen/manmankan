@@ -38,7 +38,7 @@ def test_batch_evidence_and_discovery_share_adjustment_and_holes(tmp_path, monke
                            "volume": 1., "_source": "legacy_provider"})
     frames = {codes[0]: legacy.iloc[:-1], codes[2]: legacy.iloc[:-1], codes[3]: legacy}
     monkeypatch.setattr("kan.data.fetcher.get_cached", lambda symbol, **kwargs: frames.get(symbol))
-    monkeypatch.setattr(search, "resolve_market_calendar", lambda as_of=None: (days, as_of or days[-1]))
+    monkeypatch.setattr(search, "resolve_market_calendar", lambda as_of=None, **kwargs: (days, as_of or days[-1]))
     monkeypatch.setattr(discovery, "resolve_market_calendar", search.resolve_market_calendar)
     monkeypatch.setattr(search, "resolve_study_members", lambda scope, symbols: [(s, s) for s in (symbols or codes)])
     monkeypatch.setattr(search, "_industries", lambda: {})

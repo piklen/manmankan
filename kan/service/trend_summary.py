@@ -5,12 +5,12 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date
-from typing import Literal
 
 from pydantic import Field
 
 from kan.domain.market_study import StudyModel
 from kan.service.trend_search import (
+    TrendColumnCoverage,
     TrendComparisonCoverage,
     TrendSearchCoverage,
     TrendSearchQuery,
@@ -41,16 +41,6 @@ class TrendSummaryComparison(TrendComparisonCounts):
     exited_codes: list[str]
 
 
-ColumnStatus = Literal["no_matches", "all_missing", "partial", "complete"]
-
-
-class TrendColumnCoverage(StudyModel):
-    status: ColumnStatus
-    available: int
-    missing: int
-    zero: int
-
-
 class TrendCounts(StudyModel):
     as_of: date
     coverage: TrendSearchCoverage
@@ -58,6 +48,7 @@ class TrendCounts(StudyModel):
     common_data_count: int
     missing_reasons: dict[str, int]
     column_missing: dict[str, int]
+    condition_coverage: dict[str, TrendColumnCoverage] = Field(default_factory=dict)
     column_coverage: dict[str, TrendColumnCoverage] = Field(default_factory=dict)
     comparison: TrendComparisonCounts | None
     warnings: list[str]
@@ -79,21 +70,14 @@ def summarize_trends(result: TrendSearchResult, *, counts_only: bool = False) ->
         key = item.key
         missing = sum(row.values[key] is None for row in result.rows)
         available = len(result.rows) - missing
-        status: ColumnStatus
-        if not result.rows:
-            status = "no_matches"
-        elif not available:
-            status = "all_missing"
-            absent.append(key)
-        elif missing:
-            status = "partial"
-            partial.append(f"{key}（缺 {missing}/{len(result.rows)}）")
-        else:
-            status = "complete"
-        column_coverage[key] = TrendColumnCoverage(
-            status=status, available=available, missing=missing,
-            zero=sum(row.values[key] == 0 for row in result.rows),
+        stats = TrendColumnCoverage.from_counts(
+            len(result.rows), available, sum(row.values[key] == 0 for row in result.rows), display=True,
         )
+        column_coverage[key] = stats
+        if stats.status == "all_missing":
+            absent.append(key)
+        elif stats.status == "partial":
+            partial.append(f"{key}（缺 {missing}/{len(result.rows)}）")
     warnings = list(result.warnings)
     if any(item.current_segment and item.current_segment.bound == "at_least" for item in result.rows):
         warnings.append("连续段 at_least 表示天数下界，累计涨跌仅覆盖可见区间。")
@@ -109,7 +93,7 @@ def summarize_trends(result: TrendSearchResult, *, counts_only: bool = False) ->
         common_data_date=result.common_data_date, common_data_count=result.common_data_count,
         missing_reasons=dict(Counter(row.reason for row in result.missing_rows)),
         column_missing={key: stats.missing for key, stats in column_coverage.items()},
-        column_coverage=column_coverage, warnings=warnings,
+        condition_coverage=result.condition_coverage, column_coverage=column_coverage, warnings=warnings,
         comparison=TrendComparisonCounts(as_of=changes.as_of, coverage=changes.coverage) if changes else None,
     )
     if counts_only:

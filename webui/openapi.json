@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ManManKan Local API",
-    "version": "0.2.0.3"
+    "version": "0.2.0.4"
   },
   "paths": {
     "/api/v1/health": {
@@ -14308,6 +14308,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "empty_scope",
               "no_matches",
               "all_missing",
               "partial",
@@ -15004,6 +15005,13 @@
           "coverage": {
             "$ref": "#/components/schemas/TrendSearchCoverage"
           },
+          "condition_coverage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrendColumnCoverage"
+            },
+            "type": "object",
+            "title": "Condition Coverage"
+          },
           "common_data_date": {
             "anyOf": [
               {
@@ -15338,6 +15346,13 @@
             },
             "type": "object",
             "title": "Column Missing"
+          },
+          "condition_coverage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrendColumnCoverage"
+            },
+            "type": "object",
+            "title": "Condition Coverage"
           },
           "column_coverage": {
             "additionalProperties": {
